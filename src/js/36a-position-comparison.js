@@ -96,13 +96,27 @@
     return sites.length === 1 ? positionTag(sites[0]) : sites.length + ' compared sites';
   }
 
+  /* The models of the measured effect by the names they have now: the names were frozen when the
+     effect was measured, so a Rename left the readout, the table header and the legend on the old
+     one — and they were the cut-down names of distinguishingNames, which belong in a legend's key,
+     never in a sentence. One display name for a model everywhere (FB4-2). */
+  function positionEffectModelNames() {
+    if (!positionEffect) return [];
+    return positionEffect.models.map((name, index) => { const entry = entryById(positionEffect.entryIds[index + 1]); return entry ? displayName(entry) : name; });
+  }
+  function positionEffectReferenceName() {
+    if (!positionEffect) return '';
+    const entry = entryById(positionEffect.entryIds[0]);
+    return entry ? displayName(entry) : positionEffect.reference;
+  }
+
   /* What the substitution did, as the tail of the readout line. */
   function positionEffectTail(spot) {
     if (!alignmentResults.length) return ' · Align visible first to measure what moved';
     if (!positionEffect || !positionEffectIsOnly(spot)) return '';
     const parts = [];
     const site = positionEffect.summary.siteDeviation
-      .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å in ' + positionEffect.models[index] : null))
+      .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å in ' + positionEffectModelNames()[index] : null))
       .filter(Boolean);
     if (site.length) parts.push('site moved ' + site.join(', '));
     const moved = positionEffect.summary.neighbourMean.filter(Number.isFinite);
@@ -121,8 +135,8 @@
     const renumbered = found.some(item => residueNumber(item.atom) !== residueNumber(spot));
     const tag = positionTag(spot);
     const tail = positionEffectTail(spot);
-    if (new Set(identities).size === 1 && !renumbered) return tag + ' · ' + identities[0] + ' in all ' + found.length + ' model' + (found.length === 1 ? '' : 's') + tail;
-    const names = distinguishingNames(found.map(item => displayName(item.entry)));
+    if (new Set(identities).size === 1 && !renumbered) return tag + ' · ' + identities[0] + (found.length === 1 ? ' in 1 model' : found.length === 2 ? ' in both models' : ' in all ' + found.length + ' models') + tail;
+    const names = found.map(item => displayName(item.entry));
     const parts = found.map((item, index) => names[index] + ' ' + positionIdentity(spot, item));
     const verdict = new Set(identities).size === 1 ? 'same residue, numbered differently' : 'differs';
     return tag + ' · ' + (found.length === 2 ? parts[0] + ' → ' + parts[1] : parts.join(' · ')) + ' · ' + verdict + tail;
@@ -135,8 +149,8 @@
     const drawn = root.querySelector('#gpv-position-sticks').checked ? 'is drawn as side-chain sticks and labelled' : 'is labelled';
     const identities = found.map(item => positionResidueName(item.atom.resn));
     const lead = 'Position ' + positionTag(spot) + ' ' + drawn + ' in every model; it is ';
-    if (new Set(identities).size === 1 && !found.some(item => residueNumber(item.atom) !== residueNumber(spot))) return lead + identities[0] + ' in all ' + found.length + ' of them.';
-    const names = distinguishingNames(found.map(item => displayName(item.entry)));
+    if (new Set(identities).size === 1 && !found.some(item => residueNumber(item.atom) !== residueNumber(spot))) return lead + identities[0] + (found.length === 2 ? ' in both of them.' : ' in all ' + found.length + ' of them.');
+    const names = found.map(item => displayName(item.entry));
     const parts = found.map((item, index) => positionIdentity(spot, item) + ' in ' + names[index]);
     return lead + parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] + '.';
   }
@@ -149,7 +163,7 @@
     const sites = positionEffectSites();
     if ((sites[0].chain || '') !== (spot.chain || '') || residueNumber(sites[0]) !== residueNumber(spot)) return null;
     const site = positionEffect.summary.siteDeviation
-      .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å in ' + positionEffect.models[index] : null))
+      .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å in ' + positionEffectModelNames()[index] : null))
       .filter(Boolean);
     if (!site.length) return null;
     const joined = site.length === 1 ? site[0] : site.slice(0, -1).join(', ') + ' and ' + site[site.length - 1];
@@ -202,7 +216,7 @@
       const tag = residueCodeTag(atom);
       if (!found.has(tag)) found.set(tag, atom);
     }));
-    const allNames = distinguishingNames([reference, ...others].map(displayName));
+    const allNames = [reference, ...others].map(displayName);
     const deviationsOf = atom => others.map(entry => {
       if (!entry.deviations) return null;
       const partner = positionPairing(reference, entry).get(residueCodeTag(atom));
@@ -263,7 +277,7 @@
     }
     const headRow = document.createElement('tr');
     const corner = document.createElement('th'); corner.textContent = 'Residue'; headRow.append(corner);
-    positionEffect.models.forEach(name => {
+    positionEffectModelNames().forEach(name => {
       const cell = document.createElement('th'); cell.className = 'text-end';
       cell.textContent = 'Cα Δ (Å) vs ' + name; headRow.append(cell);
     });
@@ -318,7 +332,7 @@
   function downloadPositionEffectCsv() {
     if (!positionEffect) return;
     const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
-    const rows = [['chain', 'resi', 'resn', 'role', ...positionEffect.models.map(name => 'ca_deviation_angstrom_' + name)]];
+    const rows = [['chain', 'resi', 'resn', 'role', ...positionEffectModelNames().map(name => 'ca_deviation_angstrom_' + name)]];
     positionEffect.rows.forEach(row => rows.push([row.chain, residueNumber(row), row.resn, row.isSite ? 'site' : 'neighbour',
       ...row.deviations.map(value => (Number.isFinite(value) ? value.toFixed(3) : ''))]));
     downloadBlob(rows.map(row => row.map(quote).join(',')).join('\n'), 'text/csv', 'position-effect.csv');
@@ -336,7 +350,7 @@
       const sites = positionEffectSites();
       const average = sites.length > 1 ? ' on average' : '';
       const moved = positionEffect.summary.siteDeviation
-        .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å' + average + ' in ' + positionEffect.models[index] : null))
+        .map((value, index) => (Number.isFinite(value) ? value.toFixed(2) + ' Å' + average + ' in ' + positionEffectModelNames()[index] : null))
         .filter(Boolean);
       if (moved.length) parts.push((sites.length === spotlightResidues.length ? 'sites' : positionEffectSubject()) + ' moved ' + moved.join(', '));
       const neighbours = positionEffect.summary.neighbourMean.filter(Number.isFinite);
@@ -345,6 +359,18 @@
       }
     }
     return parts.join(' · ');
+  }
+
+  /* A Rename changes no record, so nothing redrew the readout or the effect table and both kept the old
+     name (FB4-2). updateStatus runs after every rename; this redraws them when a name they show changed. */
+  let positionNamesShown = '';
+  function followPositionNames() {
+    const names = spotlightResidues.length ? [...displayedEntries(), ...(positionEffect ? positionEffect.entryIds.map(entryById) : [])].filter(Boolean).map(entry => entry.id + ':' + displayName(entry)).join('|') : '';
+    if (names === positionNamesShown) return;
+    const changed = positionNamesShown !== '';
+    positionNamesShown = names;
+    if (!changed || !names) return;
+    renderPositionState(); renderPositionEffect();
   }
 
   function renderPositionState(message = null) {

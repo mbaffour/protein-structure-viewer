@@ -258,6 +258,7 @@
     root.querySelector('#gpv-data-apply').disabled = structures.length === 0;
     scheduleSessionSave();
     dropStaleRmsdMatrix();
+    followPositionNames();
     root.querySelector('#gpv-captions').disabled = savedViews.length === 0;
     ['#gpv-domain-labels', '#gpv-pae-domain-labels', '#gpv-architecture-png', '#gpv-architecture-svg'].forEach(selector => { root.querySelector(selector).disabled = structures.length === 0; });
     updateReportEstimate();
@@ -268,7 +269,7 @@
     root.querySelector('#gpv-measure').disabled = structures.length === 0 && !measurementActive;
     /* Align needs a second shown model to superpose; Restore needs something superposed to put back;
        Cycle needs a shown model. Each used to stay enabled and answer with a misleading status. */
-    root.querySelector('#gpv-align').disabled = structures.filter(entry => entry.visible).length < 2;
+    root.querySelector('#gpv-align').disabled = structures.filter(entry => entry.visible).length < 2 || fitRegionBlocked();
     root.querySelector('#gpv-restore').disabled = !structures.some(entry => entry.superposed);
     root.querySelector('#gpv-cycle').disabled = !structures.some(entry => entry.visible) && !cycleTimer;
     const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0 && structures.length > 0;
@@ -588,7 +589,7 @@
       if (annotationActive) root.querySelector('#gpv-annotation-state').textContent = annotationPrompt();
     }
     rehomeModelRecords(entry);
-    if (rmsdMatrix) { rmsdMatrix = null; renderRmsdMatrix(); }
+    if (rmsdMatrix) { rmsdMatrix = null; rmsdMatrixCleared = true; renderRmsdMatrix(); }
     /* Its comparison panels close with it. They used to be handed silently to the first model, until
        every panel showed the same one; and with no panel left the multi-view has nothing to compare. */
     const panelsClosed = comparePanels.filter(panel => panel.entryId === entry.id);

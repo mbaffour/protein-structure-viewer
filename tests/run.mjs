@@ -1463,10 +1463,11 @@ await step('undo takes back Emphasise, a renamed legend entry and MSA colouring,
   }
 });
 await step('identical chains are re-paired by position when a model places the same subunit elsewhere', async () => {
-  /* The fixture's two chains carry the same sequence, so every chain pairs equally well and the
-     pairing falls back on the order the chains appear in the file. This copy swaps both the chain
-     names and that order, which is what a prediction placing the same subunit elsewhere looks like:
-     pairing then compares each chain with the wrong copy, and positional matching undoes it. */
+  /* The fixture's two chains carry the same sequence. This copy swaps both the chain names and their
+     order, which is what a prediction placing the same subunit elsewhere looks like: pairing by chain
+     and residue IDs then compares each chain with the wrong copy, and positional matching undoes it.
+     Since 2.53.0 sequence-aware pairing resolves copies of equal identity itself (FB4-1), so it finds
+     the swap with no second pass; before, it fell back on file order and compared the wrong copies. */
   const original = (await readFile(join(work, 'model_a.pdb'), 'utf8')).split('\n');
   const isAtom = line => /^(ATOM|HETATM)/.test(line) && 'AB'.includes(line[21]);
   const rename = (line, chain) => line.slice(0, 21) + chain + line.slice(22);
@@ -1478,7 +1479,7 @@ await step('identical chains are re-paired by position when a model places the s
   ].join('\n');
   const file = join(work, 'model_swapped.pdb'); await writeFile(file, swapped);
   const cleanup = async () => {
-    await tab('compare'); await page.uncheck('#gpv-chain-position');
+    await tab('compare'); await page.uncheck('#gpv-chain-position'); await page.selectOption('#gpv-alignment-mode', 'sequence');
     await tab('models');
     const row = page.locator('#gpv-list .gpv-entry', { hasText: 'model_swapped' });
     if (await row.count()) { await row.first().locator('button:has-text("Remove")').click(); await page.waitForTimeout(400); }
@@ -1504,15 +1505,20 @@ await step('identical chains are re-paired by position when a model places the s
       if (!row) throw new Error('no row for the swapped model: ' + JSON.stringify(rows));
       return { rmsd: Number(row[4]), mapping: row[7] };
     };
+    await page.selectOption('#gpv-alignment-mode', 'identifier'); await page.waitForTimeout(200);
     await page.uncheck('#gpv-chain-position'); await page.click('#gpv-align'); await page.waitForTimeout(3000);
     const byName = await rowFor();
     await page.check('#gpv-chain-position'); await page.click('#gpv-align'); await page.waitForTimeout(3000);
     const byPosition = await rowFor();
-    if (!(byName.rmsd > 1)) throw new Error('pairing in file order should compare the wrong copies: RMSD ' + byName.rmsd);
+    if (!(byName.rmsd > 1)) throw new Error('pairing by chain name should compare the wrong copies: RMSD ' + byName.rmsd);
     if (!(byPosition.rmsd < byName.rmsd / 2)) throw new Error('pairing by position did not improve the fit: ' + byPosition.rmsd + ' against ' + byName.rmsd);
     if (!/A→B/.test(byPosition.mapping) || !/B→A/.test(byPosition.mapping)) throw new Error('the chain mapping was not swapped: ' + byPosition.mapping);
     if (!/matched by position/.test(byPosition.mapping)) throw new Error('the method does not say chains were matched by position: ' + byPosition.mapping);
-    console.log('       swapped copies: ' + byName.rmsd.toFixed(2) + ' Å in file order → ' + byPosition.rmsd.toFixed(2) + ' Å by position · ' + byPosition.mapping);
+    await page.selectOption('#gpv-alignment-mode', 'sequence'); await page.waitForTimeout(200);
+    await page.uncheck('#gpv-chain-position'); await page.click('#gpv-align'); await page.waitForTimeout(3000);
+    const bySequence = await rowFor();
+    if (!(Math.abs(bySequence.rmsd - byPosition.rmsd) < 0.01) || !/A→B/.test(bySequence.mapping) || !/B→A/.test(bySequence.mapping)) throw new Error('sequence-aware pairing did not resolve the swapped copies itself: ' + bySequence.rmsd + ' Å · ' + bySequence.mapping);
+    console.log('       swapped copies: ' + byName.rmsd.toFixed(2) + ' Å by chain name → ' + byPosition.rmsd.toFixed(2) + ' Å by position · ' + byPosition.mapping + ' · sequence-aware alone ' + bySequence.rmsd.toFixed(2) + ' Å');
   } finally { await cleanup(); }
 });
 await step('model agreement matches residues through the superposition when models number them differently', async () => {
@@ -1915,10 +1921,11 @@ await step('Align visible, Restore and the matrix wait for two shown models; an 
     await fresh.click('[data-gpv-tab="compare"]'); await fresh.selectOption('#gpv-reference', { label: 'Individual files › 5cha.cif' });
     await fresh.click('#gpv-align'); await fresh.waitForTimeout(4000);
     const status = await freshStatus(fresh);
-    if (!/^Aligned 1 model · .* · caution: low identity \/ large RMSD — these models may not be comparable \(1brs\.cif\)$/.test(status)) throw new Error('status: ' + status);
+    /* 5CHA against 1BRS: 31 % identity, so the RMSD alone is out of range, and the caution says only that (2.53.0, FB4-1). */
+    if (!/^Aligned 1 model · .* · caution: large RMSD — these models may not be comparable \(1brs\.cif\)$/.test(status)) throw new Error('status: ' + status);
     if ((await buttons()).restore) throw new Error('Restore coordinates disabled after an alignment');
     const row = () => fresh.evaluate(() => { const tr = document.querySelector('#gpv-alignment-results tr'); return { name: tr.querySelector('th').textContent, text: tr.textContent, opacity: tr.style.opacity }; });
-    if (!/low identity \/ large RMSD/.test((await row()).text)) throw new Error('row: ' + (await row()).text);
+    if (!/large RMSD — these models/.test((await row()).text) || /low identity/.test((await row()).text)) throw new Error('row: ' + (await row()).text);
     await fresh.click('[data-gpv-tab="models"]');
     await fresh.click('#gpv-list [aria-label="Rename 1brs.cif"]'); await fresh.keyboard.type('Barnase–barstar'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(300);
     if ((await row()).name !== 'Barnase–barstar') throw new Error('after a rename the row reads ' + (await row()).name);
@@ -5811,6 +5818,231 @@ await step('an interface\'s Highlight takes Annotate\'s Highlight colour, as eve
 });
 /* j2-block-B end */
 
+/* y4-block begin */
+/* Stress round 4, fixer Y1 (comparing). Each step opens its own page. */
+const y4Predictions = () => ['af3_server', 'boltz2', 'chai1', 'colabfold', 'af2_multimer'].map(folder => {
+  const dir = join(here, 'fixtures', 'published', 'foldmetrics', folder);
+  return { folder, dir };
+});
+const y4Model = async ({ folder, dir }) => join(dir, { af3_server: 'fold_barnase_barstar_s318_model_0.cif', boltz2: 'barnase_barstar_model_0.cif', chai1: 'pred.model_idx_0.cif', colabfold: 'barnase_barstar_unrelaxed_rank_001_alphafold2_multimer_v3_model_3_seed_000.pdb', af2_multimer: 'unrelaxed_model_1_multimer_v3_pred_0.cif' }[folder]);
+const y4Rows = fresh => fresh.locator('#gpv-alignment-results tr').evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent)));
+const y4Reference = (fresh, pattern) => fresh.evaluate(text => { const select = document.querySelector('#gpv-reference'); const option = [...select.options].find(item => item.textContent.includes(text)); select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); }, pattern);
+/* The reference chains a "B→A; F→B" mapping names: one physical complex of 1BRS is A–D, B–E or C–F. */
+const y4OneComplex = mapping => {
+  const chains = new Set(String(mapping).split(' · ').find(part => /→/.test(part)).split('; ').map(pair => pair.split('→')[0]));
+  return [['A', 'D'], ['B', 'E'], ['C', 'F']].some(set => chains.size === 2 && set.every(chain => chains.has(chain)));
+};
+await step('[y4 FB4-1] 1BRS against every barnase–barstar prediction: the pairing takes one complex of the crystal, under 2 Å, and says which copy', async () => {
+  const models = await Promise.all(y4Predictions().map(y4Model));
+  const fresh = await freshViewer([experimentalFile('1brs.cif'), ...models]);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="compare"]'); await y4Reference(fresh, '1brs.cif');
+    await fresh.click('#gpv-align'); await fresh.waitForTimeout(5000);
+    const rows = await y4Rows(fresh);
+    if (rows.length !== 5) throw new Error('rows: ' + JSON.stringify(rows));
+    rows.forEach(cells => {
+      if (!(Number(cells[4]) < 2)) throw new Error(cells[0] + ': RMSD ' + cells[4] + ' Å · ' + cells[7]);
+      if (!y4OneComplex(cells[7])) throw new Error(cells[0] + ': the mapping is not one complex of 1BRS: ' + cells[7]);
+      if (!/copy [A-F]–[A-F] · [\d.]+ Å; [A-F]–[A-F] [\d.]+; [A-F]–[A-F] [\d.]+/.test(cells[7])) throw new Error(cells[0] + ': the row does not say which copy was used and the spread: ' + cells[7]);
+      if (/caution|may not be comparable/.test(cells[7])) throw new Error(cells[0] + ': cautioned: ' + cells[7]);
+    });
+    const status = await freshStatus(fresh);
+    if (/caution/.test(status)) throw new Error('status: ' + status);
+    /* Fit on chain A: the copy chosen for the AF3 model is A–D, so chain A is in the mapping. */
+    await fresh.selectOption('#gpv-fit-scope', 'region'); await fresh.fill('#gpv-fit-region', 'A'); await fresh.waitForTimeout(300);
+    await fresh.click('#gpv-align'); await fresh.waitForTimeout(5000);
+    const af3 = (await y4Rows(fresh)).find(cells => /^fold_barnase/.test(cells[0]));
+    if (!/^chain A · \d+ Cα$/.test(af3[5])) throw new Error('fit on chain A for the AF3 model: ' + af3[5] + ' · ' + af3[7]);
+    await fresh.selectOption('#gpv-fit-scope', 'all'); await fresh.waitForTimeout(200);
+    /* The pairwise matrix is computed for i < j only: a prediction loaded before the crystal puts the
+       copies on the target side, and must resolve them the same way. */
+    await fresh.click('#gpv-rmsd-matrix-run'); await fresh.waitForTimeout(4000);
+    const matrix = await fresh.evaluate(() => { const m = window.__viewerDebug.rmsdMatrix(); return { names: m.names, values: m.values }; });
+    const crystal = matrix.names.indexOf('1brs.cif');
+    matrix.values[crystal].forEach((value, j) => { if (j !== crystal && !(value < 2)) throw new Error('matrix 1brs × ' + matrix.names[j] + ': ' + value); });
+    console.log('       ' + rows.map(cells => Number(cells[4]).toFixed(2) + ' Å ' + cells[7].split(' · ')[1]).join(' | '));
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-1] a prediction loaded first and used as the reference pairs with one complex of 1BRS too', async () => {
+  const model = await y4Model(y4Predictions()[0]);
+  const fresh = await freshViewer([model, experimentalFile('1brs.cif')]);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="compare"]'); await y4Reference(fresh, 'fold_barnase');
+    await fresh.click('#gpv-align'); await fresh.waitForTimeout(4000);
+    const [cells] = await y4Rows(fresh);
+    const targets = new Set(cells[7].split(' · ')[1].split('; ').map(pair => pair.split('→')[1]));
+    if (!(Number(cells[4]) < 2) || ![['A', 'D'], ['B', 'E'], ['C', 'F']].some(set => set.every(chain => targets.has(chain)))) throw new Error('prediction as reference: ' + cells[4] + ' Å · ' + cells[7]);
+    await fresh.click('#gpv-rmsd-matrix-run'); await fresh.waitForTimeout(3000);
+    const value = await fresh.evaluate(() => window.__viewerDebug.rmsdMatrix().values[0][1]);
+    if (!(value < 2)) throw new Error('matrix with the prediction first: ' + value);
+    console.log('       ' + Number(cells[4]).toFixed(2) + ' Å · ' + cells[7] + ' · matrix ' + value.toFixed(2) + ' Å');
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-1] 2HHB against itself with its chains reordered, and a homodimer against a crystal holding two copies of it, superpose at 0 Å', async () => {
+  /* 2HHB with its atom_site rows written chain D, C, B, A. */
+  const lines = (await readFile(experimentalFile('2hhb.cif'), 'utf8')).split('\n');
+  const first = lines.findIndex(line => /^(ATOM|HETATM)/.test(line));
+  let last = first; while (last < lines.length && /^(ATOM|HETATM)/.test(lines[last])) last += 1;
+  const columns = lines.slice(0, first).filter(line => line.startsWith('_atom_site.')).map(line => line.trim());
+  const chainColumn = columns.indexOf('_atom_site.auth_asym_id');
+  const order = { D: 0, C: 1, B: 2, A: 3 };
+  const rows = lines.slice(first, last).sort((a, b) => (order[a.split(/\s+/)[chainColumn]] ?? 9) - (order[b.split(/\s+/)[chainColumn]] ?? 9));
+  const reordered = join(work, 'y4_2hhb_reordered.cif'); await writeFile(reordered, [...lines.slice(0, first), ...rows, ...lines.slice(last)].join('\n'));
+  /* The ColabFold homodimer twice in one file: chains A, B as they are, C, D turned 90° and moved 45 Å. */
+  const dimer = join(here, 'fixtures', 'predictors', 'colabfold', 'hbdimer_unrelaxed_rank_001_alphafold2_multimer_v3_model_2_seed_000.pdb');
+  const atoms = (await readFile(dimer, 'utf8')).split('\n').filter(line => line.startsWith('ATOM'));
+  let serial = 0;
+  const copy = (map, move) => atoms.map(line => {
+    let [x, y, z] = [30, 38, 46].map(at => Number(line.slice(at, at + 8)));
+    if (move) [x, y, z] = [-y + 45, x + 10, z - 5];
+    return line.slice(0, 6) + String(serial += 1).padStart(5) + line.slice(11, 21) + map[line[21]] + line.slice(22, 30) + [x, y, z].map(value => value.toFixed(3).padStart(8)).join('') + line.slice(54);
+  });
+  const twoCopies = join(work, 'y4_hbdimer_two_copies.pdb');
+  await writeFile(twoCopies, [...copy({ A: 'A', B: 'B' }, false), 'TER', ...copy({ A: 'C', B: 'D' }, true), 'TER', 'END', ''].join('\n'));
+  const check = async (files, reference, label, test) => {
+    const fresh = await freshViewer(files);
+    try {
+      await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+      await fresh.click('[data-gpv-tab="compare"]'); await y4Reference(fresh, reference);
+      await fresh.click('#gpv-align'); await fresh.waitForTimeout(4000);
+      const [cells] = await y4Rows(fresh);
+      if (!(Number(cells[4]) < 0.01)) throw new Error(label + ': ' + cells[4] + ' Å · ' + cells[7]);
+      if (!test(cells[7])) throw new Error(label + ': mapping ' + cells[7]);
+      return label + ' ' + cells[4] + ' Å · ' + cells[7].split(' · ')[1];
+    } finally { await fresh.close(); }
+  };
+  const results = [
+    await check([experimentalFile('2hhb.cif'), reordered], '2hhb.cif', '2HHB reordered', mapping => /A→A; B→B; C→C; D→D/.test(mapping)),
+    await check([twoCopies, dimer], 'y4_hbdimer_two_copies', 'dimer onto two copies', mapping => /A→A; B→B|A→B; B→A|C→A; D→B|C→B; D→A/.test(mapping)),
+    await check([twoCopies, dimer], 'hbdimer_unrelaxed', 'two copies onto the dimer', mapping => /A→A; B→B|A→B; B→A|A→C; B→D|A→D; B→C/.test(mapping))
+  ];
+  console.log('       ' + results.join(' | '));
+});
+await step('[y4 FB4-2 FB4-13 FB4-14] a renamed model is named by its new name in Compare this position, its effect table and every sentence of the figure legend', async () => {
+  const [af3, boltz] = await Promise.all([y4Predictions()[0], y4Predictions()[1]].map(y4Model));
+  const fresh = await freshViewer([af3, boltz]);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="compare"]'); await y4Reference(fresh, 'fold_barnase');
+    await fresh.click('#gpv-align'); await fresh.waitForTimeout(3000);
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.fill('#gpv-goto', 'A:102'); await fresh.press('#gpv-goto', 'Enter'); await fresh.waitForTimeout(500);
+    await fresh.click('#gpv-position-compare'); await fresh.waitForTimeout(1500);
+    const before = await freshText(fresh, '#gpv-position-state');
+    if (!/His in both models/.test(before)) throw new Error('two models should read "in both models": ' + before);
+    if (!/site moved [\d.]+ Å in barnase_barstar_model_0\.cif/.test(before)) throw new Error('the readout should use the display name, not a cut-down one: ' + before);
+    await fresh.click('[data-gpv-tab="models"]');
+    await fresh.click('#gpv-list [aria-label="Rename barnase_barstar_model_0.cif"]'); await fresh.keyboard.type('Boltz2'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="annotate"]');
+    const state = await freshText(fresh, '#gpv-position-state');
+    const header = await freshText(fresh, '#gpv-position-effect-head');
+    if (!/site moved [\d.]+ Å in Boltz2/.test(state)) throw new Error('readout after the rename: ' + state);
+    if (!/Cα Δ \(Å\) vs Boltz2/.test(header)) throw new Error('effect table header after the rename: ' + header);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(400);
+    const legend = await fresh.inputValue('#gpv-legend-text');
+    if (/barnase_barstar_model_0|barnase_barstar[ ,.)]/.test(legend)) throw new Error('the legend still names the model by its old or a cut-down name: ' + legend);
+    if (!/Boltz2 [a-z]+, #[0-9a-f]{6}/.test(legend)) throw new Error('the colour sentence should name the colour in words and hex: ' + legend);
+    if (!/\(Boltz2: \d+ Cα pairs/.test(legend)) throw new Error('the superposition sentence: ' + legend);
+    if (!/moved [\d.]+ Å in Boltz2/.test(legend)) throw new Error('the moved sentence: ' + legend);
+    if (!/His102 \([^)]*\) in fold_barnase_barstar_s318_model_0\.cif, His102 \([^)]*\) in Boltz2|His102 in fold_barnase_barstar_s318_model_0\.cif, His102 in Boltz2/.test(legend)) throw new Error('labelled residues should say which model each is on: ' + (legend.match(/Labelled residues:[^.]*\./) || [legend])[0]);
+    console.log('       ' + state);
+  } finally { await fresh.close(); }
+});
+await step('[y4 FC4-21] the sequence strip names a renamed model by its new name', async () => {
+  const [af3, boltz] = await Promise.all([y4Predictions()[0], y4Predictions()[1]].map(y4Model));
+  const fresh = await freshViewer([af3, boltz]);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(600);
+    await fresh.click('#gpv-list [aria-label="Rename barnase_barstar_model_0.cif"]'); await fresh.keyboard.type('Boltz2'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(800);
+    const names = await fresh.locator('#gpv-sequence-rows .gpv-sequence-chain').evaluateAll(list => list.map(item => item.textContent + ' | ' + (item.title || '')));
+    const joined = names.join(' / ');
+    if (!/Boltz2/.test(joined) || /barnase_barstar_model_0/.test(joined)) throw new Error('strip rows: ' + joined);
+    console.log('       ' + names.slice(0, 4).join(' / '));
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-6] hiding a model clears the RMSD matrix, its medoid button and says why', async () => {
+  const models = await Promise.all(y4Predictions().slice(0, 3).map(y4Model));
+  const fresh = await freshViewer(models);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="compare"]'); await fresh.click('#gpv-rmsd-matrix-run'); await fresh.waitForTimeout(3000);
+    if (await fresh.locator('#gpv-rmsd-medoid').isDisabled()) throw new Error('setup: no medoid after computing the matrix');
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.uncheck('#gpv-list [aria-label="Show pred.model_idx_0.cif"]'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="compare"]');
+    const after = await fresh.evaluate(() => ({ disabled: document.querySelector('#gpv-rmsd-medoid').disabled, label: document.querySelector('#gpv-rmsd-medoid').textContent, state: document.querySelector('#gpv-rmsd-matrix-state').textContent }));
+    if (!after.disabled || after.label !== 'Use medoid as reference') throw new Error('medoid button after the matrix was cleared: ' + JSON.stringify(after));
+    if (!/cleared because the shown models changed/.test(after.state)) throw new Error('state line: ' + after.state);
+    console.log('       ' + after.state);
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-10] a small contact map PNG prints its title and axis titles whole', async () => {
+  const fresh = await freshViewer([join(here, 'fixtures', 'insertion-codes', 'kabat_insertions.cif')]);
+  try {
+    await fresh.click('[data-gpv-tab="compare"]');
+    const titleOf = async (chainA, chainB, view) => {
+      await fresh.selectOption('#gpv-contact-a', chainA); await fresh.selectOption('#gpv-contact-b', chainB); await fresh.selectOption('#gpv-contact-view', view);
+      await fresh.click('#gpv-contact-run'); await fresh.waitForTimeout(1200);
+      const download = fresh.waitForEvent('download', { timeout: 30000 }); await fresh.click('#gpv-contact-png');
+      const size = pngSize(await readFile(await (await download).path()));
+      return { size, title: await fresh.evaluate(() => window.__viewerDebug.contactResult().lastTitle) };
+    };
+    const small = await titleOf('H', 'H', 'distances');
+    const text = small.title.lines.join(' ');
+    if (/…/.test(text) || !/^kabat_insertions\.cif · Cα–Cα distances · \d+ × \d+ residues$/.test(text)) throw new Error('title: ' + JSON.stringify(small.title));
+    if (small.title.axisA !== 'Chain H residue' || small.title.axisB !== 'Chain H residue') throw new Error('axis titles: ' + JSON.stringify(small.title));
+    /* At 3× a 6 × 6 map was 504 px wide, too narrow for its 39 px title: the figure must grow to hold it. */
+    if (small.size.width < 1000) throw new Error('the PNG is ' + small.size.width + ' px wide, too narrow for its title');
+    console.log('       ' + text + ' · ' + small.size.width + ' × ' + small.size.height + ' px');
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-20] the fit region takes several ranges, and one it cannot read or the reference lacks turns Align visible off and says why', async () => {
+  const [af3, boltz] = await Promise.all([y4Predictions()[0], y4Predictions()[1]].map(y4Model));
+  const fresh = await freshViewer([af3, boltz]);
+  try {
+    await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="compare"]'); await y4Reference(fresh, 'fold_barnase');
+    await fresh.selectOption('#gpv-fit-scope', 'region');
+    const read = async value => { await fresh.fill('#gpv-fit-region', value); await fresh.waitForTimeout(300); return { hint: await freshText(fresh, '#gpv-fit-state'), disabled: await fresh.locator('#gpv-align').isDisabled() }; };
+    const two = await read('A:20-60, B:1-30');
+    if (two.disabled || !/Fitting on chain A residues 20-60 and chain B residues 1-30/.test(two.hint)) throw new Error('two ranges: ' + JSON.stringify(two));
+    await fresh.click('#gpv-align'); await fresh.waitForTimeout(3000);
+    const [cells] = await y4Rows(fresh);
+    if (!/^chain A residues 20-60 and chain B residues 1-30 · \d+ Cα$/.test(cells[5])) throw new Error('fitted on: ' + cells[5]);
+    const bad = await read('A:20-60; B');
+    if (!bad.disabled || !/Could not read "A:20-60; B"/.test(bad.hint)) throw new Error('unreadable: ' + JSON.stringify(bad));
+    const missing = await read('Z');
+    if (!missing.disabled || !/has no residues in chain Z/.test(missing.hint)) throw new Error('chain Z: ' + JSON.stringify(missing));
+    const empty = await read('A:500-600');
+    if (!empty.disabled || !/has no residues in A:500-600/.test(empty.hint)) throw new Error('empty range: ' + JSON.stringify(empty));
+    await fresh.selectOption('#gpv-fit-scope', 'all'); await fresh.waitForTimeout(200);
+    if (await fresh.locator('#gpv-align').isDisabled()) throw new Error('Align visible stayed off after going back to all residues');
+    console.log('       ' + two.hint.split(' · ')[0] + ' · ' + bad.hint.split(' — ')[0] + ' · ' + missing.hint.split(' · ')[0]);
+  } finally { await fresh.close(); }
+});
+await step('[y4 FB4-21] Go to on a nucleotide lands on its C1′, so the readout and the marker read one atom', async () => {
+  const lines = []; let serial = 0;
+  for (let resi = 1; resi <= 6; resi += 1) {
+    const x = resi * 6;
+    [['P', [x, 0, 0], 'P', 40], ["O5'", [x + 1, 1, 0], 'O', 70], ["C5'", [x + 2, 1.5, 0], 'C', 70], ["C4'", [x + 3, 1.5, 0.5], 'C', 70], ["C1'", [x + 3.5, 2.5, 1], 'C', 90], ["C3'", [x + 4, 1, 0], 'C', 70], ["O3'", [x + 5, 0.5, 0], 'O', 70]]
+      .forEach(([name, point, element, b]) => lines.push(pdbAtom('ATOM', serial += 1, name, 'C', 'R', resi, point, element, ' ', b)));
+  }
+  const file = join(work, 'y4_rna.pdb'); await writeFile(file, [...lines, 'TER', 'END', ''].join('\n'));
+  const fresh = await freshViewer([file]);
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.fill('#gpv-goto', 'R:5'); await fresh.press('#gpv-goto', 'Enter'); await fresh.waitForTimeout(600);
+    const picked = await fresh.evaluate(() => window.__viewerDebug.selectedResidue());
+    const status = await freshStatus(fresh);
+    if (!picked || picked.atom !== "C1'") throw new Error('Go to picked ' + JSON.stringify(picked) + ' · ' + status);
+    if (/atom P\b|pLDDT 40/.test(status)) throw new Error('the readout still names the P: ' + status);
+    console.log('       ' + status);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* y4-block end */
+
 group('confidence');
 await tab('confidence');
 await step('the metrics table has a row per model', async () => {
@@ -9341,14 +9573,14 @@ const i3SiteFigure = async (files, where) => {
 await step('Make site figure keeps a compared position\'s insertion code: Site A:10A, captioned for 10A (FC-8)', async () => {
   const views = await i3SiteFigure([{ name: 'wt.pdb', mimeType: 'chemical/x-pdb', buffer: Buffer.from(c2Pdb()) }, { name: 'mut.pdb', mimeType: 'chemical/x-pdb', buffer: Buffer.from(c2Pdb()) }], 'A:10A');
   const site = views.find(view => /^Site /.test(view.name));
-  if (!site || site.name !== 'Site A:10A' || !/^A:10A · Ala in all 2 models/.test(site.caption)) throw new Error('views: ' + JSON.stringify(views));
+  if (!site || site.name !== 'Site A:10A' || !/^A:10A · Ala in both models/.test(site.caption)) throw new Error('views: ' + JSON.stringify(views));
   console.log('       ' + site.name + ' — ' + site.caption);
 });
 await step('Make site figure keeps a compared position\'s insertion code read from an mmCIF file: Site H:100A (FC-8, mmCIF)', async () => {
   const cif = await readFile(join(here, 'fixtures', 'insertion-codes', 'fab_h_insertions.cif'));
   const views = await i3SiteFigure([{ name: 'wt.cif', mimeType: 'chemical/x-mmcif', buffer: cif }, { name: 'mut.cif', mimeType: 'chemical/x-mmcif', buffer: cif }], 'H:100A');
   const site = views.find(view => /^Site /.test(view.name));
-  if (!site || site.name !== 'Site H:100A' || !/^H:100A · Ser in all 2 models/.test(site.caption)) throw new Error('views: ' + JSON.stringify(views));
+  if (!site || site.name !== 'Site H:100A' || !/^H:100A · Ser in both models/.test(site.caption)) throw new Error('views: ' + JSON.stringify(views));
 });
 await step('a built figure prints no corner text in any panel, PNG or SVG (FC-4)', async () => {
   /* The PNG's panels were rendered with the corner text on (three copies in three panels); the SVG's without. */

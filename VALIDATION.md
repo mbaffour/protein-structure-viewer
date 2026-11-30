@@ -180,8 +180,22 @@ errors. Rendering cost 0.5, 1.9 and 3.1 ms per frame under software rendering.
 ## Not covered
 
 - **Sequence-aware pairing.** The Needleman–Wunsch chain pairing is a design choice, not a measured
-  quantity; identifier pairing is what is validated. Inspect the chain mapping and identity the viewer
-  reports before quoting an RMSD from sequence-aware mode.
+  quantity; identifier pairing is what is validated (`validate.mjs` selects *Chain and residue IDs*, so
+  the numbers above do not depend on the sequence-aware rules). Chains are paired greedily by identity;
+  since 2.53.0, where one chain has more than one partner of equal identity (within 1 %, on either
+  side) — copies of a complex in a crystal, a homo-oligomer — each equal partner of the first-chosen
+  chain is tried as an anchor, the target is fitted on that one chain pair, the remaining chains are
+  paired nearest-centroid-first among their equal partners in that frame, and the assignment with the
+  lowest Cα RMSD after a fit on all its pairs is kept (file order breaks a tie). It replaces the greedy
+  pairing only when it fits better than that pairing by more than 10⁻⁶ Å, so where no chain has an
+  equal partner the result is bit-identical to 2.52.0. The suite checks it on real structures: 1BRS
+  (three barnase–barstar complexes) against the AlphaFold 3, Boltz-2, Chai-1, ColabFold and
+  AlphaFold-Multimer predictions of barnase–barstar under `tests/fixtures/published/foldmetrics` gives
+  0.30–0.66 Å with both chains mapped into one complex (2.52.0: 21.2–21.3 Å, barnase and barstar taken
+  from two different complexes), in either load order and with either as the reference; 2HHB against
+  itself with its chains written in reverse order gives 0.000 Å with A→A, B→B, C→C, D→D; a homodimer
+  against a file holding two copies of it gives 0.000 Å mapped into one copy. Inspect the chain mapping,
+  the copy line and the identity the viewer reports before quoting an RMSD from sequence-aware mode.
 - **PAE domains.** A heuristic (greedy merge of ten-residue segments below a mean-PAE cutoff, minimum
   twenty residues). It is checked only to run on real matrices without error. It is not the clustering
   used by the AlphaFold Protein Structure Database and will cut differently.

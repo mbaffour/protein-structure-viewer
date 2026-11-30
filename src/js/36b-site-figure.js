@@ -142,8 +142,8 @@
       shown.forEach(entry => { entry.faded = false; });
       siteFigureSet('#gpv-color-mode', 'deviation');
       applyStyle(); viewer.render();
-      const names = distinguishingNames(shown.map(displayName));
-      const referenceName = names[shown.indexOf(reference)] || displayName(reference);
+      /* A caption is a sentence: the reference by its display name, not a cut-down one (FB4-2). */
+      const referenceName = displayName(reference);
       deviation = captureViewState('Deviation', 'Cα deviation from ' + referenceName + ' after superposition · blue under 1 Å to red 8 Å and over');
       deviation.inFigure = true;
     }
