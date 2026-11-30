@@ -13,7 +13,8 @@
     let chain = ''; let resi = null; let icode = null;
     const chains = new Set(entry.atoms.map(atom => atom.chain || ''));
     const hasCode = code => entry.atoms.some(atom => atom.resi === resi && insertionCodeOf(atom) === code);
-    let match = text.match(/^([A-Za-z0-9]{1,4})[:/\s]+(-?\d+)([A-Za-z]?)$/);
+    /* A chain id may carry a copy suffix: a second chain written under one id is shown as A_2 (03b). */
+    let match = text.match(/^([A-Za-z0-9]{1,4}(?:_\d+)?)[:/\s]+(-?\d+)([A-Za-z]?)$/);
     if (match) { chain = match[1]; resi = Number(match[2]); icode = match[3] || null; }
     else if ((match = text.match(/^(-?\d+)(\s*)([A-Za-z]{1,4})$/))) {
       resi = Number(match[1]); const letter = match[3];

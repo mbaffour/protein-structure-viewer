@@ -79,12 +79,19 @@
      copy with a disordered loop left out (barstar D and E of 1BRS, without residues 64–65). Each
      chain is compared with the longest copy of a group (chains are taken longest first), so a copy
      missing its N-terminus and one missing its C-terminus both join the full-length copy; two chains
-     that merely share a short motif never meet the 80 %. */
+     that merely share a short motif never meet the 80 %. A point mutant is its wild type's entity: over
+     the residue numbers both chains have (at least 80 % of the shorter's), 95 % or more carrying the same
+     residue is enough — T4 lysozyme L99A and the wild type, shown together, are one entity, as they were
+     before 2.53.0. The file's own entity table still decides within one model (localEntityGroups). */
   function sameEntitySequence(longer, shorter) {
     if (longer.unit !== shorter.unit || shorter.sequence.length < 0.8 * longer.sequence.length) return false;
     if (longer.sequence.includes(shorter.sequence)) return true;
-    for (const [key, letter] of shorter.numbered) if (longer.numbered.get(key) !== letter) return false;
-    return true;
+    let common = 0; let same = 0;
+    for (const [key, letter] of shorter.numbered) {
+      const other = longer.numbered.get(key); if (other === undefined) continue;
+      common += 1; if (other === letter) same += 1;
+    }
+    return common > 0 && common >= 0.8 * shorter.numbered.size && same >= 0.95 * common;
   }
 
   /* What the file calls each chain's molecule: an mmCIF's _entity.pdbx_description for the chain's entity

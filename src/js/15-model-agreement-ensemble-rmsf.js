@@ -78,11 +78,13 @@
     let k = 1; let width = 1200; let left = 72; let right = 30; let top = 64; let rowHeight = 170; let gap = 40; let bottom = 40; let axisLabel = 52;
     if (fit) {
       left = 50; right = 12; top = 24; gap = 30; bottom = 26; axisLabel = 40;
-      k = Math.min(fit.scale, fit.height / (top + bottom + (chains.length - 1) * gap + chains.length * 40));
+      /* The text is at the chosen size (fit.scale × 11 units = 31 figureBodyPx) whatever height is
+         offered: a chart too short for its rows grows, it never shrinks its text (FC4-12). */
+      k = fit.scale;
       [left, right, top, gap, bottom, axisLabel] = [left, right, top, gap, bottom, axisLabel].map(value => value * k);
-      width = fit.width; rowHeight = (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length;
+      width = fit.width; rowHeight = Math.max(40 * k, (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length);
     }
-    const height = fit ? fit.height : top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
+    const height = top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
     const ink = '#111827'; const muted = '#6b7280'; const grid = '#e5e7eb';
     const ceiling = Math.max(1, Math.ceil(ensembleSpread.max * 1.05 * 2) / 2);
     const parts = [];

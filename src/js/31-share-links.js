@@ -22,7 +22,7 @@
       provenance: provenanceValues(),
       /* Emphasis and faded chains are part of what the figure shows; applyScene sets both from the
          record, so a link without them reopened every model solid. */
-      models: shared.map(entry => ({ name: entry.name, fetch: entry.fetchId, visible: entry.visible, color: entry.color, label: entry.label || '', hiddenChains: entry.hiddenChains || [], ...(entry.faded ? { faded: true } : {}), ...(entry.fadedChains && entry.fadedChains.length ? { fadedChains: entry.fadedChains } : {}) })),
+      models: shared.map(entry => ({ name: entry.name, fetch: entry.fetchId, ...(entry.ensembleModel ? { ensembleModel: entry.ensembleModel } : {}), visible: entry.visible, color: entry.color, label: entry.label || '', hiddenChains: entry.hiddenChains || [], ...(entry.faded ? { faded: true } : {}), ...(entry.fadedChains && entry.fadedChains.length ? { fadedChains: entry.fadedChains } : {}) })),
       settings,
       ...sceneOverlays(entryId => ids.has(entryId)),
       savedViews: savedViews.filter(view => has(view.activeModel) || (view.visibleModels || []).some(has)).map(view => ({
@@ -139,10 +139,17 @@
         const key = record.fetch ? sharedFetchKey(record.fetch) : null;
         /* A record with no identifier (a hand-written link) keeps its name, as links always matched. */
         if (!key) continue;
-        let entry = structures.find(item => item.fetchId === key && !claimed.has(item));
+        /* A fetched NMR entry is an ensemble, every model of it fetched under one identifier: each record
+           names its model number, and is matched by it — not by the order models happen to be in. */
+        const number = Number.isInteger(Number(record.ensembleModel)) && Number(record.ensembleModel) > 0 ? Number(record.ensembleModel) : null;
+        const fits = item => item.fetchId === key && !claimed.has(item) && (number === null || item.ensembleModel === number);
+        let entry = structures.find(fits);
         if (!entry) {
-          try { entry = (await fetchIdentifier(String(record.fetch))).entry; }
-          catch (error) { missing.push(String(record.fetch)); }
+          try {
+            const got = await fetchIdentifier(String(record.fetch));
+            entry = number === null ? got.entry : (got.entries || [got.entry]).find(fits) || structures.find(fits) || null;
+            if (!entry) missing.push(String(record.fetch) + ' model ' + number);
+          } catch (error) { missing.push(String(record.fetch)); }
         }
         if (entry) claimed.add(entry);
         rename.set(record.name, entry ? entry.name : null);
@@ -314,7 +321,17 @@
       /* `autoPlaced` marks an offset Separate labels chose, not one dragged by hand: without it a
          reopened scene's separated labels counted as placed by hand, Separate labels would not move
          them again and the exports could no longer re-place them at print size. */
-      return { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction } : {}) };
+      /* `adopted`: a distance measured by hand that Show interactions took over — Hide interactions gives
+         it back as that distance, after a reopened scene as before. */
+      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
+      /* A record whose atoms do not make the type it claims loads as the plain measurement it is, here
+         where the scene is read (29 polarRecordHolds; 29 polarSettleRecords asks again of a model whose
+         atoms are read later). Its type's colour goes with the type; a colour of its own stays. */
+      if (made.interaction && !polarRecordHolds(made.points, made.interaction)) {
+        if (!measurementColourChanged(made)) delete made.color;
+        polarRelease(made);
+      }
+      return made;
     }).filter(Boolean);
     annotationRecords = (scene.annotations || []).map(record => {
       const type = record.type === 'screen' || annotationTools[record.type] ? record.type : null;
@@ -456,7 +473,10 @@
             try {
               const pathParts = member.name.split('/').filter(Boolean);
               const displayName = pathParts.length > 1 ? pathParts.slice(-2).join(' / ') : pathParts[0];
-              const added = addStructure(uniqueModelName(displayName), await member.async('string'), memberExtension === 'pdb' ? 'pdb' : 'cif', member.name, file.name, memberIndex > 0);
+              const memberText = await member.async('string'); const memberFormat = memberExtension === 'pdb' ? 'pdb' : 'cif';
+              const added = addStructure(uniqueModelName(displayName), memberText, memberFormat, member.name, file.name, memberIndex > 0);
+              /* A multi-model file inside an archive is still one model: the import says so (03b). */
+              const ensembleNote = archiveEnsembleNote(member.name, memberText, memberFormat); if (ensembleNote) failures.push(ensembleNote);
               if (!firstNew) { firstNew = added; activeId = added.id; }
               loaded += 1;
               importProgress(fileIndex + (memberIndex + 1) / Math.max(1, structureMembers.length), files.length, file.name + ' · model ' + (memberIndex + 1) + ' of ' + structureMembers.length);
@@ -1041,10 +1061,15 @@
     const title = figureLabels[mode + '|title'];
     const renamed = item => {
       const [color, short, long] = item;
-      const custom = figureLabels[legendLabelKey(mode, item)];
+      /* An entity renamed by a scene saved before 2.53.0 is keyed by its letter and copy count
+         ('entity|α ×3'); when no rename has the current key, that one applies to the entity it names. */
+      const custom = figureLabels[legendLabelKey(mode, item)] || (mode === 'entity' && item[6] ? figureLabels[mode + '|' + item[6]] : undefined);
       if (!custom) return item;
       const detail = long && long.includes(' · ') ? long.slice(long.indexOf(' · ')) : '';
-      return [color, custom, custom + detail, ...item.slice(3)];
+      /* A rename wins in the sentence form (the sixth element) too. */
+      const renamedItem = [color, custom, custom + detail, ...item.slice(3)];
+      if (renamedItem.length > 5) renamedItem[5] = custom;
+      return renamedItem;
     };
     const items = legend.items.map(renamed);
     /* `full`: every entry, renamed, even when the drawn key stopped at '+N more' — the list the
@@ -1060,7 +1085,7 @@
         : figureEntries().map(entry => entry.id);
     const shown = new Set(ids); const seen = new Map();
     measurementRecords.forEach(record => {
-      if (record.interaction || !record.points.every(point => shown.has(point.entryId)) || measurementOnHiddenChain(record)) return;
+      if (record.interaction || !measurementDrawnIn(record, shown)) return;
       if (record.points.some(point => !resolvePoint(point))) return;
       const color = String(measurementColor(record) || '#e11d48').toLowerCase(); const line = record.dashed === false ? 'solid' : 'dashed';
       const name = record.type === 'angle' ? 'Angle' : 'Distance';
@@ -1137,7 +1162,14 @@
       td.append(input); tr.append(td); body.append(tr);
     };
     row(mode + '|title', legend.defaults.title, null);
-    legend.defaults.items.forEach(item => row(legendLabelKey(mode, item), item[1], item[0], item[3] || null));
+    legend.defaults.items.forEach(item => {
+      const key = legendLabelKey(mode, item);
+      /* An entity rename from a scene saved before 2.53.0 ('entity|α ×3') moves to the entity's key now,
+         so the box shows it and an edit replaces it. */
+      const legacy = mode === 'entity' && item[6] ? mode + '|' + item[6] : null;
+      if (legacy && legacy !== key && !figureLabels[key] && figureLabels[legacy]) { figureLabels[key] = figureLabels[legacy]; delete figureLabels[legacy]; }
+      row(key, item[1], item[0], item[3] || null);
+    });
     renderFigureLabelsState();
   }
   function renderFigureLabelsState() {
@@ -1247,10 +1279,14 @@
          many-chain one, and the same answer: name what fits, count the rest. */
       return { title: 'Entity', ...legendNamesOrCount(shared.groups, group => {
         const color = entityColorFor(group.index);
-        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all]; }
+        /* The seventh element is the key a scene saved before 2.53.0 renamed this entity by ('α ×3'): a
+           rename saved then still applies (renamed, below). */
+        const legacy = group.letter + ' ×' + group.copies;
+        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all, undefined, undefined, undefined, group.letter + ' ×' + chains.length]; }
+        /* The sixth element names the models in full for the text starter, a sentence (34a legendKeyText). */
         return several
-          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit]
-          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit];
+          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit, undefined, undefined, group.label + ' · ' + where(group, true), legacy]
+          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit, undefined, undefined, undefined, legacy];
       }) };
     }
     if (mode === 'chain') {
@@ -1277,7 +1313,9 @@
       const names = distinguishingNames(shown.map(displayName));
       /* A faded model is drawn as a tint, so its swatch is that tint — the legend shows what is on the page. */
       const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
-      return { title: 'Model', ...legendNamesOrCount(shown, (entry, index) => [entry.faded ? mixHex(entry.color, paper, 0.72) : entry.color, names[index], displayName(entry) + (entry.faded ? ' · faded' : '')]) };
+      /* The sixth element is the name a sentence uses (34a legendKeyText): the model's full display name,
+         never the cut-down form the drawn key fits in. */
+      return { title: 'Model', ...legendNamesOrCount(shown, (entry, index) => [entry.faded ? mixHex(entry.color, paper, 0.72) : entry.color, names[index], displayName(entry) + (entry.faded ? ' · faded' : ''), undefined, undefined, displayName(entry)]) };
     }
     return null;
   }

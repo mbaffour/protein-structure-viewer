@@ -42,7 +42,9 @@
     const shared = word => words.filter(other => other === word).length > 1;
     const colour = (color, word) => word + (shared(word) && /^#/.test(String(color)) ? ', ' + String(color).toLowerCase() : '');
     const line = item => (item[3] === 'solid' || item[3] === 'dashed' ? ', ' + item[3] + ' line' : '');
-    return legend.title + ': ' + entries.map((item, index) => item[1] + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
+    /* A sentence names a model by its full display name (an entry's sixth element), not the cut-down
+       form the drawn key uses to fit ("pdb", "barnase_barstar"); a Figure-labels rename still wins. */
+    return legend.title + ': ' + entries.map((item, index) => (item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
   }
 
   /* The key exactly as the figure's own legend is laid out: the same text scale, the same width to
@@ -195,15 +197,19 @@
     const letter = index => String.fromCharCode(65 + index);
     if (kind === 'builder') {
       const panels = figurePanelsSelected(); if (!panels.length) return [];
-      const layout = figureLayout(panels.length, panels); const entries = [];
+      /* Each view applied in turn for its legend, then laid out exactly as the download lays the
+         legends out (35 builderLegendLayout): one shared key at the figure's width, or each panel's at
+         its band's width — so the key and the figure's legends are one drawing. */
+      const legends = [];
       const restore = captureViewState();
       try {
-        panels.forEach((view, index) => {
-          applyViewState(view, { panels: false });
-          const placed = furnitureLayout(layout.cellWidth, layout.cellHeight, figureScale(layout.cellPlan), null, palette, true);
-          entries.push({ panel: letter(index), legend: figureKeyCopy(legendItems('figure')), available: placed.legendAvailable, vertical: placed.vertical });
-        });
+        panels.forEach(view => { applyViewState(view, { panels: false }); legends.push(figureKeyCopy(legendItems('figure'))); });
       } finally { applyViewState(restore, { panels: false }); }
+      /* With the builder's legends switched off the key still lists what the panels draw, laid out as
+         the figure would place it. */
+      const layout = figureLayout(panels.length, panels);
+      const placed = builderLegendLayout(legends, { ...layout, options: { ...layout.options, legends: true } }).placed;
+      const entries = placed.flatMap(item => item.panels.map(panel => ({ panel, legend: item.legend, available: item.available, vertical: false })));
       return figureKeyGroup(entries);
     }
     if (kind === 'composite') {

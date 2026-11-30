@@ -108,10 +108,9 @@
       parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color)));
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shownIds.has(point.entryId))) return;
+      /* Drawn here exactly when the PNG draws it (04 measurementDrawnIn): no end on a hidden chain. */
+      if (!measurementDrawnIn(record, shownIds)) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
-      /* An end on a hidden chain: not drawn here, as the PNG does not draw it (FC4-1). */
-      if (measurementOnHiddenChain(record)) return;
       const screen = points.map(project);
       /* The record's colour and dash when it has them, the crimson dashed line otherwise; the text and
          its place exactly as drawMeasurements puts them on this panel's PNG, leader line included. */
@@ -148,13 +147,6 @@
       if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color)));
     });
     return parts.join('\n');
-  }
-
-  /* A measurement with an end on a chain switched off in Composition is not drawn on any figure: the
-     chain is hidden "everywhere" (USAGE). The SVG drawer and print-size label placement ask this; the
-     PNG's drawer (03 drawMeasurements) is fixer X's to make agree. */
-  function measurementOnHiddenChain(record) {
-    return record.points.some(point => { const entry = entryById(point.entryId); return Boolean(entry && (entry.hiddenChains || []).includes(point.chain || '')); });
   }
 
   function svgDocument(width, height, background, body) {

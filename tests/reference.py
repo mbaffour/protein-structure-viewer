@@ -62,18 +62,21 @@ out['contacts'] = {'chain': chain_for_contacts, 'cutoff': cutoff, 'count': len(f
 # the cutoff, recorded with the closest such distance (mirrors the viewer's Compare → contact map).
 def chain_atoms(chain_id):
     return [a for a in heavy if a.get_parent().get_parent().id == chain_id and a.get_parent().id[0] == ' ']
+# A chain made only of HETATM records (a ligand, an ion: AlphaFold 3 writes each as a chain of its own) has
+# no polymer atoms to search; NeighborSearch refuses an empty list, so such a chain is skipped (2.53.0).
 chain_ids = [c.id for c in model0]
 pair_counts = {}
 for ia, ca_id in enumerate(chain_ids):
     for cb_id in chain_ids[ia + 1:]:
+        if not chain_atoms(cb_id) or not chain_atoms(ca_id): continue
         nsb = NeighborSearch(chain_atoms(cb_id)); seen = set()
         for a in chain_atoms(ca_id):
             for b in nsb.search(a.coord, cutoff): seen.add((a.get_parent().id[1], b.get_parent().id[1]))
         if seen: pair_counts[f'{ca_id}|{cb_id}'] = len(seen)
 map_a = sys.argv[4] if len(sys.argv) > 4 else chain_for_contacts
 map_b = sys.argv[5] if len(sys.argv) > 5 else max((k for k in pair_counts if k.startswith(map_a + '|') or k.endswith('|' + map_a)), key=lambda k: pair_counts[k], default=chain_ids[0] + '|' + chain_ids[1]).replace(map_a, '').replace('|', '')
-nsb = NeighborSearch(chain_atoms(map_b)); pairs = {}
-for a in chain_atoms(map_a):
+nsb = NeighborSearch(chain_atoms(map_b)) if chain_atoms(map_b) else None; pairs = {}
+for a in (chain_atoms(map_a) if nsb else []):
     for b in nsb.search(a.coord, cutoff):
         key = (a.get_parent().id[1], b.get_parent().id[1]); d = float(np.linalg.norm(a.coord - b.coord))
         if key not in pairs or pairs[key] > d: pairs[key] = d

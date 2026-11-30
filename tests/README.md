@@ -366,7 +366,7 @@ The two emphasised checks are regressions against bugs that shipped in 2.0.
   15 share one; an empty atom table, water alone and a cut mmCIF each say so; entities are lettered by first
   appearance; a FASTA header lists `observed=1-4,7-9`; COMPND names an entity in Stoichiometry, the key and
   the figure legend; barnase in 1BRS and in a prediction share a colour that haemoglobin does not; the
-  checklist keeps a shortened scale bar in perspective.
+  checklist keeps a shortened scale bar in perspective. `PSV_ONLY='\[w4'` runs them; each fails on 48808bd.
 
 ## Recovering from a failed step
 
@@ -588,6 +588,27 @@ legend draft's "determined by" and per-panel colouring (FC4-17); the legend cont
 (FC4-22); the estimate under a GPU cap (FC4-18); the checklist naming a small label (FC4-6); and the
 composite key (FC4-10). `z4Fonts`, `z4LegendGroups`, `z4LabelBoxes`, `z4LegendBox` read the SVGs and
 `z4Zip` opens a key ZIP with the page's own JSZip.
+
+Stress round 4's integration (batch N, block `n4` after the `z4` block, steps named `[n4 …]`, so
+`PSV_ONLY='\[n4'` runs them; each fails on c8a9dcb, the four fixers merged): a measurement with an end
+on a hidden chain is left out alike of the screen, the SVG, the report, the figure legend sentence, the
+methods text and the key (A); an adopted distance stays adopted through a saved and reopened scene (B1);
+the methods text states the copy-set pairing, the key's text starter names an ensemble's models in full,
+and the multi-view's panel menu does not prefix them twice (B2–B4); `A_2` in Go to and Fit on, and the
+report's atoms keep the copy apart, for a PDB and an mmCIF (B5, B7); a share link matches an ensemble's
+models by number (B6); the checklist counts chains sharing an Okabe–Ito colour (B8); the standalone RMSD
+matrix at the chosen text size with its medoid ★ (B9); undo of a histidine redraw puts the box back (B10);
+a point mutant is its wild type's entity (C2); built figures draw legends in a band — the wild-type/mutant
+site figure, three panels in three schemes (one band, three keys), three in one scheme (one key under the
+panels, centred) — with the figure key drawn from the same layout (C1); an older scene's entity rename
+(C4); a multi-model file in a ZIP and a wrapped multi-model mmCIF each get an import note (C7). Set
+`PSV_N4_OUT` to a folder to keep the figures the C1 step exports (`n4-site-figure.png`,
+`n4-three-schemes.png`) for a person to look at. `n4Mutant` cuts 1BRS's barnase Arg59 to alanine;
+`n4Legends`, `n4Images` and `n4LegendsOffImages` read a built figure's SVG. Five older steps changed with
+the batch: `[z4 FC4-5]` (three panels with one key now share one legend), `[x4 FA4-1]` (the key lists plain
+distances too — the decision that every drawn line is keyed), `[w4 FB4-19]` and *the legend text starter
+names each colour…* (the text starter names models in full), and *the figure builder composes the ticked
+views…* (the estimate leaves the legend band out, and the band adds to the figure's height).
 
 ## Continuous integration
 

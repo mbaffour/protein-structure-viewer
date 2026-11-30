@@ -523,6 +523,35 @@
     };
   }
 
+  /* How many model numbers an mmCIF's atom table holds when it could not be split by line (a row wrapped
+     over lines, or a text field in it): splitEnsemble reads one row per line and leaves such a file whole,
+     so it opens as one model holding every model's atoms — said in an import note. Read token by token,
+     only for a file whose first and last rows do not already say it is one model. 0 when not known. */
+  function mmcifWrappedModelCount(text) {
+    if (typeof text !== 'string' || !/^[ \t]*_atom_site\.pdbx_PDB_model_num\b/im.test(text)) return 0;
+    const loop = mmcifAtomSiteLoop(text); if (!loop) return 0;
+    const column = loop.columns.indexOf('pdbx_pdb_model_num'); const width = loop.columns.length;
+    if (column < 0 || !width) return 0;
+    /* Whole first and last rows with one model number: one model, as mmcifModelRows reads it. */
+    let at = loop.dataStart; let first = null;
+    while (at < loop.dataEnd && first === null) { let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd; const line = text.slice(at, end); if (line.trim() && !line.trim().startsWith('#')) first = line; at = end + 1; }
+    const last = mmcifLastDataLine(text, loop);
+    if (first === null) return 0;
+    const firstValues = cifLineValues(first); const lastValues = cifLineValues(last || '');
+    if (firstValues.length === width && lastValues.length === width && firstValues[column] === lastValues[column]) return 0;
+    const lines = text.slice(loop.dataStart, loop.dataEnd).split('\n');
+    const values = []; let field = null;
+    for (const line of lines) {
+      if (field !== null) { if (line.startsWith(';')) { values.push(field); field = null; } else field += line; continue; }
+      if (line.startsWith(';')) { field = line.slice(1); continue; }
+      const trimmed = line.trim(); if (!trimmed || trimmed.startsWith('#')) continue;
+      values.push(...cifLineValues(line));
+    }
+    const numbers = new Set();
+    for (let at = column; at < values.length; at += width) numbers.add(values[at]);
+    return numbers.size;
+  }
+
   /* A file that stops inside its atom table: a last row with fewer values than the table has columns (an
      mmCIF), or a last ATOM/HETATM record cut before its coordinates end (a PDB, column 54). And an mmCIF
      whose entity table names a chain the atoms never reach. Read from the text at import, once per file. */
@@ -567,5 +596,12 @@
     const notes = [...chainCopyNotes(name, first.chainCopies.found), ...truncationNotes(name, text, format, chains)];
     const total = ensemble ? ensemble.total : 1;
     if (total > entries.length) notes.push(name + ': ' + total + ' models — the first ' + entries.length + ' are read, ' + (total - entries.length) + ' left out');
+    if (!ensemble && format === 'cif') { const wrapped = mmcifWrappedModelCount(text); if (wrapped > 1) notes.push(name + ': ' + wrapped + ' model numbers in an atom table whose rows wrap across lines — read as one model holding every model\'s atoms; rewrite it one row per line (or open each model as its own file) to read them apart'); }
     return { entries, total, notes };
+  }
+  /* A file of several models inside an archive is read as one model (31 loadFiles): its import note. */
+  function archiveEnsembleNote(memberName, text, format) {
+    let models = 0;
+    try { const split = splitEnsemble(text, format, 0); models = split ? split.total : format === 'cif' ? mmcifWrappedModelCount(text) : 0; } catch (error) { models = 0; }
+    return models > 1 ? memberName + ': ' + models + ' models in this file — inside an archive it is read as one model (' + (format === 'pdb' ? 'the first' : 'every model\'s atoms together') + '); open the file on its own to read each model' : null;
   }

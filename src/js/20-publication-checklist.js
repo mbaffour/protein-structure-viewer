@@ -28,7 +28,10 @@
     const crowded = figureLegendCrowded(plan);
     if (crowded) push('warn', crowded);
     if (['chain', 'entity', 'domain'].includes(mode)) {
-      if (safePaletteOn) push('ok', 'Chains and domains use the Okabe–Ito colour-blind-safe palette.');
+      /* Okabe–Ito has eight colours, so past eight entities or chains some share one (08 paletteRepeatNote). */
+      const repeats = safePaletteOn ? paletteRepeatNote() : '';
+      if (repeats) push('warn', 'Okabe–Ito colour-blind-safe palette, but ' + repeats + ': the key cannot tell those apart by colour. Name them in the legend text, or turn the palette off for distinct colours.');
+      else if (safePaletteOn) push('ok', 'Chains and domains use the Okabe–Ito colour-blind-safe palette.');
       else push('warn', 'Chain and domain colours are not colour-blind safe. Turn on the Okabe–Ito palette, or make sure no comparison depends on red against green.', { label: 'Use Okabe–Ito', action: () => { root.querySelector('#gpv-safe-palette').checked = true; root.querySelector('#gpv-safe-palette').dispatchEvent(new Event('change', { bubbles: true })); } });
     }
     if (legendItems('figure') !== null) {

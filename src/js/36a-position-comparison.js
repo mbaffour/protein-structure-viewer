@@ -470,7 +470,8 @@
       if (!item) continue;
       /* A single position may carry an insertion code (H:100A), as Go to and the card take it; a
          range may not, since 100A-100C names no defined run. */
-      const match = item.match(/^(?:([A-Za-z0-9]{1,4})\s*:\s*)?(-?\d+)(?:([A-Za-z])|\s*-\s*(-?\d+))?$/);
+      /* A chain id may be a copy's, A_2 (03b). */
+      const match = item.match(/^(?:([A-Za-z0-9]{1,4}(?:_\d+)?)\s*:\s*)?(-?\d+)(?:([A-Za-z])|\s*-\s*(-?\d+))?$/);
       if (!match) return { error: 'Could not read "' + item + '" — ' + hint };
       const icode = match[3] ? match[3].toUpperCase() : '';
       let chain;

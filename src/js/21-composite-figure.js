@@ -284,21 +284,14 @@
            carries its ★ as the matrix table does (FC4-10). */
         const scale = labelPx / 10; const n = rmsdMatrix.names.length;
         const medoid = rmsdMedoid();
-        furnitureMeasure.font = '500 ' + Math.round(10 * scale) + 'px ' + figureFont();
-        const nameWidth = Math.max(...rmsdMatrix.short.map(name => furnitureMeasure.measureText(name).width)) + 8 * scale;
-        const sideWanted = Math.max(Math.round(labelPx * (4 + 2.5 * n)), Math.ceil(nameWidth / 0.28), Math.ceil(Math.min(nameWidth, 120 * scale) + n * labelPx * 3.2 + 40 * scale));
+        const sideWanted = rmsdMatrixSideWanted(labelPx);
         const side = Math.min(box.width - inner * 2, Math.max(box.height - inner * 2, sideWanted));
         const canvasM = document.createElement('canvas'); const metrics = rmsdMatrixMetrics(side, scale); canvasM.width = metrics.width + inner * 2; canvasM.height = metrics.height + inner * 2;
         const contextM = canvasM.getContext('2d'); contextM.fillStyle = palette.paper; contextM.fillRect(0, 0, canvasM.width, canvasM.height);
         const drawnMatrix = drawRmsdMatrix(contextM, inner, inner, side, scale, palette);
         /* The medoid's ★ in its own diagonal cell, which is otherwise blank (FC4-10); the caption and
            the key name it as well. */
-        if (medoid) {
-          const at = drawnMatrix.cell / 2;
-          contextM.save(); contextM.font = '600 ' + Math.max(drawnMatrix.font, labelPx) + 'px ' + figureFont(); contextM.fillStyle = palette.ink; contextM.textBaseline = 'middle'; contextM.textAlign = 'center';
-          contextM.fillText('★', inner + drawnMatrix.gridX + medoid.index * drawnMatrix.cell + at, inner + drawnMatrix.gridY + medoid.index * drawnMatrix.cell + at);
-          contextM.restore();
-        }
+        if (medoid) drawRmsdMedoidStar(contextM, inner, inner, drawnMatrix, medoid.index, labelPx, palette);
         panels.push({ image: canvasM, natural: true, caption: 'Pairwise Cα RMSD between ' + n + ' models' + (rmsdMatrix.fitRegion ? ', fitted on ' + rmsdMatrix.fitRegion : '') + (rmsdMatrix.byPosition ? ', identical chains matched by position' : '') + (medoid ? '; ★ medoid ' + rmsdMatrix.names[medoid.index] : '') });
       }
       if (wanted.architecture) {

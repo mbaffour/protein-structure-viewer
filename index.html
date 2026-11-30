@@ -1259,7 +1259,7 @@ html>body{padding:0}</style>
       <label class="form-label">Panel columns<select class="form-select" id="gpv-panel-columns"><option value="auto">Auto</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
       <label class="form-label">Captions<select class="form-select" id="gpv-builder-captions"><option value="both" selected>Name and caption</option><option value="name">Name only</option><option value="caption">Caption only</option><option value="none">None</option></select></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-letters" type="checkbox" checked><span class="form-check-label">Panel letters</span></label>
-      <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-legends" type="checkbox" checked><span class="form-check-label">Legend and scale bar on each panel</span></label>
+      <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-legends" type="checkbox" checked><span class="form-check-label">Legend (in a band under the panels) and scale bar</span></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-architecture" type="checkbox"><span class="form-check-label">Domain architecture row under the panels</span></label>
       <button class="btn" type="button" id="gpv-contact-sheet" disabled data-tooltip="One lettered figure of the ticked views at the chosen output width and resolution, dpi written into the file">Download built figure PNG</button>
       <button class="btn" type="button" id="gpv-builder-svg" disabled data-tooltip="The same figure with vector captions, labels, legends and scale bars — editable in Illustrator or Inkscape">Download built figure SVG</button>
@@ -2563,7 +2563,7 @@ html>body{padding:0}</style>
     /* Named by what tells them apart ("model_0", "model_1"), as the model legend names them, every
        entry shortened alike; the full name is the entry's long form. */
     const names = distinguishingNames(entries.map(displayName));
-    return { title: 'pLDDT', items: [...entries.map((entry, index) => [entry.color, names[index], displayName(entry) + ' (line)', 'solid']), ...plddtBands.map(([, , color, label]) => [mixHex(color, '#ffffff', 0.88), label, 'pLDDT ' + label + ' (shaded band)', 'band', color])] };
+    return { title: 'pLDDT', items: [...entries.map((entry, index) => [entry.color, names[index], displayName(entry) + ' (line)', 'solid', undefined, displayName(entry)]), ...plddtBands.map(([, , color, label]) => [mixHex(color, '#ffffff', 0.88), label, 'pLDDT ' + label + ' (shaded band)', 'band', color])] };
   }
   /* The RMSF profile's key: its trace, and the agreement bands as shaded behind it. */
   function rmsfProfileKey() {
@@ -4856,6 +4856,35 @@ html>body{padding:0}</style>
     };
   }
 
+  /* How many model numbers an mmCIF's atom table holds when it could not be split by line (a row wrapped
+     over lines, or a text field in it): splitEnsemble reads one row per line and leaves such a file whole,
+     so it opens as one model holding every model's atoms — said in an import note. Read token by token,
+     only for a file whose first and last rows do not already say it is one model. 0 when not known. */
+  function mmcifWrappedModelCount(text) {
+    if (typeof text !== 'string' || !/^[ \t]*_atom_site\.pdbx_PDB_model_num\b/im.test(text)) return 0;
+    const loop = mmcifAtomSiteLoop(text); if (!loop) return 0;
+    const column = loop.columns.indexOf('pdbx_pdb_model_num'); const width = loop.columns.length;
+    if (column < 0 || !width) return 0;
+    /* Whole first and last rows with one model number: one model, as mmcifModelRows reads it. */
+    let at = loop.dataStart; let first = null;
+    while (at < loop.dataEnd && first === null) { let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd; const line = text.slice(at, end); if (line.trim() && !line.trim().startsWith('#')) first = line; at = end + 1; }
+    const last = mmcifLastDataLine(text, loop);
+    if (first === null) return 0;
+    const firstValues = cifLineValues(first); const lastValues = cifLineValues(last || '');
+    if (firstValues.length === width && lastValues.length === width && firstValues[column] === lastValues[column]) return 0;
+    const lines = text.slice(loop.dataStart, loop.dataEnd).split('\n');
+    const values = []; let field = null;
+    for (const line of lines) {
+      if (field !== null) { if (line.startsWith(';')) { values.push(field); field = null; } else field += line; continue; }
+      if (line.startsWith(';')) { field = line.slice(1); continue; }
+      const trimmed = line.trim(); if (!trimmed || trimmed.startsWith('#')) continue;
+      values.push(...cifLineValues(line));
+    }
+    const numbers = new Set();
+    for (let at = column; at < values.length; at += width) numbers.add(values[at]);
+    return numbers.size;
+  }
+
   /* A file that stops inside its atom table: a last row with fewer values than the table has columns (an
      mmCIF), or a last ATOM/HETATM record cut before its coordinates end (a PDB, column 54). And an mmCIF
      whose entity table names a chain the atoms never reach. Read from the text at import, once per file. */
@@ -4900,7 +4929,14 @@ html>body{padding:0}</style>
     const notes = [...chainCopyNotes(name, first.chainCopies.found), ...truncationNotes(name, text, format, chains)];
     const total = ensemble ? ensemble.total : 1;
     if (total > entries.length) notes.push(name + ': ' + total + ' models — the first ' + entries.length + ' are read, ' + (total - entries.length) + ' left out');
+    if (!ensemble && format === 'cif') { const wrapped = mmcifWrappedModelCount(text); if (wrapped > 1) notes.push(name + ': ' + wrapped + ' model numbers in an atom table whose rows wrap across lines — read as one model holding every model\'s atoms; rewrite it one row per line (or open each model as its own file) to read them apart'); }
     return { entries, total, notes };
+  }
+  /* A file of several models inside an archive is read as one model (31 loadFiles): its import note. */
+  function archiveEnsembleNote(memberName, text, format) {
+    let models = 0;
+    try { const split = splitEnsemble(text, format, 0); models = split ? split.total : format === 'cif' ? mmcifWrappedModelCount(text) : 0; } catch (error) { models = 0; }
+    return models > 1 ? memberName + ': ' + models + ' models in this file — inside an archive it is read as one model (' + (format === 'pdb' ? 'the first' : 'every model\'s atoms together') + '); open the file on its own to read each model' : null;
   }
   /* ---------- Figure annotations ---------- */
 
@@ -5835,9 +5871,8 @@ html>body{padding:0}</style>
       items.push({ record: label, kind: 'label', entryId: label.entryId, anchor: labelAnchor(label, byId), text: label.text, size: label.size || 12 });
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shown.has(point.entryId))) return;
+      if (!measurementDrawnIn(record, shown)) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
-      if (measurementOnHiddenChain(record)) return;
       const text = measurementLabelText(record); if (!text) return;
       items.push({ record, kind: 'measurement', entryId: record.points[0].entryId, anchor: measurementAnchor(points, record), text, size: 12 });
     });
@@ -7966,12 +8001,21 @@ html>body{padding:0}</style>
     applyStyle();
     /* A scene restore's step also holds the display it replaced (31, sceneDisplayState). */
     if (state.display) applySceneDisplay(state.display);
+    /* The histidine rule the restored lines were drawn under (29 polarRederive): the box goes back with
+       them, the Interfaces table and an open card are counted again under it, and the preference is
+       kept — set directly, not by a change event, which would work the lines out again as a new step. */
+    if (typeof state.histidineCharged === 'boolean' && polarHistidineCharged() !== state.histidineCharged) {
+      root.querySelector('#gpv-interface-histidine').checked = state.histidineCharged;
+      polarHistidineRecount(); savePreferences();
+    }
   }
   /* The state the opposite stack takes: the records, and the display too when the step carries one,
      so redo of an undone scene restore puts the scene's settings back as well as its records. */
   function undoCounterSnapshot(item) {
     const state = snapshotRecords();
     if (item.state && item.state.display) state.display = sceneDisplayState();
+    /* A step that changed Count histidine as charged (29 polarRederive) carries the box both ways. */
+    if (item.state && typeof item.state.histidineCharged === 'boolean') state.histidineCharged = polarHistidineCharged();
     return state;
   }
 
@@ -8526,12 +8570,19 @@ html>body{padding:0}</style>
      copy with a disordered loop left out (barstar D and E of 1BRS, without residues 64–65). Each
      chain is compared with the longest copy of a group (chains are taken longest first), so a copy
      missing its N-terminus and one missing its C-terminus both join the full-length copy; two chains
-     that merely share a short motif never meet the 80 %. */
+     that merely share a short motif never meet the 80 %. A point mutant is its wild type's entity: over
+     the residue numbers both chains have (at least 80 % of the shorter's), 95 % or more carrying the same
+     residue is enough — T4 lysozyme L99A and the wild type, shown together, are one entity, as they were
+     before 2.53.0. The file's own entity table still decides within one model (localEntityGroups). */
   function sameEntitySequence(longer, shorter) {
     if (longer.unit !== shorter.unit || shorter.sequence.length < 0.8 * longer.sequence.length) return false;
     if (longer.sequence.includes(shorter.sequence)) return true;
-    for (const [key, letter] of shorter.numbered) if (longer.numbered.get(key) !== letter) return false;
-    return true;
+    let common = 0; let same = 0;
+    for (const [key, letter] of shorter.numbered) {
+      const other = longer.numbered.get(key); if (other === undefined) continue;
+      common += 1; if (other === letter) same += 1;
+    }
+    return common > 0 && common >= 0.8 * shorter.numbered.size && same >= 0.95 * common;
   }
 
   /* What the file calls each chain's molecule: an mmCIF's _entity.pdbx_description for the chain's entity
@@ -9285,11 +9336,13 @@ html>body{padding:0}</style>
     let k = 1; let width = 1200; let left = 72; let right = 30; let top = 64; let rowHeight = 170; let gap = 40; let bottom = 40; let axisLabel = 52;
     if (fit) {
       left = 50; right = 12; top = 24; gap = 30; bottom = 26; axisLabel = 40;
-      k = Math.min(fit.scale, fit.height / (top + bottom + (chains.length - 1) * gap + chains.length * 40));
+      /* The text is at the chosen size (fit.scale × 11 units = 31 figureBodyPx) whatever height is
+         offered: a chart too short for its rows grows, it never shrinks its text (FC4-12). */
+      k = fit.scale;
       [left, right, top, gap, bottom, axisLabel] = [left, right, top, gap, bottom, axisLabel].map(value => value * k);
-      width = fit.width; rowHeight = (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length;
+      width = fit.width; rowHeight = Math.max(40 * k, (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length);
     }
-    const height = fit ? fit.height : top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
+    const height = top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
     const ink = '#111827'; const muted = '#6b7280'; const grid = '#e5e7eb';
     const ceiling = Math.max(1, Math.ceil(ensembleSpread.max * 1.05 * 2) / 2);
     const parts = [];
@@ -10484,9 +10537,14 @@ html>body{padding:0}</style>
   async function downloadContactPng() {
     if (!contactResult) return;
     const canvas = document.createElement('canvas');
-    drawContactMap(canvas, true, 3);
-    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), 300), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
-    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at 300 dpi');
+    /* Text at the chosen size (31 figureBodyPx): the map's smallest text, its 10-unit scale labels, at
+       labelPx / 10 is that size, as the composite's map panel draws it; the cells keep their 3× size.
+       The dpi written is the plan's, so the points the text was sized for are the points printed. A
+       pixel plan has no text size in points: the map is drawn at 3× and stamped 300 dpi, as it always was. */
+    const plan = exportDimensions(); const dpi = plan.dpi || 300;
+    drawContactMap(canvas, true, plan.dpi ? figureBodyPx(figureScale(plan)) / 10 : 3, 3);
+    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), dpi), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
+    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at ' + dpi + ' dpi' + (plan.points ? ', text ' + plan.points + ' pt' : ''));
   }
 
   /* The composite figure's caption for the map panel. */
@@ -10562,7 +10620,10 @@ html>body{padding:0}</style>
     const crowded = figureLegendCrowded(plan);
     if (crowded) push('warn', crowded);
     if (['chain', 'entity', 'domain'].includes(mode)) {
-      if (safePaletteOn) push('ok', 'Chains and domains use the Okabe–Ito colour-blind-safe palette.');
+      /* Okabe–Ito has eight colours, so past eight entities or chains some share one (08 paletteRepeatNote). */
+      const repeats = safePaletteOn ? paletteRepeatNote() : '';
+      if (repeats) push('warn', 'Okabe–Ito colour-blind-safe palette, but ' + repeats + ': the key cannot tell those apart by colour. Name them in the legend text, or turn the palette off for distinct colours.');
+      else if (safePaletteOn) push('ok', 'Chains and domains use the Okabe–Ito colour-blind-safe palette.');
       else push('warn', 'Chain and domain colours are not colour-blind safe. Turn on the Okabe–Ito palette, or make sure no comparison depends on red against green.', { label: 'Use Okabe–Ito', action: () => { root.querySelector('#gpv-safe-palette').checked = true; root.querySelector('#gpv-safe-palette').dispatchEvent(new Event('change', { bubbles: true })); } });
     }
     if (legendItems('figure') !== null) {
@@ -10939,21 +11000,14 @@ html>body{padding:0}</style>
            carries its ★ as the matrix table does (FC4-10). */
         const scale = labelPx / 10; const n = rmsdMatrix.names.length;
         const medoid = rmsdMedoid();
-        furnitureMeasure.font = '500 ' + Math.round(10 * scale) + 'px ' + figureFont();
-        const nameWidth = Math.max(...rmsdMatrix.short.map(name => furnitureMeasure.measureText(name).width)) + 8 * scale;
-        const sideWanted = Math.max(Math.round(labelPx * (4 + 2.5 * n)), Math.ceil(nameWidth / 0.28), Math.ceil(Math.min(nameWidth, 120 * scale) + n * labelPx * 3.2 + 40 * scale));
+        const sideWanted = rmsdMatrixSideWanted(labelPx);
         const side = Math.min(box.width - inner * 2, Math.max(box.height - inner * 2, sideWanted));
         const canvasM = document.createElement('canvas'); const metrics = rmsdMatrixMetrics(side, scale); canvasM.width = metrics.width + inner * 2; canvasM.height = metrics.height + inner * 2;
         const contextM = canvasM.getContext('2d'); contextM.fillStyle = palette.paper; contextM.fillRect(0, 0, canvasM.width, canvasM.height);
         const drawnMatrix = drawRmsdMatrix(contextM, inner, inner, side, scale, palette);
         /* The medoid's ★ in its own diagonal cell, which is otherwise blank (FC4-10); the caption and
            the key name it as well. */
-        if (medoid) {
-          const at = drawnMatrix.cell / 2;
-          contextM.save(); contextM.font = '600 ' + Math.max(drawnMatrix.font, labelPx) + 'px ' + figureFont(); contextM.fillStyle = palette.ink; contextM.textBaseline = 'middle'; contextM.textAlign = 'center';
-          contextM.fillText('★', inner + drawnMatrix.gridX + medoid.index * drawnMatrix.cell + at, inner + drawnMatrix.gridY + medoid.index * drawnMatrix.cell + at);
-          contextM.restore();
-        }
+        if (medoid) drawRmsdMedoidStar(contextM, inner, inner, drawnMatrix, medoid.index, labelPx, palette);
         panels.push({ image: canvasM, natural: true, caption: 'Pairwise Cα RMSD between ' + n + ' models' + (rmsdMatrix.fitRegion ? ', fitted on ' + rmsdMatrix.fitRegion : '') + (rmsdMatrix.byPosition ? ', identical chains matched by position' : '') + (medoid ? '; ★ medoid ' + rmsdMatrix.names[medoid.index] : '') });
       }
       if (wanted.architecture) {
@@ -11113,7 +11167,8 @@ html>body{padding:0}</style>
     let chain = ''; let resi = null; let icode = null;
     const chains = new Set(entry.atoms.map(atom => atom.chain || ''));
     const hasCode = code => entry.atoms.some(atom => atom.resi === resi && insertionCodeOf(atom) === code);
-    let match = text.match(/^([A-Za-z0-9]{1,4})[:/\s]+(-?\d+)([A-Za-z]?)$/);
+    /* A chain id may carry a copy suffix: a second chain written under one id is shown as A_2 (03b). */
+    let match = text.match(/^([A-Za-z0-9]{1,4}(?:_\d+)?)[:/\s]+(-?\d+)([A-Za-z]?)$/);
     if (match) { chain = match[1]; resi = Number(match[2]); icode = match[3] || null; }
     else if ((match = text.match(/^(-?\d+)(\s*)([A-Za-z]{1,4})$/))) {
       resi = Number(match[1]); const letter = match[3];
@@ -11396,7 +11451,7 @@ html>body{padding:0}</style>
     const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId));
     if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => (record.chain ? 'chain ' + record.chain + ' ' : '') + compactRange(record.residues, record.icodes)).join('; ') + '.');
     /* Hydrogen bonds and salt bridges have a sentence of their own (29), not a line each here. */
-    const measurements = measurementRecords.filter(record => !record.interaction && record.points.every(point => shownIds.has(point.entryId)));
+    const measurements = measurementRecords.filter(record => !record.interaction && measurementDrawnIn(record, shownIds));
     /* The atoms each joins, its value, and the user's words for it in parentheses. */
     if (measurements.length) sentences.push('Measurements: ' + measurements.map(record => measurementAtomsText(record, true) + ' ' + measurementText(record) + (record.text ? ' (' + record.text + ')' : '')).join('; ') + '.');
     const polar = polarLegendSentence(shownIds); if (polar) sentences.push(polar);
@@ -11450,7 +11505,7 @@ html>body{padding:0}</style>
     if (shown.some(entry => entry.scores.length)) sentences.push('Per-residue pLDDT was read from the B-factor column of the model files and mean pLDDT was calculated over Cα atoms (C1′ for nucleotides)' + (shown.some(entry => entry.confidence && entry.confidence.pae) ? '; predicted aligned error (PAE) matrices were read from the accompanying confidence files' : '') + '.');
     if (alignmentResults.length) {
       const bySequence = alignmentResults[0].method !== 'chain/residue IDs';
-      sentences.push('Models were superposed on ' + alignedReferenceName(alignmentResults[0]) + ' by least-squares (Kabsch) fitting of Cα atoms paired by ' + (bySequence ? 'global Needleman–Wunsch alignment of each chain pair (match +2, mismatch −1, gap −2), chains being matched greedily by sequence identity' : 'chain and residue identifier') + (alignmentResults[0].fitRegion ? '; the rotation was computed from ' + alignmentResults[0].fitRegion + ' alone' : '') + '; RMSD is reported over all paired Cα atoms without outlier rejection' + (alignmentResults[0].fitRegion ? ', and separately over the fitted region' : '') + ' (' + alignmentResults.map(result => alignedModelName(result) + ': n = ' + result.count + ', ' + result.rmsd.toFixed(2) + ' Å').join('; ') + ').');
+      sentences.push('Models were superposed on ' + alignedReferenceName(alignmentResults[0]) + ' by least-squares (Kabsch) fitting of Cα atoms paired by ' + (bySequence ? 'global Needleman–Wunsch alignment of each chain pair (match +2, mismatch −1, gap −2), chains being matched greedily by sequence identity and, where a chain had several partners of equal identity (within 1 %), by the set of copies giving the lowest Cα RMSD (each candidate anchored on one chain pair, the remaining chains paired with the nearest equal copy after that fit)' : 'chain and residue identifier') + (alignmentResults[0].fitRegion ? '; the rotation was computed from ' + alignmentResults[0].fitRegion + ' alone' : '') + '; RMSD is reported over all paired Cα atoms without outlier rejection' + (alignmentResults[0].fitRegion ? ', and separately over the fitted region' : '') + ' (' + alignmentResults.map(result => alignedModelName(result) + ': n = ' + result.count + ', ' + result.rmsd.toFixed(2) + ' Å').join('; ') + ').');
       if (rmsdMatrix && rmsdMatrix.names.length >= 2) { const off = rmsdMatrix.values.flatMap((row, i) => row.filter((value, j) => j > i && Number.isFinite(value))); if (off.length) sentences.push('Pairwise Cα RMSDs between the ' + rmsdMatrix.names.length + ' shown models were obtained by superposing each pair independently with the same pairing rules' + (rmsdMatrix.fitRegion ? ', the rotation computed from ' + rmsdMatrix.fitRegion : '') + (rmsdMatrix.byPosition ? ', identical chains re-paired by position after a first fit' : '') + ', and range from ' + Math.min(...off).toFixed(2) + ' to ' + Math.max(...off).toFixed(2) + ' Å over all paired Cα atoms' + (rmsdMedoid() ? '; ' + rmsdMedoid().name + ' has the lowest mean RMSD to the other models (' + rmsdMedoid().mean.toFixed(2) + ' Å) and is the medoid of the set' : '') + '.'); }
       sentences.push('Per-residue Cα deviation is the distance between paired Cα atoms after superposition.');
       if (figurePanelsSelected().some(view => view.colorMode === 'deviation')) sentences.push('One figure panel maps that deviation onto the models in five bands (<1, 1–2, 2–4, 4–8 and ≥8 Å), residues the alignment did not pair being left grey.');
@@ -11460,7 +11515,7 @@ html>body{padding:0}</style>
     const contactSentence = contactMethodsSentence(); if (contactSentence) sentences.push(contactSentence);
     /* The legend quotes each measurement's value; this says what it was measured between. */
     const shownIds = new Set(shown.map(entry => entry.id));
-    const measured = measurementRecords.filter(record => !record.interaction && record.points.every(point => shownIds.has(point.entryId)));
+    const measured = measurementRecords.filter(record => !record.interaction && measurementDrawnIn(record, shownIds));
     if (measured.length) {
       const distances = measured.filter(record => record.type === 'distance'); const angles = measured.length - distances.length;
       const alpha = distances.filter(record => record.points.every(point => point.atom === 'CA')).length;
@@ -12086,6 +12141,8 @@ html>body{padding:0}</style>
     });
     if (!retype.length && !release.length && !remove.length && !plans.some(plan => plan.fresh.length || plan.adopt.length)) return '';
     remember('hydrogen bonds and salt bridges under the histidine rule');
+    /* The box is part of this step: undo puts back the lines and the rule they were drawn under (05). */
+    undoStack[undoStack.length - 1].state.histidineCharged = !charged;
     retype.forEach(([record, type]) => {
       /* The type's colour follows the type; a colour chosen by hand stays. */
       if (!measurementColourChanged(record) && record.color) record.color = polarTypeColor(type);
@@ -12735,7 +12792,8 @@ html>body{padding:0}</style>
       const row = document.createElement('div'); row.className = 'gpv-entry gpv-panel-row';
       const name = document.createElement('span'); name.className = 'gpv-entry-score'; name.textContent = 'Panel ' + (index + 2);
       const select = document.createElement('select'); select.className = 'form-select'; select.setAttribute('aria-label', 'Model shown in panel ' + (index + 2));
-      structures.forEach(entry => select.append(new Option((entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') ? entry.collection + ' › ' : '') + displayName(entry), String(entry.id))));
+      /* An ensemble's model is already named after its file ("2k39.pdb · model 3"): no second prefix, as 03's model picker. */
+      structures.forEach(entry => select.append(new Option((entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') && !displayName(entry).startsWith(entry.collection + ' · ') ? entry.collection + ' › ' : '') + displayName(entry), String(entry.id))));
       select.value = String(panel.entryId);
       select.disabled = !structures.length;
       select.addEventListener('change', () => {
@@ -13121,7 +13179,8 @@ html>body{padding:0}</style>
     for (const piece of value.split(',')) {
       const item = piece.trim();
       if (!item) continue;
-      const qualified = item.match(/^([A-Za-z0-9]{1,4})\s*:\s*(.+)$/);
+      /* A_2: the second chain written under one id (03b). */
+      const qualified = item.match(/^([A-Za-z0-9]{1,4}(?:_\d+)?)\s*:\s*(.+)$/);
       const range = /^(-?\d+)(?:\s*-\s*(-?\d+))?$/;
       if (qualified) {
         if (!range.test(qualified[2].trim())) return { error: 'Could not read "' + item + '"' };
@@ -13130,7 +13189,7 @@ html>body{padding:0}</style>
         const last = groups[groups.length - 1];
         if (last && last.ranges.length) last.ranges.push(item.replace(/\s+/g, ''));
         else groups.push({ chain: '', ranges: [item.replace(/\s+/g, '')] });
-      } else if (/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(item)) groups.push({ chain: item, ranges: [] });
+      } else if (/^[A-Za-z][A-Za-z0-9]{0,3}(?:_\d+)?$/.test(item)) groups.push({ chain: item, ranges: [] });
       else return { error: 'Could not read "' + item + '"' };
     }
     if (!groups.length) return null;
@@ -13607,18 +13666,44 @@ html>body{padding:0}</style>
     parts.push('</g>');
     return { markup: parts.join(''), height: m.height };
   }
+  /* The side a matrix needs for every name whole (the label column is 28 % of the side) and every value
+     at the text size `labelPx` (a value is 32 % of its cell). The composite's matrix panel and the
+     standalone download both ask it. */
+  function rmsdMatrixSideWanted(labelPx) {
+    const scale = labelPx / 10; const n = rmsdMatrix.names.length;
+    furnitureMeasure.font = '500 ' + Math.round(10 * scale) + 'px ' + figureFont();
+    const nameWidth = Math.max(...rmsdMatrix.short.map(name => furnitureMeasure.measureText(name).width)) + 8 * scale;
+    let side = Math.max(Math.round(labelPx * (4 + 2.5 * n)), Math.ceil(nameWidth / 0.28), Math.ceil(Math.min(nameWidth, 120 * scale) + n * labelPx * 3.2 + 40 * scale));
+    /* The cell's own rounding can leave a value a pixel short of the text size: grow until it is not. */
+    for (let guard = 0; guard < 40 && rmsdMatrixMetrics(side, scale).font < Math.round(labelPx); guard += 1) side = Math.ceil(side * 1.05);
+    return side;
+  }
+  /* The medoid's ★ in its own diagonal cell, which is otherwise blank: in the composite's panel and the
+     standalone matrix alike. */
+  function drawRmsdMedoidStar(context, x0, y0, m, index, labelPx, palette) {
+    const at = m.cell / 2;
+    context.save(); context.font = '600 ' + Math.max(m.font, labelPx) + 'px ' + figureFont(); context.fillStyle = palette.ink; context.textBaseline = 'middle'; context.textAlign = 'center';
+    context.fillText('★', x0 + m.gridX + index * m.cell + at, y0 + m.gridY + index * m.cell + at);
+    context.restore();
+  }
   async function downloadRmsdMatrix(kind) {
     if (!rmsdMatrix) { announce('Compute the pairwise RMSD matrix first', 'error'); return; }
-    const plan = exportDimensions(); const scale = figureScale(plan); const palette = figurePalette(); const pad = Math.round(16 * scale);
-    const size = Math.min(plan.width, plan.height) - pad * 2; const m = rmsdMatrixMetrics(size, scale);
+    /* Text at the chosen size (figureBodyPx), as the composite's matrix panel draws it: names and the
+       colour bar at that size, values at it as far as the side allows — the side grows to make room. */
+    const plan = exportDimensions(); const palette = figurePalette(); const labelPx = figureBodyPx(figureScale(plan)); const scale = labelPx / 10; const pad = Math.round(16 * scale);
+    const size = Math.max(Math.min(plan.width, plan.height) - pad * 2, rmsdMatrixSideWanted(labelPx)); const m = rmsdMatrixMetrics(size, scale);
     const width = m.width + pad * 2; const height = m.height + pad * 2;
+    const medoid = rmsdMedoid();
     if (kind === 'png') {
       const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const context = canvas.getContext('2d');
       context.fillStyle = palette.paper; context.fillRect(0, 0, width, height);
-      drawRmsdMatrix(context, pad, pad, size, scale, palette);
+      const drawn = drawRmsdMatrix(context, pad, pad, size, scale, palette);
+      if (medoid) drawRmsdMedoidStar(context, pad, pad, drawn, medoid.index, labelPx, palette);
       downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), plan.dpi), 'image/png', exportFileName('protein-rmsd-matrix', plan, 'png'));
     } else {
-      downloadBlob(svgDocument(width, height, palette.paper, svgRmsdMatrix(pad, pad, size, scale, palette).markup), 'image/svg+xml', 'protein-rmsd-matrix.svg');
+      let markup = svgRmsdMatrix(pad, pad, size, scale, palette).markup;
+      if (medoid) { const at = m.cell / 2; markup += '<text x="' + f(pad + m.gridX + medoid.index * m.cell + at) + '" y="' + f(pad + m.gridY + medoid.index * m.cell + at) + '" dominant-baseline="central" text-anchor="middle" font-family="' + svgFont + '" font-size="' + f(Math.max(m.font, labelPx)) + '" font-weight="600" fill="' + palette.ink + '">★</text>'; }
+      downloadBlob(svgDocument(width, height, palette.paper, markup), 'image/svg+xml', 'protein-rmsd-matrix.svg');
     }
     announce('RMSD matrix ' + kind.toUpperCase() + ' downloaded · ' + rmsdMatrix.names.length + ' × ' + rmsdMatrix.names.length + ' · ' + width + ' × ' + height + ' px' + (plan.dpi ? ' at ' + plan.dpi + ' dpi' : ''));
   }
@@ -13827,7 +13912,7 @@ html>body{padding:0}</style>
       /* A measurement's text, value switch, offset, colour and dash only when they differ from the
          defaults, so a scene with none of them reads exactly as it did before they existed; a hydrogen
          bond or salt bridge also says which (`interaction`, 2.53.0), which an older viewer ignores. */
-      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.interaction === 'hbond' || record.interaction === 'salt' ? { interaction: record.interaction } : {}) })),
+      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.interaction === 'hbond' || record.interaction === 'salt' ? { interaction: record.interaction, ...(record.adopted ? { adopted: true } : {}) } : {}) })),
       residueData: residueData && (residueData.scope === 'all' || keep(residueData.entryId)) ? { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: nameOf(residueData.entryId), rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) } : null,
       domains: domainRecords.filter(record => record.scope === 'all' || kept(record)).map(record => ({ name: record.name, color: record.color, chain: record.chain, residues: record.residues, scope: record.scope, model: nameOf(record.entryId) })),
       annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point) })),
@@ -13892,7 +13977,7 @@ html>body{padding:0}</style>
       provenance: provenanceValues(),
       /* Emphasis and faded chains are part of what the figure shows; applyScene sets both from the
          record, so a link without them reopened every model solid. */
-      models: shared.map(entry => ({ name: entry.name, fetch: entry.fetchId, visible: entry.visible, color: entry.color, label: entry.label || '', hiddenChains: entry.hiddenChains || [], ...(entry.faded ? { faded: true } : {}), ...(entry.fadedChains && entry.fadedChains.length ? { fadedChains: entry.fadedChains } : {}) })),
+      models: shared.map(entry => ({ name: entry.name, fetch: entry.fetchId, ...(entry.ensembleModel ? { ensembleModel: entry.ensembleModel } : {}), visible: entry.visible, color: entry.color, label: entry.label || '', hiddenChains: entry.hiddenChains || [], ...(entry.faded ? { faded: true } : {}), ...(entry.fadedChains && entry.fadedChains.length ? { fadedChains: entry.fadedChains } : {}) })),
       settings,
       ...sceneOverlays(entryId => ids.has(entryId)),
       savedViews: savedViews.filter(view => has(view.activeModel) || (view.visibleModels || []).some(has)).map(view => ({
@@ -14009,10 +14094,17 @@ html>body{padding:0}</style>
         const key = record.fetch ? sharedFetchKey(record.fetch) : null;
         /* A record with no identifier (a hand-written link) keeps its name, as links always matched. */
         if (!key) continue;
-        let entry = structures.find(item => item.fetchId === key && !claimed.has(item));
+        /* A fetched NMR entry is an ensemble, every model of it fetched under one identifier: each record
+           names its model number, and is matched by it — not by the order models happen to be in. */
+        const number = Number.isInteger(Number(record.ensembleModel)) && Number(record.ensembleModel) > 0 ? Number(record.ensembleModel) : null;
+        const fits = item => item.fetchId === key && !claimed.has(item) && (number === null || item.ensembleModel === number);
+        let entry = structures.find(fits);
         if (!entry) {
-          try { entry = (await fetchIdentifier(String(record.fetch))).entry; }
-          catch (error) { missing.push(String(record.fetch)); }
+          try {
+            const got = await fetchIdentifier(String(record.fetch));
+            entry = number === null ? got.entry : (got.entries || [got.entry]).find(fits) || structures.find(fits) || null;
+            if (!entry) missing.push(String(record.fetch) + ' model ' + number);
+          } catch (error) { missing.push(String(record.fetch)); }
         }
         if (entry) claimed.add(entry);
         rename.set(record.name, entry ? entry.name : null);
@@ -14184,7 +14276,17 @@ html>body{padding:0}</style>
       /* `autoPlaced` marks an offset Separate labels chose, not one dragged by hand: without it a
          reopened scene's separated labels counted as placed by hand, Separate labels would not move
          them again and the exports could no longer re-place them at print size. */
-      return { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction } : {}) };
+      /* `adopted`: a distance measured by hand that Show interactions took over — Hide interactions gives
+         it back as that distance, after a reopened scene as before. */
+      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
+      /* A record whose atoms do not make the type it claims loads as the plain measurement it is, here
+         where the scene is read (29 polarRecordHolds; 29 polarSettleRecords asks again of a model whose
+         atoms are read later). Its type's colour goes with the type; a colour of its own stays. */
+      if (made.interaction && !polarRecordHolds(made.points, made.interaction)) {
+        if (!measurementColourChanged(made)) delete made.color;
+        polarRelease(made);
+      }
+      return made;
     }).filter(Boolean);
     annotationRecords = (scene.annotations || []).map(record => {
       const type = record.type === 'screen' || annotationTools[record.type] ? record.type : null;
@@ -14326,7 +14428,10 @@ html>body{padding:0}</style>
             try {
               const pathParts = member.name.split('/').filter(Boolean);
               const displayName = pathParts.length > 1 ? pathParts.slice(-2).join(' / ') : pathParts[0];
-              const added = addStructure(uniqueModelName(displayName), await member.async('string'), memberExtension === 'pdb' ? 'pdb' : 'cif', member.name, file.name, memberIndex > 0);
+              const memberText = await member.async('string'); const memberFormat = memberExtension === 'pdb' ? 'pdb' : 'cif';
+              const added = addStructure(uniqueModelName(displayName), memberText, memberFormat, member.name, file.name, memberIndex > 0);
+              /* A multi-model file inside an archive is still one model: the import says so (03b). */
+              const ensembleNote = archiveEnsembleNote(member.name, memberText, memberFormat); if (ensembleNote) failures.push(ensembleNote);
               if (!firstNew) { firstNew = added; activeId = added.id; }
               loaded += 1;
               importProgress(fileIndex + (memberIndex + 1) / Math.max(1, structureMembers.length), files.length, file.name + ' · model ' + (memberIndex + 1) + ' of ' + structureMembers.length);
@@ -14911,10 +15016,15 @@ html>body{padding:0}</style>
     const title = figureLabels[mode + '|title'];
     const renamed = item => {
       const [color, short, long] = item;
-      const custom = figureLabels[legendLabelKey(mode, item)];
+      /* An entity renamed by a scene saved before 2.53.0 is keyed by its letter and copy count
+         ('entity|α ×3'); when no rename has the current key, that one applies to the entity it names. */
+      const custom = figureLabels[legendLabelKey(mode, item)] || (mode === 'entity' && item[6] ? figureLabels[mode + '|' + item[6]] : undefined);
       if (!custom) return item;
       const detail = long && long.includes(' · ') ? long.slice(long.indexOf(' · ')) : '';
-      return [color, custom, custom + detail, ...item.slice(3)];
+      /* A rename wins in the sentence form (the sixth element) too. */
+      const renamedItem = [color, custom, custom + detail, ...item.slice(3)];
+      if (renamedItem.length > 5) renamedItem[5] = custom;
+      return renamedItem;
     };
     const items = legend.items.map(renamed);
     /* `full`: every entry, renamed, even when the drawn key stopped at '+N more' — the list the
@@ -14930,7 +15040,7 @@ html>body{padding:0}</style>
         : figureEntries().map(entry => entry.id);
     const shown = new Set(ids); const seen = new Map();
     measurementRecords.forEach(record => {
-      if (record.interaction || !record.points.every(point => shown.has(point.entryId)) || measurementOnHiddenChain(record)) return;
+      if (record.interaction || !measurementDrawnIn(record, shown)) return;
       if (record.points.some(point => !resolvePoint(point))) return;
       const color = String(measurementColor(record) || '#e11d48').toLowerCase(); const line = record.dashed === false ? 'solid' : 'dashed';
       const name = record.type === 'angle' ? 'Angle' : 'Distance';
@@ -15007,7 +15117,14 @@ html>body{padding:0}</style>
       td.append(input); tr.append(td); body.append(tr);
     };
     row(mode + '|title', legend.defaults.title, null);
-    legend.defaults.items.forEach(item => row(legendLabelKey(mode, item), item[1], item[0], item[3] || null));
+    legend.defaults.items.forEach(item => {
+      const key = legendLabelKey(mode, item);
+      /* An entity rename from a scene saved before 2.53.0 ('entity|α ×3') moves to the entity's key now,
+         so the box shows it and an edit replaces it. */
+      const legacy = mode === 'entity' && item[6] ? mode + '|' + item[6] : null;
+      if (legacy && legacy !== key && !figureLabels[key] && figureLabels[legacy]) { figureLabels[key] = figureLabels[legacy]; delete figureLabels[legacy]; }
+      row(key, item[1], item[0], item[3] || null);
+    });
     renderFigureLabelsState();
   }
   function renderFigureLabelsState() {
@@ -15117,10 +15234,14 @@ html>body{padding:0}</style>
          many-chain one, and the same answer: name what fits, count the rest. */
       return { title: 'Entity', ...legendNamesOrCount(shared.groups, group => {
         const color = entityColorFor(group.index);
-        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all]; }
+        /* The seventh element is the key a scene saved before 2.53.0 renamed this entity by ('α ×3'): a
+           rename saved then still applies (renamed, below). */
+        const legacy = group.letter + ' ×' + group.copies;
+        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all, undefined, undefined, undefined, group.letter + ' ×' + chains.length]; }
+        /* The sixth element names the models in full for the text starter, a sentence (34a legendKeyText). */
         return several
-          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit]
-          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit];
+          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit, undefined, undefined, group.label + ' · ' + where(group, true), legacy]
+          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit, undefined, undefined, undefined, legacy];
       }) };
     }
     if (mode === 'chain') {
@@ -15147,7 +15268,9 @@ html>body{padding:0}</style>
       const names = distinguishingNames(shown.map(displayName));
       /* A faded model is drawn as a tint, so its swatch is that tint — the legend shows what is on the page. */
       const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
-      return { title: 'Model', ...legendNamesOrCount(shown, (entry, index) => [entry.faded ? mixHex(entry.color, paper, 0.72) : entry.color, names[index], displayName(entry) + (entry.faded ? ' · faded' : '')]) };
+      /* The sixth element is the name a sentence uses (34a legendKeyText): the model's full display name,
+         never the cut-down form the drawn key fits in. */
+      return { title: 'Model', ...legendNamesOrCount(shown, (entry, index) => [entry.faded ? mixHex(entry.color, paper, 0.72) : entry.color, names[index], displayName(entry) + (entry.faded ? ' · faded' : ''), undefined, undefined, displayName(entry)]) };
     }
     return null;
   }
@@ -15854,10 +15977,9 @@ html>body{padding:0}</style>
       parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color)));
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shownIds.has(point.entryId))) return;
+      /* Drawn here exactly when the PNG draws it (04 measurementDrawnIn): no end on a hidden chain. */
+      if (!measurementDrawnIn(record, shownIds)) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
-      /* An end on a hidden chain: not drawn here, as the PNG does not draw it (FC4-1). */
-      if (measurementOnHiddenChain(record)) return;
       const screen = points.map(project);
       /* The record's colour and dash when it has them, the crimson dashed line otherwise; the text and
          its place exactly as drawMeasurements puts them on this panel's PNG, leader line included. */
@@ -15894,13 +16016,6 @@ html>body{padding:0}</style>
       if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color)));
     });
     return parts.join('\n');
-  }
-
-  /* A measurement with an end on a chain switched off in Composition is not drawn on any figure: the
-     chain is hidden "everywhere" (USAGE). The SVG drawer and print-size label placement ask this; the
-     PNG's drawer (03 drawMeasurements) is fixer X's to make agree. */
-  function measurementOnHiddenChain(record) {
-    return record.points.some(point => { const entry = entryById(point.entryId); return Boolean(entry && (entry.hiddenChains || []).includes(point.chain || '')); });
   }
 
   function svgDocument(width, height, background, body) {
@@ -16172,7 +16287,9 @@ html>body{padding:0}</style>
     const shared = word => words.filter(other => other === word).length > 1;
     const colour = (color, word) => word + (shared(word) && /^#/.test(String(color)) ? ', ' + String(color).toLowerCase() : '');
     const line = item => (item[3] === 'solid' || item[3] === 'dashed' ? ', ' + item[3] + ' line' : '');
-    return legend.title + ': ' + entries.map((item, index) => item[1] + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
+    /* A sentence names a model by its full display name (an entry's sixth element), not the cut-down
+       form the drawn key uses to fit ("pdb", "barnase_barstar"); a Figure-labels rename still wins. */
+    return legend.title + ': ' + entries.map((item, index) => (item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
   }
 
   /* The key exactly as the figure's own legend is laid out: the same text scale, the same width to
@@ -16325,15 +16442,19 @@ html>body{padding:0}</style>
     const letter = index => String.fromCharCode(65 + index);
     if (kind === 'builder') {
       const panels = figurePanelsSelected(); if (!panels.length) return [];
-      const layout = figureLayout(panels.length, panels); const entries = [];
+      /* Each view applied in turn for its legend, then laid out exactly as the download lays the
+         legends out (35 builderLegendLayout): one shared key at the figure's width, or each panel's at
+         its band's width — so the key and the figure's legends are one drawing. */
+      const legends = [];
       const restore = captureViewState();
       try {
-        panels.forEach((view, index) => {
-          applyViewState(view, { panels: false });
-          const placed = furnitureLayout(layout.cellWidth, layout.cellHeight, figureScale(layout.cellPlan), null, palette, true);
-          entries.push({ panel: letter(index), legend: figureKeyCopy(legendItems('figure')), available: placed.legendAvailable, vertical: placed.vertical });
-        });
+        panels.forEach(view => { applyViewState(view, { panels: false }); legends.push(figureKeyCopy(legendItems('figure'))); });
       } finally { applyViewState(restore, { panels: false }); }
+      /* With the builder's legends switched off the key still lists what the panels draw, laid out as
+         the figure would place it. */
+      const layout = figureLayout(panels.length, panels);
+      const placed = builderLegendLayout(legends, { ...layout, options: { ...layout.options, legends: true } }).placed;
+      const entries = placed.flatMap(item => item.panels.map(panel => ({ panel, legend: item.legend, available: item.available, vertical: false })));
       return figureKeyGroup(entries);
     }
     if (kind === 'composite') {
@@ -16444,7 +16565,11 @@ html>body{padding:0}</style>
      Saved views are the panels. Each ticked view is rendered from its own camera, colour
      scheme and model selection at the same text size; the cells share the figure's aspect
      ratio and are sized so the whole figure is the chosen output width. Panel letters and
-     captions go in a strip under each cell; legend and scale bar sit inside the cell. */
+     captions go in a strip under each cell; the scale bar sits inside the cell. The legend is never
+     drawn over a panel's image (at the no-shrink text size an 8 pt key covered half a 60 mm panel):
+     a panel's legend is drawn in a band between its image and its caption, every panel of a row
+     sharing the band's height, and when every panel has the same key it is drawn once, centred
+     under the last row of panels (above the architecture row). */
   function figurePanelsSelected() { return savedViews.filter(view => view.inFigure !== false); }
   /* A view's letter in the built figure — the ticked views in order, A, B, C… — or a dash when it is
      not in the figure. One lettering for the saved-views list, the builder and both captions files,
@@ -16468,7 +16593,9 @@ html>body{padding:0}</style>
     if (typeof options.legends === 'boolean') root.querySelector('#gpv-builder-legends').checked = options.legends;
     if (typeof options.architecture === 'boolean') root.querySelector('#gpv-builder-architecture').checked = options.architecture;
   }
-  function figureLayout(count, panels = []) {
+  /* `legends`: each panel's legend (or null) as the download found it with that panel's view applied;
+     without them (the estimate) the layout has no legend bands. */
+  function figureLayout(count, panels = [], legends = null) {
     const requested = exportDimensions(); const options = builderOptions(); const total = Math.max(1, count);
     const columns = Math.max(1, Math.min(total, options.columns === 'auto' ? panelColumns(total) : Number(options.columns) || 2));
     const rows = Math.ceil(total / columns);
@@ -16501,7 +16628,59 @@ html>body{padding:0}</style>
     const scale = figureScale(cellPlan); const architecture = options.architecture ? architectureModel(activeEntry()) : null;
     const architectureScale = scale * 12 / 9;
     const architectureRow = architecture ? architectureHeight(architecture, architectureScale) + Math.round(24 * scale) : 0;
-    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, architectureScale, scale, width: columns * cellWidth, height: rows * (cellHeight + captionHeight) + architectureRow, cellPlan, shortened };
+    const legendLayout = builderLegendLayout(legends, { options, rows, columns, cellWidth, inset, fontPx, scale });
+    /* Each row: its image, its legend band (0 without one), its captions. */
+    const rowTops = []; let cursor = 0;
+    for (let row = 0; row < rows; row += 1) { rowTops.push(cursor); cursor += cellHeight + legendLayout.bands[row] + captionHeight; }
+    const footerTop = cursor;
+    const height = cursor + legendLayout.footer + architectureRow;
+    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, architectureScale, scale, width: columns * cellWidth, height, cellPlan, shortened, rowTops, footerTop, legendLayout };
+  }
+  /* Where a built figure's legends go: one shared key, drawn once in a band of the
+     figure's whole width under the last row, when every panel has the same one; otherwise each panel's
+     key in a band under its image, as wide as its cell less the furniture margin, the band as tall as
+     the row's tallest key. Always a row legend (it wraps); never shrunk. `placed` lists what is drawn
+     with the width it was given, so the figure key (34a) is drawn from the very same layout. */
+  function builderLegendLayout(legends, { options, rows, columns, cellWidth, inset, fontPx, scale }) {
+    const empty = { bands: new Array(rows).fill(0), footer: 0, shared: false, placed: [] };
+    if (!legends || !options.legends || !legends.some(Boolean)) return empty;
+    const pad = Math.round(fontPx * 0.5);
+    const signature = legend => JSON.stringify([legend.title, legend.items]);
+    const letter = index => String.fromCharCode(65 + index);
+    const shared = legends.every(legend => legend && signature(legend) === signature(legends[0]));
+    if (shared) {
+      const available = columns * cellWidth - inset * 2;
+      const metrics = legendMetrics(furnitureMeasure, scale, legends[0], false, available);
+      if (!metrics) return empty;
+      return { ...empty, footer: Math.ceil(metrics.height) + pad * 2, shared: true, pad, placed: [{ panels: legends.map((legend, index) => letter(index)), indices: legends.map((legend, index) => index), legend: legends[0], metrics, available }] };
+    }
+    const margin = Math.round(24 * scale); const available = Math.max(1, cellWidth - margin * 2);
+    const bands = new Array(rows).fill(0); const placed = [];
+    legends.forEach((legend, index) => {
+      if (!legend) return;
+      const metrics = legendMetrics(furnitureMeasure, scale, legend, false, available); if (!metrics) return;
+      const row = Math.floor(index / columns);
+      bands[row] = Math.max(bands[row], Math.ceil(metrics.height) + pad * 2);
+      placed.push({ panels: [letter(index)], indices: [index], legend, metrics, available });
+    });
+    return { bands, footer: 0, shared: false, pad, placed };
+  }
+  /* The box (x of the first swatch, y of the centre line the drawers take) of a placed legend. */
+  function builderLegendOrigin(layout, item) {
+    const { metrics } = item; const pad = layout.legendLayout.pad;
+    if (layout.legendLayout.shared) return { x: Math.round((layout.width - metrics.boxWidth) / 2) + metrics.gap, y: layout.footerTop + pad - metrics.top };
+    const index = item.indices[0]; const column = index % layout.columns; const row = Math.floor(index / layout.columns);
+    return { x: column * layout.cellWidth + Math.round((layout.cellWidth - metrics.boxWidth) / 2) + metrics.gap, y: layout.rowTops[row] + layout.cellHeight + pad - metrics.top };
+  }
+  /* A legend cut to fit its band is named in the status line, as one cut on a panel is (32). */
+  function builderLegendMisses(layout) {
+    if (!exportRendering()) return;
+    layout.legendLayout.placed.forEach(item => {
+      if (!item.metrics.cut) return;
+      legendMisses = legendMisses || [];
+      const panel = item.panels.join(', ');
+      if (!legendMisses.some(miss => miss.panel === panel)) legendMisses.push({ panel, crowded: 'cut' });
+    });
   }
   function shortenedCaptionsNote(layout) {
     return layout.shortened.length ? ' · caption' + (layout.shortened.length === 1 ? ' of panel ' : 's of panels ') + layout.shortened.join(', ') + ' shortened to fit three lines' : '';
@@ -16546,59 +16725,78 @@ html>body{padding:0}</style>
     if (!savedViews.length) { estimate.textContent = 'Save a view above to start a figure.'; return; }
     if (!panels.length) { estimate.textContent = 'No view is ticked.'; return; }
     const layout = figureLayout(panels.length, panels);
-    estimate.textContent = panels.length + ' panel' + (panels.length === 1 ? '' : 's') + ' · ' + layout.columns + ' column' + (layout.columns === 1 ? '' : 's') + ' · ' + layout.width + ' × ' + layout.height + ' px' + (layout.requested.dpi ? ' · ' + layout.requested.mm + ' mm wide at ' + layout.requested.dpi + ' dpi · text ' + layout.requested.points + ' pt' : '') + exportCapText(layout.requested) + ' · each panel ' + layout.cellWidth + ' × ' + layout.cellHeight + ' px' + (layout.architecture ? ' · architecture row ' + layout.architectureRow + ' px' : layout.options.architecture ? ' · no domains for an architecture row' : '') + shortenedCaptionsNote(layout);
+    estimate.textContent = panels.length + ' panel' + (panels.length === 1 ? '' : 's') + ' · ' + layout.columns + ' column' + (layout.columns === 1 ? '' : 's') + ' · ' + layout.width + ' × ' + layout.height + ' px' + (layout.options.legends ? ' and the legend band' : '') + (layout.requested.dpi ? ' · ' + layout.requested.mm + ' mm wide at ' + layout.requested.dpi + ' dpi · text ' + layout.requested.points + ' pt' : '') + exportCapText(layout.requested) + ' · each panel ' + layout.cellWidth + ' × ' + layout.cellHeight + ' px' + (layout.architecture ? ' · architecture row ' + layout.architectureRow + ' px' : layout.options.architecture ? ' · no domains for an architecture row' : '') + shortenedCaptionsNote(layout);
   }
   async function downloadFigure(kind) {
     const panels = figurePanelsSelected();
     const button = root.querySelector(kind === 'svg' ? '#gpv-builder-svg' : '#gpv-contact-sheet'); const idle = button.textContent;
     if (!panels.length) { announce('Tick at least one saved view for the figure', 'error'); return; }
     const finish = beginExport(); if (!finish) return;
-    const layout = figureLayout(panels.length, panels); const options = layout.options; const palette = figurePalette();
+    /* The layout without legends gives the cells; the one with them (after every panel is rendered and
+       its legend read with its own view applied) gives the bands and the figure's height. */
+    const cells = figureLayout(panels.length, panels); const options = cells.options; const palette = figurePalette();
+    let layout = cells;
     const done = setBusy('Rendering figure…'); button.disabled = true; button.textContent = 'Rendering…'; await afterPaint();
     const restore = captureViewState();
     /* Said last, after the on-screen view is back: putting it back restyles the models, whose status
        line ('Ready') would otherwise replace what was written. */
     let outcome = null;
     const canvas = kind === 'png' ? document.createElement('canvas') : null; let context = null;
-    if (canvas) { canvas.width = layout.width; canvas.height = layout.height; context = canvas.getContext('2d'); context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height); }
-    const parts = []; const scale = figureScale(layout.cellPlan);
+    const parts = []; const scale = figureScale(cells.cellPlan);
     const svgText = (x, y, size, weight, value) => '<text x="' + f(x) + '" y="' + f(y) + '" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(size) + '" font-weight="' + weight + '" fill="' + palette.ink + '">' + svgEscape(value) + '</text>';
     try {
+      const rendered = [];
       for (let index = 0; index < panels.length; index += 1) {
         button.textContent = 'Rendering ' + (index + 1) + ' / ' + panels.length + '…'; await afterPaint();
         applyViewState(panels[index], { panels: false });
-        const x = (index % layout.columns) * layout.cellWidth; const y = Math.floor(index / layout.columns) * (layout.cellHeight + layout.captionHeight);
         /* No corner text in any panel, PNG or SVG: it is a title for one figure, and the PNG printed it
            once per panel while the SVG never had it. */
-        const letter = String.fromCharCode(65 + index); const captionLines = layout.captionLines(panels[index]);
-        /* The panel's plan says which furniture it carries, so its labels are placed clear of that legend
-           and bar (04 panelLabelPlacement) — the same answer for the PNG and the SVG. */
-        const panelPlan = { ...layout.cellPlan, panel: letter, legend: options.legends && legendItems('figure') !== null, bar: options.legends ? undefined : false };
+        const letter = String.fromCharCode(65 + index);
+        /* The legend is drawn under the image, not on it, so a panel's labels have the whole image —
+           only the scale bar is kept clear of (04 panelLabelPlacement), the same answer for PNG and SVG. */
+        const panelPlan = { ...cells.cellPlan, panel: letter, legend: false, bar: options.legends ? undefined : false };
         const uri = await renderPublicationImage(null, panelPlan, kind === 'png', false, false);
-        const wanted = panelPlan.legend; const bar = options.legends ? scaleBarSpec(exportViewer, panelPlan, letter) : null;
-        const firstLine = y + layout.cellHeight + Math.round(layout.fontPx * 1.1); const lineStep = Math.round(layout.fontPx * 1.3);
-        const textX = x + layout.inset + layout.letterWidth;
-        if (kind === 'png') {
-          context.drawImage(await loadImage(uri), x, y, layout.cellWidth, layout.cellHeight);
-          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted, true, letter); context.restore();
-          context.fillStyle = palette.ink; context.textBaseline = 'middle';
-          if (options.letters) { context.font = '700 ' + Math.round(layout.fontPx * 1.3) + 'px ' + figureFont(); context.fillText(letter, x + layout.inset, firstLine); }
-          context.font = '500 ' + layout.fontPx + 'px ' + figureFont();
-          captionLines.forEach((line, lineIndex) => context.fillText(line, textX, firstLine + lineIndex * lineStep));
-        } else {
-          parts.push(svgImage(uri, x, y, layout.cellWidth, layout.cellHeight));
-          /* The models this panel's image was drawn with (FC-7). */
-          const overlay = overlaySvg(exportViewer, exportShown || new Set(), panelPlan, false);
-          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted, letter) + '</g>');
-          if (options.letters) parts.push(svgText(x + layout.inset, firstLine, layout.fontPx * 1.3, 700, letter));
-          captionLines.forEach((line, lineIndex) => parts.push(svgText(textX, firstLine + lineIndex * lineStep, layout.fontPx, 500, line)));
-        }
+        /* Read after the render, when the figure's models (exportShown) are this panel's own. */
+        const legend = options.legends ? figureKeyCopy(legendItems('figure')) : null;
+        const bar = options.legends ? scaleBarSpec(exportViewer, panelPlan, letter) : null;
+        /* The models this panel's image was drawn with (FC-7). */
+        const overlay = kind === 'png' ? null : overlaySvg(exportViewer, exportShown || new Set(), panelPlan, false);
+        rendered.push({ letter, legend, bar, image: kind === 'png' ? await loadImage(uri) : null, uri, overlay });
         /* Back to the on-screen state after each panel, so views with synchronized panels do not
            leave a WebGL context behind per panel (browsers drop the oldest context past their limit). */
         applyViewState(restore, { panels: false });
       }
+      layout = figureLayout(panels.length, panels, rendered.map(item => item.legend));
+      builderLegendMisses(layout);
+      if (canvas) { canvas.width = layout.width; canvas.height = layout.height; context = canvas.getContext('2d'); context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height); }
+      rendered.forEach((item, index) => {
+        const row = Math.floor(index / layout.columns);
+        const x = (index % layout.columns) * layout.cellWidth; const y = layout.rowTops[row];
+        const captionLines = layout.captionLines(panels[index]);
+        const firstLine = y + layout.cellHeight + layout.legendLayout.bands[row] + Math.round(layout.fontPx * 1.1); const lineStep = Math.round(layout.fontPx * 1.3);
+        const textX = x + layout.inset + layout.letterWidth;
+        if (kind === 'png') {
+          context.drawImage(item.image, x, y, layout.cellWidth, layout.cellHeight);
+          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, item.bar, palette, false, true, item.letter); context.restore();
+          context.fillStyle = palette.ink; context.textBaseline = 'middle';
+          if (options.letters) { context.font = '700 ' + Math.round(layout.fontPx * 1.3) + 'px ' + figureFont(); context.fillText(item.letter, x + layout.inset, firstLine); }
+          context.font = '500 ' + layout.fontPx + 'px ' + figureFont();
+          captionLines.forEach((line, lineIndex) => context.fillText(line, textX, firstLine + lineIndex * lineStep));
+        } else {
+          parts.push(svgImage(item.uri, x, y, layout.cellWidth, layout.cellHeight));
+          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + item.overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, item.bar, palette, false, item.letter) + '</g>');
+          if (options.letters) parts.push(svgText(x + layout.inset, firstLine, layout.fontPx * 1.3, 700, item.letter));
+          captionLines.forEach((line, lineIndex) => parts.push(svgText(textX, firstLine + lineIndex * lineStep, layout.fontPx, 500, line)));
+        }
+      });
+      /* The legends in their bands, by the figure legend's own drawers. */
+      layout.legendLayout.placed.forEach(item => {
+        const at = builderLegendOrigin(layout, item);
+        if (kind === 'png') drawPlddtLegend(context, at.x, at.y, scale, palette, item.legend, false, false, item.available);
+        else parts.push(svgLegend(at.x, at.y, scale, palette, item.legend, false, item.available).markup.replace('<g id="legend">', '<g class="legend" data-panels="' + svgEscape(item.panels.join(',')) + '">'));
+      });
       if (layout.architecture) {
-        const top = layout.rows * (layout.cellHeight + layout.captionHeight) + Math.round(12 * layout.scale);
+        const top = layout.footerTop + layout.legendLayout.footer + Math.round(12 * layout.scale);
         if (kind === 'png') drawArchitecture(context, layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette);
         else parts.push(svgArchitecture(layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette).markup);
       }
@@ -16703,9 +16901,9 @@ html>body{padding:0}</style>
     const xyz = point => ({ x: round(point.x), y: round(point.y), z: round(point.z) });
     const shapes = [];
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => point.entryId === entry.id)) return;
+      if (!record.points.every(point => point.entryId === entry.id) || measurementHiddenChain(record)) return;
       const points = record.points.map(resolvePoint);
-      if (points.some(point => !point) || measurementOnHiddenChain(record)) return;
+      if (points.some(point => !point)) return;
       const color = measurementColor(record); const dashed = record.dashed !== false;
       shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
       if (record.type === 'angle') shapes.push({ kind: 'line', start: xyz(points[1]), end: xyz(points[2]), color: color || '#e11d48', dashed });
@@ -16811,13 +17009,17 @@ html>body{padding:0}</style>
         prepareStructureAtoms(entry, atoms);
       } catch (error) { atoms = []; }
     }
-    const icodes = []; const polymerAtoms = [];
+    const icodes = []; const polymerAtoms = []; const chains = [];
+    /* A chain id the file used twice: the later copy is A_2 on the viewer's atoms (03b chainCopies) and
+       plain A again in 3Dmol's own parse — carried by index, as the insertion codes are. */
+    const renamed = entry.chainCopies && entry.chainCopies.found && entry.chainCopies.found.rename;
     atoms.forEach((atom, index) => {
       if (entry.format === 'cif' && insertionCodeOf(atom)) icodes.push([index, insertionCodeOf(atom)]);
       if (atom.polymerHetatm) polymerAtoms.push(index);
+      if (renamed && renamed.size && renamed.get(atom.serial) === atom.chain) chains.push([index, atom.chain]);
     });
     if (scratch) releaseExportViewer();
-    return { ...(icodes.length ? { icodes } : {}), ...(polymerAtoms.length ? { polymerAtoms } : {}) };
+    return { ...(icodes.length ? { icodes } : {}), ...(polymerAtoms.length ? { polymerAtoms } : {}), ...(chains.length ? { chains } : {}) };
   }
 
   async function downloadReport() {
@@ -17123,9 +17325,10 @@ function show(pane, preserveView) {
   /* What the viewer read and 3Dmol's parser does not (03b): mmCIF insertion codes, and the HETATM
      residues bonded into their chain, which are residues, not ligands. By atom index, before anything
      reads the atoms. */
-  if (Array.isArray(s.icodes) || Array.isArray(s.polymerAtoms)) {
+  if (Array.isArray(s.icodes) || Array.isArray(s.polymerAtoms) || Array.isArray(s.chains)) {
     const atoms = m.selectedAtoms({});
     (s.icodes || []).forEach(([i, code]) => { if (atoms[i]) atoms[i].icode = code; });
+    (s.chains || []).forEach(([i, chain]) => { if (atoms[i]) atoms[i].chain = chain; });
     (s.polymerAtoms || []).forEach(i => { if (atoms[i]) atoms[i].hetflag = false; });
   }
   if (Array.isArray(s.coords)) m.selectedAtoms({}).forEach((a, i) => { if (s.coords.length >= i * 3 + 3) { a.x = s.coords[i * 3]; a.y = s.coords[i * 3 + 1]; a.z = s.coords[i * 3 + 2]; } });
@@ -18128,7 +18331,8 @@ applyBackground();
       if (!item) continue;
       /* A single position may carry an insertion code (H:100A), as Go to and the card take it; a
          range may not, since 100A-100C names no defined run. */
-      const match = item.match(/^(?:([A-Za-z0-9]{1,4})\s*:\s*)?(-?\d+)(?:([A-Za-z])|\s*-\s*(-?\d+))?$/);
+      /* A chain id may be a copy's, A_2 (03b). */
+      const match = item.match(/^(?:([A-Za-z0-9]{1,4}(?:_\d+)?)\s*:\s*)?(-?\d+)(?:([A-Za-z])|\s*-\s*(-?\d+))?$/);
       if (!match) return { error: 'Could not read "' + item + '" — ' + hint };
       const icode = match[3] ? match[3].toUpperCase() : '';
       let chain;

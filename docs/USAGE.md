@@ -110,7 +110,10 @@ order, Cycle models, *Align visible*, the RMSF, the RMSD matrix (up to its limit
 models. Each model keeps the file's header records or categories, so it is still read as the NMR (or
 crystal) structure it is. A fetched NMR entry — the PDB serves every entry as an mmCIF — opens the same
 way, each model carrying the identifier. Up to 100 models are read; past that the status and the notice
-say how many were left out. A one-model file opens as it always did. Before 2.53.0 a multi-model PDB
+say how many were left out. A share link names each model by its number, so a recipient's fetch matches
+model 3 to model 3. Two cases are still read as one model, and the import says so: a multi-model file
+inside a ZIP (a PDB as its first model, an mmCIF as every model's atoms together — open the file on its
+own to read each model), and an mmCIF whose atom rows wrap across lines. A one-model file opens as it always did. Before 2.53.0 a multi-model PDB
 opened as its first model alone, without a word, and a multi-model mmCIF as one model with every
 model's atoms on top of each other.
 
@@ -118,7 +121,8 @@ model's atoms on top of each other.
 it seems: a chain id used by two different chains (a PDB that writes chain A again after its own `TER`,
 an mmCIF with the polymer atoms of one author chain id under two polymer `label_asym_id`s) — the second
 copy is shown as `A_2`, the third `A_3`, so it is counted, coloured, listed and written to FASTA as a
-chain of its own rather than merged into the first; a file that ends inside its atom table (*may be
+chain of its own rather than merged into the first (Go to, Fit on, Compare these positions and the HTML
+report take `A_2` as they take `A`); a file that ends inside its atom table (*may be
 truncated*), or an mmCIF whose entity table names a chain with no atoms; and an mmCIF whose atom table
 has no rows (*No atoms could be read*). A file of water alone loads, and the status and Composition say
 *Water only — nothing to draw* (water is never drawn).
@@ -272,7 +276,10 @@ Notes on the colour schemes:
   the synchronized panels, a figure of several), entities are identified across them: a chain of one
   model and a chain of another are one entity by the same rule two chains of one file are (below) —
   barnase in 1BRS and in a prediction of it share one colour and one key entry, *Barnase · 1brs A, B, C;
-  pred A* — and different proteins never share a colour. Past the palette's twelve colours further ones
+  pred A* — and different proteins never share a colour. A point mutant shown with its wild type is the
+  wild type's entity (T4 lysozyme L99A and the wild type are one entity in Per entity colouring), since
+  two chains differing at a few residues pass the 95 % rule below. A rename saved by a scene from before
+  2.53.0, which keyed an entity by its letter and copy count (`α ×3`), still applies to that entity. Past the palette's twelve colours further ones
   are generated, so no two entities (or chains) shown share one; the Okabe–Ito palette has eight, so with
   it on colours repeat past eight, and the status and the publication checklist say how many share one.
   What counts as one entity:
@@ -289,9 +296,11 @@ Notes on the colour schemes:
   - **Otherwise** — a PDB file (ColabFold's, for one), or an mmCIF of atom records alone — chains are
     grouped by their observed sequence. Two chains of the same kind (protein, or nucleic acid) are one
     entity when the shorter has at least 80 % of the longer's residues and either its sequence is an
-    unbroken stretch of the longer's (copies whose disordered ends were built to different lengths) or
-    every residue it has is the same residue at the same number in the longer (a copy with a
-    disordered loop left out). Two chains that merely share a short motif are never one entity.
+    unbroken stretch of the longer's (copies whose disordered ends were built to different lengths) or,
+    over the residue numbers both chains have (at least 80 % of the shorter's), at least 95 % carry the
+    same residue (a copy with a disordered loop left out, a point mutant). Two chains that merely share a
+    short motif are never one entity. Across models the same rule decides; within one model a file's
+    entity table, where it has one, still decides.
   - Entities are lettered α, β, γ … ω, then α′, β′ …, in order of first appearance in the file (the
     chain whose first atom comes first is α, whatever its id), and an entity's length is its longest
     observed copy.
@@ -1304,7 +1313,10 @@ says the same key in words, ready to paste into the figure legend and edit — `
 model_b (cyan); model_c (orange).` or `pLDDT: <50 (orange); 50–70 (yellow); 70–90 (light blue); ≥90
 (dark blue).` Each colour is named by the nearest of a few dozen colour words measured perceptually
 (CIEDE2000), and the hex code is added only where two entries would otherwise share a word; a long chain
-key that stops at `+N more` is written out in full. **Copy legend text** copies it. The image, the SVG
+key that stops at `+N more` is written out in full, and, being a sentence, it names every model by its
+full display name (`ens.pdb · model 2`), not the shortened form the drawn key fits in (a Figure-labels
+rename still wins). **Copy legend text** copies it. The drawn key and the standalone key image keep
+`+N more` alike — the two match exactly — and the text starter lists every entry. The image, the SVG
 and the text are drawn at the moment you ask, so they follow the colour scheme, the models shown, their
 colours and the Figure labels — there is no stored copy to go stale. A colour scheme with nothing to
 name (element colouring, a single model in its own colour) greys the buttons out and the box says why.
@@ -1340,13 +1352,18 @@ view with an include switch, its panel letter, an editable caption and move up/d
 letters follow the order of the included views, and the saved-views list, *Download captions* and the
 views ZIP use the same letters (a view left out of the figure shows —). Choose **Panel columns** (Auto picks a near-square
 grid, or 1 to 4), the **Captions** style (name and caption, name only, caption only, none), and
-whether each panel carries its **legend and scale bar**. **Download built figure PNG** renders every
+whether each panel carries its **legend and scale bar**. A built figure never draws a legend over a
+panel's image: each panel's legend goes in a band between its image and its caption, at the figure's
+text size and wrapped to the panel's width, every panel of a row sharing the band's height; when every
+panel has the same key it is drawn once, centred under the last row of panels (above the architecture
+row). The scale bar stays on the image, **Legend position** does not apply to built figures, and
+**Download figure key** is drawn from the same layout. The estimate line's height leaves out the legend
+band, which is known only once the panels are rendered. **Download built figure PNG** renders every
 ticked view from its own camera, colour scheme, model selection and background at the same text
 size, puts the letter and caption in a strip under each cell, and writes the resolution into the
 file; **Download built figure SVG** does the same with vector captions, labels, legends and scale bars.
 A corner title (Annotate → screen text) belongs to one figure and is printed in no panel of a built
-figure, PNG or SVG; add it as a caption or in the layout program. A legend placed down one side of a
-panel that is too tall for it goes along the bottom, at the same text size.
+figure, PNG or SVG; add it as a caption or in the layout program.
 A caption wraps onto up to three lines; one longer than that ends in an ellipsis, and the estimate
 line and the download's status say which panel's caption was shortened.
 The cells share the aspect ratio set under *Output* and are sized so the whole figure is exactly the

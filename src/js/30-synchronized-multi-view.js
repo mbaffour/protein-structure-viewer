@@ -137,7 +137,8 @@
       const row = document.createElement('div'); row.className = 'gpv-entry gpv-panel-row';
       const name = document.createElement('span'); name.className = 'gpv-entry-score'; name.textContent = 'Panel ' + (index + 2);
       const select = document.createElement('select'); select.className = 'form-select'; select.setAttribute('aria-label', 'Model shown in panel ' + (index + 2));
-      structures.forEach(entry => select.append(new Option((entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') ? entry.collection + ' › ' : '') + displayName(entry), String(entry.id))));
+      /* An ensemble's model is already named after its file ("2k39.pdb · model 3"): no second prefix, as 03's model picker. */
+      structures.forEach(entry => select.append(new Option((entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') && !displayName(entry).startsWith(entry.collection + ' · ') ? entry.collection + ' › ' : '') + displayName(entry), String(entry.id))));
       select.value = String(panel.entryId);
       select.disabled = !structures.length;
       select.addEventListener('change', () => {
@@ -523,7 +524,8 @@
     for (const piece of value.split(',')) {
       const item = piece.trim();
       if (!item) continue;
-      const qualified = item.match(/^([A-Za-z0-9]{1,4})\s*:\s*(.+)$/);
+      /* A_2: the second chain written under one id (03b). */
+      const qualified = item.match(/^([A-Za-z0-9]{1,4}(?:_\d+)?)\s*:\s*(.+)$/);
       const range = /^(-?\d+)(?:\s*-\s*(-?\d+))?$/;
       if (qualified) {
         if (!range.test(qualified[2].trim())) return { error: 'Could not read "' + item + '"' };
@@ -532,7 +534,7 @@
         const last = groups[groups.length - 1];
         if (last && last.ranges.length) last.ranges.push(item.replace(/\s+/g, ''));
         else groups.push({ chain: '', ranges: [item.replace(/\s+/g, '')] });
-      } else if (/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(item)) groups.push({ chain: item, ranges: [] });
+      } else if (/^[A-Za-z][A-Za-z0-9]{0,3}(?:_\d+)?$/.test(item)) groups.push({ chain: item, ranges: [] });
       else return { error: 'Could not read "' + item + '"' };
     }
     if (!groups.length) return null;
@@ -1009,18 +1011,44 @@
     parts.push('</g>');
     return { markup: parts.join(''), height: m.height };
   }
+  /* The side a matrix needs for every name whole (the label column is 28 % of the side) and every value
+     at the text size `labelPx` (a value is 32 % of its cell). The composite's matrix panel and the
+     standalone download both ask it. */
+  function rmsdMatrixSideWanted(labelPx) {
+    const scale = labelPx / 10; const n = rmsdMatrix.names.length;
+    furnitureMeasure.font = '500 ' + Math.round(10 * scale) + 'px ' + figureFont();
+    const nameWidth = Math.max(...rmsdMatrix.short.map(name => furnitureMeasure.measureText(name).width)) + 8 * scale;
+    let side = Math.max(Math.round(labelPx * (4 + 2.5 * n)), Math.ceil(nameWidth / 0.28), Math.ceil(Math.min(nameWidth, 120 * scale) + n * labelPx * 3.2 + 40 * scale));
+    /* The cell's own rounding can leave a value a pixel short of the text size: grow until it is not. */
+    for (let guard = 0; guard < 40 && rmsdMatrixMetrics(side, scale).font < Math.round(labelPx); guard += 1) side = Math.ceil(side * 1.05);
+    return side;
+  }
+  /* The medoid's ★ in its own diagonal cell, which is otherwise blank: in the composite's panel and the
+     standalone matrix alike. */
+  function drawRmsdMedoidStar(context, x0, y0, m, index, labelPx, palette) {
+    const at = m.cell / 2;
+    context.save(); context.font = '600 ' + Math.max(m.font, labelPx) + 'px ' + figureFont(); context.fillStyle = palette.ink; context.textBaseline = 'middle'; context.textAlign = 'center';
+    context.fillText('★', x0 + m.gridX + index * m.cell + at, y0 + m.gridY + index * m.cell + at);
+    context.restore();
+  }
   async function downloadRmsdMatrix(kind) {
     if (!rmsdMatrix) { announce('Compute the pairwise RMSD matrix first', 'error'); return; }
-    const plan = exportDimensions(); const scale = figureScale(plan); const palette = figurePalette(); const pad = Math.round(16 * scale);
-    const size = Math.min(plan.width, plan.height) - pad * 2; const m = rmsdMatrixMetrics(size, scale);
+    /* Text at the chosen size (figureBodyPx), as the composite's matrix panel draws it: names and the
+       colour bar at that size, values at it as far as the side allows — the side grows to make room. */
+    const plan = exportDimensions(); const palette = figurePalette(); const labelPx = figureBodyPx(figureScale(plan)); const scale = labelPx / 10; const pad = Math.round(16 * scale);
+    const size = Math.max(Math.min(plan.width, plan.height) - pad * 2, rmsdMatrixSideWanted(labelPx)); const m = rmsdMatrixMetrics(size, scale);
     const width = m.width + pad * 2; const height = m.height + pad * 2;
+    const medoid = rmsdMedoid();
     if (kind === 'png') {
       const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const context = canvas.getContext('2d');
       context.fillStyle = palette.paper; context.fillRect(0, 0, width, height);
-      drawRmsdMatrix(context, pad, pad, size, scale, palette);
+      const drawn = drawRmsdMatrix(context, pad, pad, size, scale, palette);
+      if (medoid) drawRmsdMedoidStar(context, pad, pad, drawn, medoid.index, labelPx, palette);
       downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), plan.dpi), 'image/png', exportFileName('protein-rmsd-matrix', plan, 'png'));
     } else {
-      downloadBlob(svgDocument(width, height, palette.paper, svgRmsdMatrix(pad, pad, size, scale, palette).markup), 'image/svg+xml', 'protein-rmsd-matrix.svg');
+      let markup = svgRmsdMatrix(pad, pad, size, scale, palette).markup;
+      if (medoid) { const at = m.cell / 2; markup += '<text x="' + f(pad + m.gridX + medoid.index * m.cell + at) + '" y="' + f(pad + m.gridY + medoid.index * m.cell + at) + '" dominant-baseline="central" text-anchor="middle" font-family="' + svgFont + '" font-size="' + f(Math.max(m.font, labelPx)) + '" font-weight="600" fill="' + palette.ink + '">★</text>'; }
+      downloadBlob(svgDocument(width, height, palette.paper, markup), 'image/svg+xml', 'protein-rmsd-matrix.svg');
     }
     announce('RMSD matrix ' + kind.toUpperCase() + ' downloaded · ' + rmsdMatrix.names.length + ' × ' + rmsdMatrix.names.length + ' · ' + width + ' × ' + height + ' px' + (plan.dpi ? ' at ' + plan.dpi + ' dpi' : ''));
   }
@@ -1229,7 +1257,7 @@
       /* A measurement's text, value switch, offset, colour and dash only when they differ from the
          defaults, so a scene with none of them reads exactly as it did before they existed; a hydrogen
          bond or salt bridge also says which (`interaction`, 2.53.0), which an older viewer ignores. */
-      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.interaction === 'hbond' || record.interaction === 'salt' ? { interaction: record.interaction } : {}) })),
+      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.interaction === 'hbond' || record.interaction === 'salt' ? { interaction: record.interaction, ...(record.adopted ? { adopted: true } : {}) } : {}) })),
       residueData: residueData && (residueData.scope === 'all' || keep(residueData.entryId)) ? { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: nameOf(residueData.entryId), rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) } : null,
       domains: domainRecords.filter(record => record.scope === 'all' || kept(record)).map(record => ({ name: record.name, color: record.color, chain: record.chain, residues: record.residues, scope: record.scope, model: nameOf(record.entryId) })),
       annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point) })),

@@ -74,12 +74,21 @@
     applyStyle();
     /* A scene restore's step also holds the display it replaced (31, sceneDisplayState). */
     if (state.display) applySceneDisplay(state.display);
+    /* The histidine rule the restored lines were drawn under (29 polarRederive): the box goes back with
+       them, the Interfaces table and an open card are counted again under it, and the preference is
+       kept — set directly, not by a change event, which would work the lines out again as a new step. */
+    if (typeof state.histidineCharged === 'boolean' && polarHistidineCharged() !== state.histidineCharged) {
+      root.querySelector('#gpv-interface-histidine').checked = state.histidineCharged;
+      polarHistidineRecount(); savePreferences();
+    }
   }
   /* The state the opposite stack takes: the records, and the display too when the step carries one,
      so redo of an undone scene restore puts the scene's settings back as well as its records. */
   function undoCounterSnapshot(item) {
     const state = snapshotRecords();
     if (item.state && item.state.display) state.display = sceneDisplayState();
+    /* A step that changed Count histidine as charged (29 polarRederive) carries the box both ways. */
+    if (item.state && typeof item.state.histidineCharged === 'boolean') state.histidineCharged = polarHistidineCharged();
     return state;
   }
 

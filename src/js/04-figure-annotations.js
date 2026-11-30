@@ -931,9 +931,8 @@
       items.push({ record: label, kind: 'label', entryId: label.entryId, anchor: labelAnchor(label, byId), text: label.text, size: label.size || 12 });
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shown.has(point.entryId))) return;
+      if (!measurementDrawnIn(record, shown)) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
-      if (measurementOnHiddenChain(record)) return;
       const text = measurementLabelText(record); if (!text) return;
       items.push({ record, kind: 'measurement', entryId: record.points[0].entryId, anchor: measurementAnchor(points, record), text, size: 12 });
     });

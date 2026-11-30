@@ -442,9 +442,14 @@
   async function downloadContactPng() {
     if (!contactResult) return;
     const canvas = document.createElement('canvas');
-    drawContactMap(canvas, true, 3);
-    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), 300), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
-    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at 300 dpi');
+    /* Text at the chosen size (31 figureBodyPx): the map's smallest text, its 10-unit scale labels, at
+       labelPx / 10 is that size, as the composite's map panel draws it; the cells keep their 3× size.
+       The dpi written is the plan's, so the points the text was sized for are the points printed. A
+       pixel plan has no text size in points: the map is drawn at 3× and stamped 300 dpi, as it always was. */
+    const plan = exportDimensions(); const dpi = plan.dpi || 300;
+    drawContactMap(canvas, true, plan.dpi ? figureBodyPx(figureScale(plan)) / 10 : 3, 3);
+    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), dpi), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
+    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at ' + dpi + ' dpi' + (plan.points ? ', text ' + plan.points + ' pt' : ''));
   }
 
   /* The composite figure's caption for the map panel. */

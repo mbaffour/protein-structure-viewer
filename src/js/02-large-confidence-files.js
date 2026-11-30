@@ -472,7 +472,7 @@
     /* Named by what tells them apart ("model_0", "model_1"), as the model legend names them, every
        entry shortened alike; the full name is the entry's long form. */
     const names = distinguishingNames(entries.map(displayName));
-    return { title: 'pLDDT', items: [...entries.map((entry, index) => [entry.color, names[index], displayName(entry) + ' (line)', 'solid']), ...plddtBands.map(([, , color, label]) => [mixHex(color, '#ffffff', 0.88), label, 'pLDDT ' + label + ' (shaded band)', 'band', color])] };
+    return { title: 'pLDDT', items: [...entries.map((entry, index) => [entry.color, names[index], displayName(entry) + ' (line)', 'solid', undefined, displayName(entry)]), ...plddtBands.map(([, , color, label]) => [mixHex(color, '#ffffff', 0.88), label, 'pLDDT ' + label + ' (shaded band)', 'band', color])] };
   }
   /* The RMSF profile's key: its trace, and the agreement bands as shaded behind it. */
   function rmsfProfileKey() {

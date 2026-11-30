@@ -567,6 +567,8 @@
     });
     if (!retype.length && !release.length && !remove.length && !plans.some(plan => plan.fresh.length || plan.adopt.length)) return '';
     remember('hydrogen bonds and salt bridges under the histidine rule');
+    /* The box is part of this step: undo puts back the lines and the rule they were drawn under (05). */
+    undoStack[undoStack.length - 1].state.histidineCharged = !charged;
     retype.forEach(([record, type]) => {
       /* The type's colour follows the type; a colour chosen by hand stays. */
       if (!measurementColourChanged(record) && record.color) record.color = polarTypeColor(type);
