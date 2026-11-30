@@ -1,7 +1,44 @@
   /* ---------- Entities, stoichiometry and dimensions ---------- */
 
-  const greekLetters = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ'];
-  function entityColorFor(index) { const source = safePaletteOn ? okabeIto : chainPalette; return source[index % source.length]; }
+  /* The whole Greek alphabet, then α′ … ω′, α″ … — never "e13". */
+  const greekLetters = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ', 'ν', 'ξ', 'ο', 'π', 'ρ', 'σ', 'τ', 'υ', 'φ', 'χ', 'ψ', 'ω'];
+  function entityLetter(index) { return greekLetters[index % greekLetters.length] + '′'.repeat(Math.floor(index / greekLetters.length)); }
+
+  /* Past the end of a palette, colours are generated rather than repeated: hues a golden angle apart
+     (137.5°), lightness alternating between two levels, each darkened until it keeps 3:1 contrast against
+     white (a ribbon on a white page, a swatch in a key) and never one already given out — so entity 13 is
+     not α's blue, nor chain 13 chain A's. The Okabe–Ito palette is eight colours chosen to be told apart by
+     every reader; it is not stretched with made-up colours: past eight they repeat, and paletteRepeatNote
+     says how many share one. */
+  const generatedPalette = [];
+  function hexContrastOnWhite(hex) {
+    const channel = value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const number = Number.parseInt(hex.slice(1), 16);
+    const luminance = 0.2126 * channel((number >> 16) & 255) + 0.7152 * channel((number >> 8) & 255) + 0.0722 * channel(number & 255);
+    return 1.05 / (luminance + 0.05);
+  }
+  function hslHex(hue, saturation, lightness) {
+    const s = saturation / 100; const l = lightness / 100;
+    const k = n => (n + hue / 30) % 12; const a = s * Math.min(l, 1 - l);
+    const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+    return '#' + [f(0), f(8), f(4)].map(value => value.toString(16).padStart(2, '0')).join('');
+  }
+  function generatedColor(index) {
+    const taken = new Set([...chainPalette, ...modelPalette, ...palette]);
+    while (generatedPalette.length <= index) {
+      const n = generatedPalette.length;
+      let hue = (n * 137.508 + 17) % 360; let lightness = n % 2 ? 34 : 46; let color = hslHex(hue, 72, lightness);
+      while (hexContrastOnWhite(color) < 3 && lightness > 12) { lightness -= 2; color = hslHex(hue, 72, lightness); }
+      while (taken.has(color) || generatedPalette.includes(color)) { hue = (hue + 3) % 360; color = hslHex(hue, 72, lightness); }
+      generatedPalette.push(color);
+    }
+    return generatedPalette[index];
+  }
+  /* A palette's colour at any index: its own while it lasts, generated after. */
+  function extendedPaletteColor(base, index) {
+    return index < base.length ? base[index] : generatedColor(index - base.length);
+  }
+  function entityColorFor(index) { return safePaletteOn ? okabeIto[index % okabeIto.length] : extendedPaletteColor(chainPalette, index); }
 
   /* Which polymer entity each chain belongs to, by the file's own word: an mmCIF file lists its
      polymer entities in _entity_poly, with the author chain ids of every copy in pdbx_strand_id — the
@@ -50,20 +87,66 @@
     return true;
   }
 
+  /* What the file calls each chain's molecule: an mmCIF's _entity.pdbx_description for the chain's entity
+     (by the same table mmcifChainEntities reads), a PDB's COMPND MOLECULE: for the chains its CHAIN: lists.
+     All-capitals names (the PDB writes BARNASE) are set in sentence case, short words of capitals (DNA,
+     III) kept. Map of chain → name; cached per text. */
+  function entityNameText(raw) {
+    let name = String(raw || '').trim().replace(/^['"]|['"]$/g, '').replace(/\s+/g, ' ');
+    if (!name || name === '?' || name === '.') return '';
+    if (!/[a-z]/.test(name)) {
+      const small = new Set(['OF', 'AND', 'THE', 'IN', 'FOR', 'WITH', 'TO', 'A', 'AN', 'BY', 'ON', 'OR', 'FROM']);
+      name = name.split(' ').map((word, index) => {
+        if (small.has(word)) return index ? word.toLowerCase() : word.charAt(0) + word.slice(1).toLowerCase();
+        if (/\d/.test(word) || (word.replace(/[^A-Z]/g, '').length <= 3 && /^[A-Z]+$/.test(word))) return word;
+        const lower = word.toLowerCase();
+        return index ? lower : lower.replace(/[a-z]/, letter => letter.toUpperCase());
+      }).join(' ');
+    }
+    return clipText(name, 40);
+  }
+  function entityNamesByChain(entry) {
+    if (!entry || typeof entry.text !== 'string') return new Map();
+    if (entry.entityNames && entry.entityNames.text === entry.text) return entry.entityNames.map;
+    const map = new Map();
+    if (entry.format === 'cif') {
+      const chains = mmcifChainEntities(entry);
+      const table = chains ? mmcifCategory(entry.text, 'entity', ['id', 'pdbx_description']) : null;
+      if (table && table.values.id && table.values.pdbx_description) {
+        const byId = new Map(table.values.id.map((id, row) => [id, entityNameText(table.values.pdbx_description[row])]));
+        chains.forEach((id, chain) => { const name = byId.get(id); if (name) map.set(chain, name); });
+      }
+    } else {
+      const compnd = (entry.text.match(/^COMPND[^\n]*/gm) || []).map(line => line.slice(10).replace(/\s+$/, '')).join(' ');
+      let molecule = '';
+      compnd.split(';').forEach(part => {
+        const at = part.indexOf(':'); if (at < 0) return;
+        const key = part.slice(0, at).trim().toUpperCase(); const value = part.slice(at + 1).trim();
+        if (key === 'MOL_ID') molecule = '';
+        else if (key === 'MOLECULE') molecule = entityNameText(value);
+        else if (key === 'CHAIN' && molecule) value.split(',').map(chain => chain.trim()).filter(Boolean).forEach(chain => { if (!map.has(chain)) map.set(chain, molecule); });
+      });
+    }
+    entry.entityNames = { text: entry.text, map };
+    return map;
+  }
+
   /* Polymer chains grouped into entities — by the file's own entity table where an mmCIF file has one
-     that names every chain, otherwise by observed sequence (above) — numbered in order of first
-     appearance and named with Greek letters like a stoichiometry formula. A group's length is its
+     that names every chain, otherwise by observed sequence (above) — in order of first appearance in the
+     file (the chain whose first atom comes first is α, whatever its id sorts as). A group's length is its
      longest observed copy, in the unit Composition and the entity legend print. Two of the file's
-     entities whose copies read the same sequence are one group, as they always were here. */
-  function entityGroups(entry) {
+     entities whose copies read the same sequence are one group, as they always were here. The groups of
+     one model; entityGroups numbers them across the shown models. */
+  function localEntityGroups(entry) {
     if (!entry || !entry.model) return [];
     if (entry.entityCache && entry.entityCache.atoms === entry.atoms) return entry.entityCache.groups;
+    const firstSeen = new Map(); entry.atoms.forEach((atom, index) => { if (!atom.hetflag && !firstSeen.has(atom.chain || '')) firstSeen.set(atom.chain || '', index); });
     /* `unit` is how the group's length is counted — nt, aa or residues — so every place that prints
        it (Composition, the entity legend) says the same thing about the same chain. */
-    const chains = residueRows(entry).map((row, order) => {
+    const chains = residueRows(entry).map(row => {
       const letters = row.residues.map(atom => residueLetter(atom.resn));
       const numbered = new Map(row.residues.map((atom, index) => [atom.resi + '|' + insertionCodeOf(atom), letters[index]]));
-      return { chain: row.chain, order, sequence: letters.join(''), numbered, length: row.residues.length, unit: residueCountUnit(row.residues) };
+      return { chain: row.chain, order: firstSeen.has(row.chain) ? firstSeen.get(row.chain) : Infinity, sequence: letters.join(''), numbered, length: row.residues.length, unit: residueCountUnit(row.residues) };
     });
     const fileEntities = mmcifChainEntities(entry);
     const fromFile = Boolean(fileEntities) && chains.length > 0 && chains.every(item => fileEntities.has(item.chain));
@@ -89,22 +172,107 @@
         if (home) home.push(item); else sets.push([item]);
       });
     }
+    const names = entityNamesByChain(entry);
     const groups = sets
       .map(set => set.sort((a, b) => a.order - b.order))
       .sort((a, b) => a[0].order - b[0].order)
       .map((set, index) => {
         const longest = set.reduce((best, item) => (item.length > best.length ? item : best), set[0]);
-        return { chains: set.map(item => item.chain), length: longest.length, unit: longest.unit, index, label: greekLetters[index] || 'e' + (index + 1), source: fromFile ? 'file' : 'sequence' };
+        const named = set.find(item => names.get(item.chain));
+        return { chains: set.map(item => item.chain), length: longest.length, unit: longest.unit, localIndex: index, source: fromFile ? 'file' : 'sequence', name: named ? names.get(named.chain) : '', representative: longest };
       });
-    const chainToGroup = new Map(); groups.forEach(group => group.chains.forEach(chain => chainToGroup.set(chain, group.index)));
-    entry.entityCache = { atoms: entry.atoms, groups, chainToGroup };
+    entry.entityCache = { atoms: entry.atoms, groups };
     return groups;
   }
 
-  function entityColor(entry, atom) {
-    entityGroups(entry);
-    const index = entry.entityCache ? entry.entityCache.chainToGroup.get(atom.chain || '') : undefined;
+  /* The models whose entities are numbered together: those a figure is drawing while one renders, else
+     the shown ones and the synchronized panels' — the models one image or one screen puts side by side. */
+  function entityScopeEntries() {
+    const base = exportShown ? structures.filter(entry => exportShown.has(entry.id)) : displayedEntries();
+    const panels = root.querySelector('#gpv-side-by-side').checked ? comparePanels.map(panel => entryById(panel.entryId)) : [];
+    return [...new Set([...base, ...panels])].filter(entry => entry && entry.model);
+  }
+
+  /* Entities across models (FB4-19): a group of one model and a group of another are one entity when
+     their longest copies are one by the same rule chains of one file are (sameEntitySequence) — barnase in
+     1BRS and in a prediction of it — and then share its letter, its colour and one line of the key; two
+     different proteins never share one, and two groups of one model are never joined here. Numbered in the
+     order the models stand on the page, then of first appearance. An entity named by any of its models'
+     files takes that name, and the name is its label where no other entity shown has the same name (5CHA's
+     three chymotrypsin chains keep α, β, γ). Returns { groups: [{ index, letter, name, label, unit, length,
+     members: [{ entry, chains, length }] }], byEntry: Map(entry → [global index by local index]) }. */
+  let entityShareMemo = null;
+  function sharedEntities(entries) {
+    const list = [...new Set(entries)].filter(entry => entry && entry.model);
+    if (entityShareMemo && entityShareMemo.entries.length === list.length && entityShareMemo.entries.every((entry, index) => entry === list[index] && entityShareMemo.atoms[index] === entry.atoms && entityShareMemo.texts[index] === entry.text)) return entityShareMemo.result;
+    const groups = []; const byEntry = new Map();
+    list.forEach(entry => {
+      const indexes = [];
+      localEntityGroups(entry).forEach(group => {
+        const rep = group.representative;
+        const home = groups.find(global => !global.members.some(member => member.entry === entry) && global.unit === group.unit && (global.representative.sequence.length >= rep.sequence.length ? sameEntitySequence(global.representative, rep) : sameEntitySequence(rep, global.representative)));
+        if (home) {
+          home.members.push({ entry, chains: group.chains, length: group.length });
+          if (group.length > home.length) { home.length = group.length; home.representative = rep; }
+          if (!home.name && group.name) home.name = group.name;
+          indexes.push(home.index);
+        } else {
+          const index = groups.length;
+          groups.push({ index, letter: entityLetter(index), name: group.name, unit: group.unit, length: group.length, representative: rep, members: [{ entry, chains: group.chains, length: group.length }] });
+          indexes.push(index);
+        }
+      });
+      byEntry.set(entry, indexes);
+    });
+    const nameCount = new Map(); groups.forEach(group => { if (group.name) nameCount.set(group.name, (nameCount.get(group.name) || 0) + 1); });
+    groups.forEach(group => { group.label = group.name && nameCount.get(group.name) === 1 ? group.name : group.letter; group.copies = group.members.reduce((sum, member) => sum + member.chains.length, 0); });
+    /* Chain → entity index per model, ready for the colour functions (the strip asks per residue). */
+    const chainIndexes = new Map(list.map(entry => { const map = new Map(); localEntityGroups(entry).forEach((group, local) => group.chains.forEach(chain => map.set(chain, byEntry.get(entry)[local]))); return [entry, map]; }));
+    const result = { groups, byEntry, chainIndexes };
+    entityShareMemo = { entries: list, atoms: list.map(entry => entry.atoms), texts: list.map(entry => entry.text), result };
+    return result;
+  }
+
+  /* One model's entity groups, numbered, lettered and named across the models shown with it. */
+  function entityGroups(entry) {
+    if (!entry || !entry.model) return [];
+    const scope = entityScopeEntries();
+    const shared = sharedEntities(scope.includes(entry) ? scope : [...scope, entry]);
+    const indexes = shared.byEntry.get(entry) || [];
+    return localEntityGroups(entry).map((group, local) => {
+      const global = shared.groups[indexes[local]];
+      return { chains: group.chains, length: group.length, unit: group.unit, index: global.index, letter: global.letter, name: global.name, label: global.label, source: group.source };
+    });
+  }
+
+  /* Chain → entity index for one model, read once per restyle (the colour function runs per atom). */
+  function entityChainIndexes(entry) {
+    if (!entry || !entry.model) return new Map();
+    const scope = entityScopeEntries();
+    return sharedEntities(scope.includes(entry) ? scope : [...scope, entry]).chainIndexes.get(entry) || new Map();
+  }
+  function entityColorAt(indexes, atom) {
+    const index = indexes.get(atom.chain || '');
     return index === undefined ? '#9ca3af' : entityColorFor(index);
+  }
+  function entityColor(entry, atom) {
+    return entityColorAt(entityChainIndexes(entry), atom);
+  }
+
+  /* With Okabe–Ito on, its eight colours repeat past eight entities or chains: how many of those shown
+     share a colour with another, in words for the status line and the checklist ('' when none do). */
+  function paletteRepeatNote() {
+    if (!safePaletteOn) return '';
+    const mode = root.querySelector('#gpv-color-mode').value;
+    let colours = []; let noun = '';
+    if (mode === 'entity') { colours = sharedEntities(entityScopeEntries()).groups.map(group => entityColorFor(group.index)); noun = 'entities'; }
+    else if (mode === 'chain') {
+      const chains = [...new Set(entityScopeEntries().flatMap(entry => entry.atoms.filter(atom => !atom.hetflag && !(entry.hiddenChains || []).includes(atom.chain || '')).map(atom => atom.chain || '')))];
+      colours = chains.map(chainColor); noun = 'chains';
+    } else return '';
+    const count = new Map(); colours.forEach(color => count.set(color, (count.get(color) || 0) + 1));
+    const sharing = colours.filter(color => count.get(color) > 1).length;
+    return sharing ? sharing + ' of ' + colours.length + ' ' + noun + ' share a colour — the Okabe–Ito palette has eight' : '';
   }
 
   /* Maximum Cα–Cα distance and radius of gyration of the Cα atoms, in Å. */

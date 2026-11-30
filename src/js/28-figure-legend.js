@@ -27,6 +27,22 @@
     return parts.join(', ');
   }
 
+  /* The entity sentence: every entity drawn and which chains of which model it is, one entity shared by
+     several models named once (08 sharedEntities); "copies … share a colour" only where an entity has a
+     second copy. */
+  function entityLegendSentence() {
+    const scope = entityScopeEntries();
+    const groups = scope.length ? sharedEntities(scope).groups : [];
+    if (!groups.length) return 'coloured by entity';
+    const several = scope.length > 1;
+    const chainWords = list => (list.length === 1 ? 'chain ' : 'chains ') + list.join(', ');
+    const where = group => group.members.map(member => (several ? displayName(member.entry) + ' ' : '') + chainWords(member.chains)).join('; ');
+    const everywhere = group => several && group.members.length === scope.length && group.members.every(member => member.chains.join() === group.members[0].chains.join());
+    const items = groups.map(group => (everywhere(group) ? group.label + ' ×' + group.members[0].chains.length + ' (' + chainWords(group.members[0].chains) + ', in every model)' : group.label + (several ? '' : ' ×' + group.copies) + ' (' + where(group) + ')'));
+    const copies = groups.some(group => group.copies > 1);
+    return 'coloured by entity' + (several ? ', each entity in one colour in every model (one entity where the chains of two models read as one sequence)' : '') + (copies ? '; copies of one polymer entity share a colour' : '') + ': ' + items.join('; ');
+  }
+
   function figureLegendText() {
     const shown = displayedEntries().filter(entry => entry.model);
     const provenance = provenanceValues();
@@ -38,7 +54,7 @@
     let colourText = {
       structure: 'coloured per model' + (shown.length > 1 ? ' (' + shown.map(entry => displayName(entry) + ' ' + colourName(entry.color) + ', ' + String(entry.color).toLowerCase()).join('; ') + ')' : ''),
       chain: 'coloured by chain' + (abbreviated ? ' (' + abbreviated.length + ' chains: ' + abbreviated.join(', ') + ')' : ''),
-      entity: 'coloured by entity — copies of one polymer entity share a colour' + (shown[0] ? ' (' + entityGroups(shown[0]).map(group => group.label + ' ×' + group.chains.length).join(', ') + ')' : ''),
+      entity: entityLegendSentence(),
       plddt: 'coloured by per-residue pLDDT (very low <50 orange, low 50–70 yellow, confident 70–90 light blue, very high ≥90 dark blue)',
       agreement: 'coloured by per-residue Cα RMSF across ' + (ensembleSpread ? ensembleSpread.count + ' aligned models' : 'the aligned models') + ' (<0.5 Å blue, 0.5–1 Å green, 1–2 Å yellow, 2–4 Å orange, ≥4 Å red; residues present in one model grey)',
       deviation: 'coloured by Cα deviation from the reference after superposition (<1 Å blue, 1–2 Å green, 2–4 Å yellow, 4–8 Å orange, ≥8 Å red; unmatched residues grey)',

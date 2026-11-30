@@ -355,6 +355,18 @@ The two emphasised checks are regressions against bugs that shipped in 2.0.
   shorter offered length and said so, and left out (and said so) only when none fits; the busy badge names the
   fetch again once an import started during it has finished; an uncoloured label's leader is `#94a3b8` in an
   exported PNG in the dark theme, as in the SVG, and the theme's colour on screen.
+- Stress round 4, loading and entities (block `w4`, on pages of their own, helpers `w4…`: `w4ModelLines`,
+  `w4EnsemblePdb`, `w4EnsembleCif` build an ensemble of N bent copies of one chain; `w4Backbone`, `w4Text`,
+  `w4CifOf`, `w4Stoichiometry` are copies of the j3/e53 builders, which are defined after the block): a
+  three-model PDB and mmCIF open as three models of one collection, one at a time, the later two made only
+  when shown, and Align visible measures the RMSF over all three; a one-model file is unchanged; 102 models
+  read as 100 with a note; a fetched three-model mmCIF opens three models carrying the identifier; a chain id
+  after its own TER (PDB) or under a second polymer label_asym_id (mmCIF) is `A_2`, in Composition and the
+  FASTA, with a note; fifteen distinct chains get fifteen entity and chain colours, and Okabe–Ito says 14 of
+  15 share one; an empty atom table, water alone and a cut mmCIF each say so; entities are lettered by first
+  appearance; a FASTA header lists `observed=1-4,7-9`; COMPND names an entity in Stoichiometry, the key and
+  the figure legend; barnase in 1BRS and in a prediction share a colour that haemoglobin does not; the
+  checklist keeps a shortened scale bar in perspective.
 
 ## Recovering from a failed step
 

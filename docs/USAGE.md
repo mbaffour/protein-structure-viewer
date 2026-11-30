@@ -102,6 +102,27 @@ ligand (how AlphaFold 3 and Boltz-2 tokenise), or one per residue (ColabFold). T
 when its length is exactly the matrix size; otherwise the PAE is still drawn but not matched to
 residues, and the line under the map gives both counts.
 
+**A file of several models.** A PDB with several `MODEL` blocks (an NMR ensemble, MD snapshots) or an
+mmCIF whose atoms carry several `pdbx_PDB_model_num` values opens as one model per model, a collection
+named after the file (*2k39.pdb · model 3*), as the models of a predictor archive do: on an empty page
+one at a time, every model after the first read only when it is first shown, and from there Model
+order, Cycle models, *Align visible*, the RMSF, the RMSD matrix (up to its limit) all treat them as
+models. Each model keeps the file's header records or categories, so it is still read as the NMR (or
+crystal) structure it is. A fetched NMR entry — the PDB serves every entry as an mmCIF — opens the same
+way, each model carrying the identifier. Up to 100 models are read; past that the status and the notice
+say how many were left out. A one-model file opens as it always did. Before 2.53.0 a multi-model PDB
+opened as its first model alone, without a word, and a multi-model mmCIF as one model with every
+model's atoms on top of each other.
+
+**What the import notices.** The notice below the upload card also says when a file is not quite what
+it seems: a chain id used by two different chains (a PDB that writes chain A again after its own `TER`,
+an mmCIF with the polymer atoms of one author chain id under two polymer `label_asym_id`s) — the second
+copy is shown as `A_2`, the third `A_3`, so it is counted, coloured, listed and written to FASTA as a
+chain of its own rather than merged into the first; a file that ends inside its atom table (*may be
+truncated*), or an mmCIF whose entity table names a chain with no atoms; and an mmCIF whose atom table
+has no rows (*No atoms could be read*). A file of water alone loads, and the status and Composition say
+*Water only — nothing to draw* (water is never drawn).
+
 Anything the viewer cannot interpret is skipped and reported in the red notice below the upload card.
 
 ## Keyboard shortcuts
@@ -161,8 +182,9 @@ panel of the same model that line up exactly.
   models are hidden* with a **Show all** button.
 - Each row has its own visibility switch, mean pLDDT readout, colour picker, and remove button.
   Changing a row's colour switches the colour scheme to *Per structure* so the change is visible.
-  Models take twelve distinct colours in the order they are opened; past twelve the colours repeat
-  (the *Model* key on the view names every shown model).
+  Models take twelve distinct colours in the order they are opened; past twelve further colours are
+  generated (hues a golden angle apart, kept at 3:1 contrast or more against white), and a colour a
+  model on the page already has is passed over (the *Model* key on the view names every shown model).
   **Remove** takes the model's labels, selections, measurements and annotations with it, closes the
   residue card and clears the selected residue if they were on that model, drops the alignment and
   comparison it was part of, closes any comparison panel showing it, and says *Removed …* (`· its panel
@@ -200,7 +222,10 @@ Under the table, a line gives the **stoichiometry** (entities with their chains 
 nanometres, so a capsid diameter or a filament length is read off directly.
 
 **Download FASTA** writes the sequences of the displayed models, one record per chain. Headers carry
-the model's display name, chain, length and — for models with pLDDT — the chain's mean pLDDT.
+the model's display name, chain, length and — for models with pLDDT — the chain's mean pLDDT. The
+letters are the residues the model has; where its numbering has a gap (a loop left out of the model)
+the header lists the observed ranges, `observed=1-63,66-89`, so the joined sequence is not mistaken for
+the protein's.
 Standard amino acids and nucleotides get their single-letter codes; anything else is X.
 
 ## Appearance tab
@@ -237,9 +262,20 @@ Notes on the colour schemes:
   the model colour*). That line is a note for you, not a key: it is not printed on exports, and the
   publication checklist does not ask for a legend for it.
 - **Per entity** gives every copy of one protein (or nucleic acid) one colour, so a sixty-copy capsid
-  shows its two or three distinct proteins; the legend names each entity with a Greek letter and its
-  copy count, chains and length (α ×60 · A, B, … · 426 aa), abbreviating with `+N more` past twenty
-  entities. The composition table carries the same line. What counts as one entity:
+  shows its two or three distinct proteins; the legend names each entity with its name or a Greek letter,
+  its copy count, chains and length (*Barnase ×3 · A, B, C · 110 aa*), abbreviating with `+N more` past
+  twenty entities. The composition table carries the same line. An entity takes its name from the file —
+  an mmCIF's `_entity.pdbx_description`, a PDB's `COMPND MOLECULE:` (all-capitals names in sentence
+  case) — where no other entity shown has the same name; otherwise, and with no name, its Greek letter
+  (*Figure labels* still renames it). The legend key, its text starter and the figure legend say which
+  chains each entity is (*Barnase ×3 (A, B, C)*). With **several models shown together** (an overlay,
+  the synchronized panels, a figure of several), entities are identified across them: a chain of one
+  model and a chain of another are one entity by the same rule two chains of one file are (below) —
+  barnase in 1BRS and in a prediction of it share one colour and one key entry, *Barnase · 1brs A, B, C;
+  pred A* — and different proteins never share a colour. Past the palette's twelve colours further ones
+  are generated, so no two entities (or chains) shown share one; the Okabe–Ito palette has eight, so with
+  it on colours repeat past eight, and the status and the publication checklist say how many share one.
+  What counts as one entity:
   - **An mmCIF file that lists its polymer entities** (`_entity_poly`, as every PDB entry and the
     AlphaFold DB, AlphaFold 3 server, Boltz, Chai-1 and AlphaFold 2 multimer mmCIF files do) is taken at
     its word: chains named for one entity are one entity, however much of each copy was built — 1BRS is
@@ -256,7 +292,8 @@ Notes on the colour schemes:
     unbroken stretch of the longer's (copies whose disordered ends were built to different lengths) or
     every residue it has is the same residue at the same number in the longer (a copy with a
     disordered loop left out). Two chains that merely share a short motif are never one entity.
-  - Entities are lettered α, β, γ … in order of first appearance, and an entity's length is its longest
+  - Entities are lettered α, β, γ … ω, then α′, β′ …, in order of first appearance in the file (the
+    chain whose first atom comes first is α, whatever its id), and an entity's length is its longest
     observed copy.
   - Limit: the comparison is of one-letter sequences, so two entities that differ only by a
     modification the one-letter code hides — a phosphorylated and an unmodified copy (TPO reads as T),
@@ -1554,8 +1591,9 @@ region of interest, and quote the alignment statistics next to any RMSD you repo
 
 Archives with hundreds of predictions are handled with a few deliberate compromises:
 
-- Multi-model archives opened on an empty page open in one-at-a-time mode rather than as a single
-  overlay; added to models already open, they follow the View mode in use.
+- Multi-model archives — and multi-model PDB and mmCIF files, an NMR ensemble — opened on an empty page
+  open in one-at-a-time mode rather than as a single overlay; added to models already open, they follow
+  the View mode in use. A multi-model file is read up to its first 100 models.
 - Only the first model of an archive is parsed eagerly; the rest are parsed when first displayed.
 - Above 40 loaded models, models that are not displayed and not referenced by an annotation are
   released from GPU memory and re-parsed on demand.

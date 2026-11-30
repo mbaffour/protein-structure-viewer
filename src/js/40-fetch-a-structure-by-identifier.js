@@ -48,8 +48,11 @@
       ? { url: 'https://files.rcsb.org/download/' + target.code + '.cif', paeUrl: null, name: target.code + '.cif', format: 'cif', collection: 'RCSB PDB' }
       : await resolveAlphafold(target);
     const text = await fetchText(source.url, 'structure');
-    const entry = addStructure(uniqueModelName(source.name, source.collection), text, source.format, source.url, source.collection);
-    entry.fetchId = target.kind === 'pdb' ? target.code : 'AF-' + target.accession + '-F' + target.fragment;
+    /* An NMR entry is an mmCIF of several models: one model each, a collection named after the file
+       (03b addStructureFile), every one carrying the identifier it was fetched as. */
+    const read = addStructureFile(source.name, text, source.format, source.url, source.collection);
+    const entry = read.entries[0];
+    read.entries.forEach(item => { item.fetchId = target.kind === 'pdb' ? target.code : 'AF-' + target.accession + '-F' + target.fragment; });
     let note = '';
     if (source.paeUrl) {
       /* Best effort: a missing PAE file must not fail the whole fetch.
@@ -67,7 +70,7 @@
     }
     renderList();
     applyStyle();
-    return { entry, source, note };
+    return { entry, entries: read.entries, total: read.total, notes: read.notes, source, note };
   }
 
   /* An export renders one state of the page, and a model added between its awaits used to reach its
@@ -148,13 +151,20 @@
        fetched one, and must open its card rather than measure into it — as for an import. */
     cancelMeasureTo(true);
     const done = setBusy('Fetching ' + id + '…');
+    const wasEmpty = structures.length === 0;
     try {
-      const { entry, source, note } = await fetchIdentifier(id);
+      const { entry, entries, total, notes, source, note } = await fetchIdentifier(id);
+      /* An ensemble fetched onto an empty page opens one model at a time, as an opened one does (31). */
+      const ensemble = entries.length > 1;
+      const switched = ensemble && wasEmpty && root.querySelector('#gpv-view-mode').value !== 'single';
+      if (switched) root.querySelector('#gpv-view-mode').value = 'single';
       selectModel(entry, true, true);
       dismissSessionBanner();
       field.value = '';
+      showImportErrors(notes);
       const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0;
-      announce('Loaded ' + entry.name + ' from ' + source.collection + note + (comparing ? ' · in the primary panel' : ''));
+      const models = ensemble ? source.name + ' · ' + entries.length + ' models' + (total > entries.length ? ' of ' + total + ' (the first ' + entries.length + ' are read)' : '') + ', one per MODEL' : entry.name;
+      announce('Loaded ' + models + ' from ' + source.collection + note + (comparing ? ' · in the primary panel' : '') + (switched ? ' · one model at a time (View mode)' : ''));
     } catch (error) {
       /* A request that never got an answer (offline, blocked) throws the browser's own TypeError, worded
          differently by every engine and saying nothing about what to do; that wording goes to the

@@ -54,7 +54,8 @@ dark setting, and changes when it does), **Light** and **Dark**.
 | A scene JSON saved from the Publish tab | The whole annotated scene is restored once its structures are present |
 
 Multi-model archives open one model at a time so the browser does not try to render hundreds of
-predictions as a single overlay. Large archives load models lazily and skip their very large
+predictions as a single overlay. A multi-model PDB or mmCIF — an NMR ensemble, MD snapshots, a fetched
+NMR entry — opens the same way, one model per `MODEL`, ready for *Align visible* and the RMSF. Large archives load models lazily and skip their very large
 `full_data` PAE payloads; those files can still be added individually when you need them.
 
 ## Use cases
