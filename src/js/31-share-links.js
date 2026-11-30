@@ -420,6 +420,7 @@
     let importedArchive = false;
     const failures = [];
     const alignments = [];
+    const ensembles = []; const watery = [];
     for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
       const file = files[fileIndex];
       const extension = file.name.split('.').pop().toLowerCase();
@@ -494,9 +495,18 @@
             if (metadataIndex % 12 === 11) await nextPaint();
           }
         } else if (['pdb', 'cif', 'mmcif'].includes(extension)) {
-          const added = addStructure(uniqueModelName(file.name), await file.text(), extension === 'pdb' ? 'pdb' : 'cif', file.name, 'Individual files');
-          if (!firstNew) firstNew = added;
-          loaded += 1;
+          /* A file of several models (an NMR ensemble, MD snapshots) opens as one model per MODEL, a
+             collection named after the file, as an archive's models do (03b addStructureFile) — on an
+             empty page one at a time. The import says what it noticed in the file (notes). */
+          const read = addStructureFile(file.name, await file.text(), extension === 'pdb' ? 'pdb' : 'cif', file.name, 'Individual files');
+          if (!firstNew) firstNew = read.entries[0];
+          loaded += read.entries.length;
+          failures.push(...read.notes);
+          if (read.entries.length > 1) {
+            if (wasEmpty) root.querySelector('#gpv-view-mode').value = 'single';
+            ensembles.push(file.name + ' · ' + read.entries.length + ' models' + (read.total > read.entries.length ? ' of ' + read.total : ''));
+          }
+          if (read.entries.length === 1 && read.entries[0].atoms.length && read.entries[0].atoms.every(isWater)) watery.push(displayName(read.entries[0]));
         } else if (extension === 'a3m') {
           /* An alignment dropped on its own belongs to no archive, so it is offered to every model —
              fetched, opened from a zip or from single files — and paintByMsa matches its query
@@ -516,7 +526,7 @@
       importProgress(fileIndex + 1, files.length, 'Finished ' + file.name);
       await nextPaint();
     }
-    if (importedArchive && wasEmpty && structures.length > 1) root.querySelector('#gpv-view-mode').value = 'single';
+    if ((importedArchive || ensembles.length) && wasEmpty && structures.length > 1) root.querySelector('#gpv-view-mode').value = 'single';
     /* The models just read are what the user is looking for: the first of them is current, so in One
        at a time it is the one shown (before, the previous model stayed current and the new ones were
        loaded out of sight), and in Overlay it joins the others. */
@@ -546,7 +556,7 @@
       const showing = loaded && firstNew && !restoredSession && structures.includes(firstNew) ? ' · showing ' + displayName(firstNew) + (intoPanel ? ' in the primary panel' : switched) : '';
       const note = restoredSession && files.length === 1 ? restoredSession
         : sessionDeclined && !loaded ? 'Session not opened · the page is kept as it was'
-        : loaded ? 'Loaded ' + loaded + ' model' + (loaded === 1 ? '' : 's') + ' from ' + files.length + ' source' + (files.length === 1 ? '' : 's') + (added ? ' · ' + added : '') + showing + (attachedNow ? ' · confidence attached' : '')
+        : loaded ? 'Loaded ' + loaded + ' model' + (loaded === 1 ? '' : 's') + ' from ' + files.length + ' source' + (files.length === 1 ? '' : 's') + (ensembles.length ? ' (' + clipText(ensembles.join('; '), 90) + ')' : '') + (added ? ' · ' + added : '') + showing + (attachedNow ? ' · confidence attached' : '') + (watery.length ? ' · ' + clipText(watery.join(', '), 50) + ': water only — nothing to draw' : '')
         : added || (pendingScene ? 'Scene loaded; now add its matching structure files' : newAssets.length ? (attachedNow ? 'Confidence data attached to the open models' : 'Confidence data loaded; add matching structures') : 'No supported structures found');
       updateStatus(note + (deferredPae ? ' · skipped ' + deferredPae + ' large PAE files for performance' : '') + (skipped ? ' · ' + skipped + ' skipped' : ''));
     }
@@ -1173,12 +1183,28 @@
     const shown = drawn;
     const panelEntries = root.querySelector('#gpv-side-by-side').checked ? comparePanels.map(panel => entryById(panel.entryId)).filter(entry => entry && entry.model) : [];
     if (mode === 'entity') {
-      const active = sequenceEntry(); if (!active) return null;
-      const groups = entityGroups(active);
-      if (!groups.length) return null;
+      /* Every entity drawn, numbered across the models shown together (08 sharedEntities): one entry per
+         entity, saying which chains it is — "Barnase ×3 (A, B, C)" for one model, "α · 1brs A, B, C;
+         pred A" when it is in several — so the key, its text starter and the caption name the same
+         things in the same colours. */
+      const scope = entityScopeEntries(); if (!scope.length) return null;
+      const shared = sharedEntities(scope);
+      if (!shared.groups.length) return null;
+      const several = scope.length > 1;
+      const short = several ? distinguishingNames(scope.map(displayName)) : [];
+      const where = (group, full) => group.members.map(member => (several ? (full ? displayName(member.entry) : short[scope.indexOf(member.entry)]) + ' ' : '') + member.chains.join(', ')).join('; ');
+      /* An entity with the same chains in every model shown (an ensemble, a set of predictions of one
+         complex) is one line for all of them — "α ×2 (A, B) · all 20 models" — not twenty. */
+      const everywhere = group => several && group.members.length === scope.length && group.members.every(member => member.chains.join() === group.members[0].chains.join());
       /* An assembly with more distinct sequences than the key can name has the same problem as a
          many-chain one, and the same answer: name what fits, count the rest. */
-      return { title: 'Entity', ...legendNamesOrCount(groups, group => [entityColorFor(group.index), group.label + ' ×' + group.chains.length, group.label + ' ×' + group.chains.length + ' · ' + clipText(group.chains.join(', '), 24) + ' · ' + group.length + group.unit]) };
+      return { title: 'Entity', ...legendNamesOrCount(shared.groups, group => {
+        const color = entityColorFor(group.index);
+        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all]; }
+        return several
+          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit]
+          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit];
+      }) };
     }
     if (mode === 'chain') {
       /* Polymer atoms only. Ligands, ions and water are drawn in element colours whatever the colour

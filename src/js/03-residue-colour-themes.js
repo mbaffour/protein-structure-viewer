@@ -100,7 +100,8 @@
   function baseColorOptions(entry) {
     const mode = root.querySelector('#gpv-color-mode').value;
     if (mode === 'chain') return { colorfunc: atom => chainColor(atom.chain) };
-    if (mode === 'entity') return { colorfunc: atom => entityColor(entry, atom) };
+    /* The entity of each chain, numbered across the shown models (08), worked out once here, not per atom. */
+    if (mode === 'entity') { const indexes = entityChainIndexes(entry); return { colorfunc: atom => entityColorAt(indexes, atom) }; }
     /* Only a model that carries confidence scores goes on the pLDDT scale. An experimental structure
        has crystallographic B-factors in that column; painting them as pLDDT shows a crystal structure
        as "very low confidence". The sequence strip already falls back to the model colour here. */
@@ -380,7 +381,8 @@
         const option = document.createElement('option');
         option.value = String(entry.id);
         /* A name that already carries its source (from an older scene or session) is not prefixed twice. */
-        option.textContent = (entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') ? entry.collection + ' › ' : '') + displayName(entry);
+        /* An ensemble's model is named after its collection already ("2k39.pdb · model 3", 03b). */
+        option.textContent = (entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') && !displayName(entry).startsWith(entry.collection + ' · ') ? entry.collection + ' › ' : '') + displayName(entry);
         select.append(option);
       });
       if (structures.some(entry => String(entry.id) === String(previous))) select.value = String(previous);
@@ -616,8 +618,16 @@
   }
 
   /* The model colours: the eight of the palette, then four more as distinct from them and from each
-     other, so a ninth model is not drawn in the first one's violet. Past twelve they repeat (USAGE). */
+     other, so a ninth model is not drawn in the first one's violet; past twelve they are generated
+     (extendedPaletteColor, 08), and a colour a model on the page already has is passed over — after a
+     removal the next model took the colour of one still open. */
   const modelPalette = [...palette, '#0f766e', '#92400e', '#4338ca', '#65a30d'];
+  function nextModelColor() {
+    const used = new Set(structures.map(entry => entry.color));
+    const own = extendedPaletteColor(modelPalette, structures.length);
+    if (!used.has(own)) return own;
+    for (let index = 0; ; index += 1) { const color = extendedPaletteColor(modelPalette, index); if (!used.has(color)) return color; }
+  }
 
   function addStructure(name, text, format, sourcePath = name, collection = 'Individual files', lazy = false) {
     const entry = {
@@ -627,7 +637,7 @@
       collection,
       model: null,
       visible: true,
-      color: modelPalette[structures.length % modelPalette.length],
+      color: nextModelColor(),
       text,
       format,
       sourcePath,

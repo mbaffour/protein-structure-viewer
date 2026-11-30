@@ -5811,6 +5811,262 @@ await step('an interface\'s Highlight takes Annotate\'s Highlight colour, as eve
 });
 /* j2-block-B end */
 
+/* w4-block begin */
+/* ---- Stress round 4, fixer Y2 (tag w4): loading and entities. A file of several models opens as an
+   ensemble (FA4-10); a chain id used twice is two chains (FB4-3); colours past a palette are generated
+   (FB4-4); empty, water-only and truncated files say so (FB4-5, 7, 8); the Greek alphabet in full by
+   first appearance (FB4-9); FASTA headers carry the observed ranges (FB4-11); the checklist keeps a
+   shortened scale bar in perspective (FB4-12); entities are named from the file and identified across
+   the shown models (FB4-15, 16, 19). On pages of their own; helpers start w4. ---- */
+group('w4: loading and entities (stress round 4)');
+/* `count` models of one chain of `residues` residues (N, Cα, C, O), each model bent a little more than the
+   last, so Align visible has something to fit and RMSF something to measure. */
+const w4ModelLines = (model, { chain = 'A', residues = 12, serial = 1 } = {}) => {
+  const lines = []; const names = ['ALA', 'GLY', 'SER', 'LEU', 'LYS', 'GLU'];
+  for (let k = 0; k < residues; k += 1) {
+    const bend = 0.35 * model * Math.sin(k / 2); const x = 3.8 * k;
+    [['N', -1.2, 0.4, 'N'], ['CA', 0, 0, 'C'], ['C', 1.2, 0.4, 'C'], ['O', 1.4, 1.6, 'O']].forEach(([name, dx, dy, element]) => lines.push(pdbAtom('ATOM', serial + lines.length, name, names[k % names.length], chain, k + 1, [x + dx, bend + dy, 0.2 * model * Math.cos(k / 3)], element)));
+  }
+  return lines;
+};
+const w4EnsemblePdb = (count, options = {}) => 'HEADER    TEST ENSEMBLE\nEXPDTA    SOLUTION NMR\n'
+  + Array.from({ length: count }, (_, model) => 'MODEL     ' + String(model + 1).padStart(4) + '\n' + w4ModelLines(model, options).join('\n') + '\nTER\nENDMDL').join('\n') + '\nEND\n';
+const w4EnsembleCif = count => {
+  const fields = ['group_PDB', 'id', 'type_symbol', 'label_atom_id', 'label_comp_id', 'label_asym_id', 'label_entity_id', 'label_seq_id', 'Cartn_x', 'Cartn_y', 'Cartn_z', 'occupancy', 'B_iso_or_equiv', 'auth_seq_id', 'auth_asym_id', 'pdbx_PDB_model_num'];
+  let id = 0;
+  const rows = Array.from({ length: count }, (_, model) => w4ModelLines(model).map(line => {
+    id += 1;
+    return ['ATOM', id, line.slice(76, 78).trim(), line.slice(12, 16).trim(), line.slice(17, 20).trim(), 'A', '1', line.slice(22, 26).trim(), line.slice(30, 38).trim(), line.slice(38, 46).trim(), line.slice(46, 54).trim(), '1.00', '0.00', line.slice(22, 26).trim(), 'A', String(model + 1)].join(' ');
+  })).flat();
+  return 'data_W4\n#\n_exptl.method \'SOLUTION NMR\'\n#\nloop_\n' + fields.map(field => '_atom_site.' + field).join('\n') + '\n' + rows.join('\n') + '\n#\n';
+};
+const w4File = (name, text) => ({ name, mimeType: 'chemical/x-pdb', buffer: Buffer.from(text) });
+/* A backbone of [resi, icode, resn] rows, 3.8 Å a residue; a PDB text; that text as a minimal mmCIF
+   (one model); the Stoichiometry line. Own copies: the j3/e53 helpers are defined after this block. */
+const w4Backbone = (lines, residues, { chain = 'A', y = 0 } = {}) => {
+  residues.forEach(([resi, icode = ' ', resn = 'ALA'], index) => {
+    [['N', -1.2, 0.4, 'N'], ['CA', 0, 0, 'C'], ['C', 1.2, 0.4, 'C'], ['O', 1.4, 1.6, 'O']].forEach(([name, dx, dy, element]) => lines.push(pdbAtom('ATOM', lines.length + 1, name, resn, chain, resi, [index * 3.8 + dx, y + dy, 0], element, icode || ' ')));
+  });
+  return lines;
+};
+const w4Text = lines => lines.join('\n') + '\nEND\n';
+const w4CifOf = text => {
+  const fields = ['group_PDB', 'id', 'type_symbol', 'label_atom_id', 'label_comp_id', 'label_asym_id', 'label_entity_id', 'label_seq_id', 'Cartn_x', 'Cartn_y', 'Cartn_z', 'occupancy', 'B_iso_or_equiv', 'auth_seq_id', 'auth_asym_id', 'pdbx_PDB_model_num'];
+  const rows = text.split('\n').filter(line => /^ATOM/.test(line)).map((line, index) => ['ATOM', index + 1, line.slice(76, 78).trim(), line.slice(12, 16).trim(), line.slice(17, 20).trim(), line.charAt(21), '1', line.slice(22, 26).trim(), line.slice(30, 38).trim(), line.slice(38, 46).trim(), line.slice(46, 54).trim(), '1.00', '80.00', line.slice(22, 26).trim(), line.charAt(21), '1'].join(' '));
+  return 'data_W4\n#\nloop_\n' + fields.map(field => '_atom_site.' + field).join('\n') + '\n' + rows.join('\n') + '\n#\n';
+};
+const w4Stoichiometry = async fresh => { await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(300); return freshText(fresh, '#gpv-assembly-summary'); };
+/* Load files on an empty page and wait for the first model. */
+const w4Fresh = async files => {
+  const fresh = await freshViewer([]);
+  await fresh.setInputFiles('#gpv-files', files);
+  await fresh.waitForFunction(() => window.__viewerDebug.entries().some(entry => entry.model) || /No supported|could not|No atoms/i.test(document.querySelector('#gpv-state').textContent), null, { timeout: 60000 });
+  await fresh.waitForTimeout(400);
+  return fresh;
+};
+const w4Models = fresh => fresh.evaluate(() => window.__viewerDebug.entries().map(entry => ({ name: entry.name, collection: entry.collection, made: Boolean(entry.model), atoms: entry.atoms.length })));
+/* The View mode, as its select sets it. */
+const w4ViewMode = async (fresh, mode) => { await fresh.evaluate(value => { const select = document.querySelector('#gpv-view-mode'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); }, mode); await fresh.waitForTimeout(800); };
+/* After the split: overlay, Align visible, and the RMSF across the models. */
+const w4AlignEnsemble = async fresh => {
+  await w4ViewMode(fresh, 'overlay');
+  await fresh.click('[data-gpv-tab="compare"]'); await fresh.click('#gpv-align'); await fresh.waitForTimeout(1200);
+  return fresh.evaluate(() => { const spread = window.__viewerDebug.ensembleSpread(); return { aligned: window.__viewerDebug.alignmentResults().length, count: spread ? spread.count : 0 }; });
+};
+for (const format of ['pdb', 'cif']) {
+  await step('[w4 FA4-10] a three-model ' + format.toUpperCase() + ' (an NMR ensemble) opens as three models of one collection, one at a time, the later two made only when shown; Align visible then measures the RMSF across all three', async () => {
+    const text = format === 'pdb' ? w4EnsemblePdb(3) : w4EnsembleCif(3);
+    const fresh = await w4Fresh([w4File('ens.' + format, text)]);
+    try {
+      const listed = await w4Models(fresh);
+      const status = await freshStatus(fresh);
+      if (listed.map(item => item.name).join() !== ['ens.' + format + ' · model 1', 'ens.' + format + ' · model 2', 'ens.' + format + ' · model 3'].join()) throw new Error('models: ' + JSON.stringify(listed) + ' · ' + status);
+      if (listed.some(item => item.collection !== 'ens.' + format)) throw new Error('collections: ' + JSON.stringify(listed));
+      if (!/^Loaded 3 models from 1 source \(ens\.\w+ · 3 models\)/.test(status) || !/one model at a time/.test(status)) throw new Error('status: ' + status);
+      if (!listed[0].made || listed[0].atoms !== 48 || listed[1].made || listed[2].made) throw new Error('made on load: ' + JSON.stringify(listed));
+      const option = await fresh.evaluate(() => document.querySelector('#gpv-current option').textContent);
+      if (option !== 'ens.' + format + ' · model 1') throw new Error('the model menu reads ' + option);
+      const result = await w4AlignEnsemble(fresh);
+      if (result.aligned !== 2 || result.count !== 3) throw new Error('after Align visible: ' + JSON.stringify(result));
+      const after = await w4Models(fresh);
+      if (after.some(item => item.atoms !== 48)) throw new Error('models after the overlay: ' + JSON.stringify(after));
+      /* One entity in every model of the overlay is one key entry, not three. */
+      await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-color-mode', 'entity'); await fresh.waitForTimeout(400);
+      const key = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
+      if (!key.startsWith('Entity: α ×1 (A) · all 3 models (blue)')) throw new Error('the entity key over the ensemble: ' + key);
+      console.log('       ' + status + ' · aligned ' + result.aligned + ', RMSF over ' + result.count);
+    } finally { await fresh.close(); }
+  });
+}
+await step('[w4 FA4-10] a one-MODEL PDB is one model under its own name; past 100 models the first 100 are read and the import says how many were left out', async () => {
+  const fresh = await w4Fresh([w4File('one.pdb', w4EnsemblePdb(1)), w4File('many.pdb', w4EnsemblePdb(102, { residues: 3 }))]);
+  try {
+    const listed = await w4Models(fresh);
+    const notes = await freshText(fresh, '#gpv-import-errors'); const status = await freshStatus(fresh);
+    if (listed[0].name !== 'one.pdb' || listed[0].collection !== 'Individual files') throw new Error('the one-model file: ' + JSON.stringify(listed[0]));
+    const many = listed.filter(item => item.collection === 'many.pdb');
+    if (many.length !== 100 || many[99].name !== 'many.pdb · model 100') throw new Error(many.length + ' models of many.pdb, the last ' + (many[99] || {}).name);
+    if (!notes.includes('many.pdb: 102 models — the first 100 are read, 2 left out') || !/many\.pdb · 100 models of 102/.test(status)) throw new Error('notes: ' + notes + ' · status: ' + status);
+    /* 101 models, 101 colours: past the twelve of the palette they are generated, not repeated. */
+    const colours = await fresh.evaluate(() => window.__viewerDebug.entries().map(entry => entry.color));
+    if (new Set(colours).size !== colours.length) throw new Error(new Set(colours).size + ' distinct colours for ' + colours.length + ' models');
+  } finally { await fresh.close(); }
+});
+await step('[w4 FA4-10] Fetch of an NMR entry (an mmCIF of three models) opens three models, each carrying the identifier, one at a time on an empty page', async () => {
+  const fresh = await freshViewer([]);
+  try {
+    await fresh.route('https://files.rcsb.org/**', route => route.fulfill({ status: 200, contentType: 'chemical/x-mmcif', body: w4EnsembleCif(3) }));
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.fill('#gpv-fetch-id', '1nmr'); await fresh.click('#gpv-fetch');
+    await fresh.waitForFunction(() => window.__viewerDebug.entries().length > 0 && !/Fetching/.test(document.querySelector('#gpv-state').textContent), null, { timeout: 30000 }); await fresh.waitForTimeout(500);
+    const listed = await fresh.evaluate(() => window.__viewerDebug.entries().map(entry => ({ name: entry.name, fetch: entry.fetchId, atoms: entry.atoms.length, experimental: entry.experimentalMethod, scores: entry.scores.length })));
+    const status = await freshStatus(fresh);
+    if (listed.map(item => item.name).join() !== '1nmr.cif · model 1,1nmr.cif · model 2,1nmr.cif · model 3' || listed.some(item => item.fetch !== '1nmr')) throw new Error('fetched: ' + JSON.stringify(listed));
+    if (listed[0].atoms !== 48 || listed[0].experimental !== 'SOLUTION NMR' || listed[0].scores) throw new Error('the first model: ' + JSON.stringify(listed[0]));
+    if (!/^Loaded 1nmr\.cif · 3 models, one per MODEL from RCSB PDB/.test(status) || await fresh.inputValue('#gpv-view-mode') !== 'single') throw new Error('status: ' + status);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-3] a chain id written again after its own TER is a second chain A_2, in PDB and in mmCIF (one auth id, two polymer label_asym_ids), and the import says so', async () => {
+  const first = w4ModelLines(0, { residues: 10 }); const second = w4ModelLines(2, { residues: 6, serial: 100 }).map(line => line.slice(0, 30) + (Number(line.slice(30, 38)) + 0).toFixed(3).padStart(8) + (Number(line.slice(38, 46)) + 12).toFixed(3).padStart(8) + line.slice(46));
+  const pdb = first.join('\n') + '\nTER\n' + second.join('\n') + '\nTER\n' + pdbAtom('HETATM', 300, 'O', 'HOH', 'A', 401, [30, 30, 30], 'O') + '\nEND\n';
+  const fields = ['group_PDB', 'id', 'type_symbol', 'label_atom_id', 'label_comp_id', 'label_asym_id', 'label_entity_id', 'label_seq_id', 'Cartn_x', 'Cartn_y', 'Cartn_z', 'occupancy', 'B_iso_or_equiv', 'auth_seq_id', 'auth_asym_id', 'pdbx_PDB_model_num'];
+  const cifRows = [...first.map(line => [line, 'A', '1']), ...second.map(line => [line, 'B', '2'])].map(([line, asym, entity], index) => ['ATOM', index + 1, line.slice(76, 78).trim(), line.slice(12, 16).trim(), line.slice(17, 20).trim(), asym, entity, line.slice(22, 26).trim(), line.slice(30, 38).trim(), line.slice(38, 46).trim(), line.slice(46, 54).trim(), '1.00', '80.00', line.slice(22, 26).trim(), 'A', '1'].join(' '));
+  const cif = 'data_W4DUP\n#\nloop_\n' + fields.map(field => '_atom_site.' + field).join('\n') + '\n' + cifRows.join('\n') + '\n#\n';
+  /* Waters and ions written as ATOM records, each after its own TER (as MD tools write them), are not
+     chains: no copies, no note. */
+  const md = w4ModelLines(0, { residues: 6, chain: ' ' }).join('\n') + '\nTER\n' + Array.from({ length: 30 }, (_, index) => pdbAtom('ATOM', 200 + index, 'OW', 'SOL', ' ', 100 + index, [40 + index, 0, 0], 'O') + '\nTER').join('\n') + '\nEND\n';
+  const mdPage = await w4Fresh([w4File('md.pdb', md)]);
+  try {
+    const notes = await freshText(mdPage, '#gpv-import-errors');
+    const chains = await mdPage.evaluate(() => [...new Set(window.__viewerDebug.activeEntry().atoms.map(atom => atom.chain))]);
+    if (notes || chains.length !== 1) throw new Error('MD waters: notes "' + notes + '" · chains ' + JSON.stringify(chains));
+  } finally { await mdPage.close(); }
+  for (const [name, text] of [['dup.pdb', pdb], ['dup.cif', cif]]) {
+    const fresh = await w4Fresh([w4File(name, text)]);
+    try {
+      const notes = await freshText(fresh, '#gpv-import-errors');
+      const chains = await fresh.evaluate(() => { const entry = window.__viewerDebug.activeEntry(); const out = {}; entry.atoms.filter(atom => atom.atom === 'CA').forEach(atom => { out[atom.chain] = (out[atom.chain] || 0) + 1; }); return { out, water: entry.atoms.filter(atom => atom.resn === 'HOH').map(atom => atom.chain) }; });
+      await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(300);
+      const rows = await fresh.evaluate(() => [...document.querySelectorAll('#gpv-chain-rows tr')].map(row => [...row.children].slice(0, 3).map(cell => cell.textContent.trim()).join(' ')).join(' | '));
+      if (JSON.stringify(chains.out) !== '{"A":10,"A_2":6}' || (name === 'dup.pdb' && chains.water.join() !== 'A')) throw new Error(name + ' Cα by chain: ' + JSON.stringify(chains));
+      if (!notes.includes(name + ': chain A appears twice — the second copy is shown as A_2')) throw new Error(name + ' notes: ' + notes);
+      if (!/A 10 1–10/.test(rows) || !/A_2 6 1–6/.test(rows)) throw new Error(name + ' Composition: ' + rows);
+      const fasta = (await freshDownload(fresh, '#gpv-fasta')).toString('utf8');
+      if (!/\|chain_A length=10\b/.test(fasta) || !/\|chain_A_2 length=6\b/.test(fasta)) throw new Error(name + ' FASTA: ' + fasta);
+    } finally { await fresh.close(); }
+  }
+});
+await step('[w4 FB4-4] fifteen distinct chains: fifteen distinct entity and chain colours; with Okabe–Ito on the status says how many share one', async () => {
+  const lines = []; const letters = 'ABCDEFGHIJKLMNO';
+  [...letters].forEach((chain, index) => {
+    const names = ['ALA', 'GLY', 'SER', 'LEU', 'LYS', 'GLU', 'TRP', 'PHE', 'TYR', 'MET', 'HIS', 'ASP', 'ASN', 'GLN', 'PRO'];
+    for (let k = 0; k < 8; k += 1) lines.push(pdbAtom('ATOM', lines.length + 1, 'CA', names[(k * (index + 2) + index) % names.length], chain, k + 1, [3.8 * k, 10 * index, 0], 'C'));
+    lines.push('TER');
+  });
+  const fresh = await w4Fresh([w4File('fifteen.pdb', lines.join('\n') + '\nEND\n')]);
+  try {
+    const colours = async mode => {
+      await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-color-mode', mode); await fresh.waitForTimeout(400);
+      return fresh.evaluate(() => { const d = window.__viewerDebug; const entry = d.activeEntry(); const options = d.colorOptions(entry); const byChain = {}; entry.atoms.forEach(atom => { byChain[atom.chain] = String(options.colorfunc(atom)); }); return byChain; });
+    };
+    for (const mode of ['entity', 'chain']) {
+      const byChain = await colours(mode);
+      if (new Set(Object.values(byChain)).size !== 15) throw new Error(mode + ' colours: ' + JSON.stringify(byChain));
+    }
+    await fresh.selectOption('#gpv-color-mode', 'entity'); await fresh.waitForTimeout(300);
+    await fresh.evaluate(() => { const box = document.querySelector('#gpv-safe-palette'); box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }); await fresh.waitForTimeout(400);
+    const status = await freshStatus(fresh);
+    if (!status.includes('14 of 15 entities share a colour — the Okabe–Ito palette has eight')) throw new Error('with Okabe–Ito: ' + status);
+    const key = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
+    if (!/ν ×1 \(M\)/.test(key) || /e13/.test(key)) throw new Error('key: ' + key);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-5 FB4-7 FB4-8] an mmCIF with no atom rows, a file of water, and an mmCIF cut inside its atom table each say what they are', async () => {
+  const empty = 'data_zero\n#\nloop_\n_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n#\n';
+  let fresh = await w4Fresh([w4File('zero.cif', empty)]);
+  try {
+    const notes = await freshText(fresh, '#gpv-import-errors');
+    if (notes !== 'zero.cif: No atoms could be read from zero.cif') throw new Error('zero atoms: ' + notes);
+  } finally { await fresh.close(); }
+  const water = Array.from({ length: 6 }, (_, index) => pdbAtom('HETATM', index + 1, 'O', 'HOH', 'W', index + 1, [index * 3, 0, 0], 'O')).join('\n') + '\nEND\n';
+  fresh = await w4Fresh([w4File('water.pdb', water)]);
+  try {
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(300);
+    const status = await freshStatus(fresh); const assembly = await freshText(fresh, '#gpv-assembly-summary'); const hetero = await freshText(fresh, '#gpv-hetero-summary');
+    if (!/water\.pdb: water only — nothing to draw/.test(status) || assembly !== 'Water only — nothing to draw.' || hetero) throw new Error('water: ' + status + ' | ' + assembly + ' | ' + hetero);
+  } finally { await fresh.close(); }
+  const whole = w4CifOf(w4Text([...w4Backbone([], [[1], [2], [3], [4]], { chain: 'A' }), ...w4Backbone([], [[1], [2], [3], [4]], { chain: 'B', y: 9 })]));
+  const cut = whole.slice(0, whole.indexOf('\n', whole.indexOf(' B ')) - 20);
+  fresh = await w4Fresh([w4File('cut.cif', cut)]);
+  try {
+    const notes = await freshText(fresh, '#gpv-import-errors');
+    if (!notes.includes('cut.cif: the file ends inside its atom table — it may be truncated')) throw new Error('truncated: ' + notes);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-9 FB4-11] entities are lettered by first appearance in the file, through the whole Greek alphabet; a FASTA header lists the observed ranges of a chain with a gap', async () => {
+  /* Chain Z comes first in the file and is α; chain A (with residues 5–6 missing) is β. */
+  const lines = [...w4Backbone([], [[1, ' ', 'TRP'], [2, ' ', 'TRP'], [3, ' ', 'TRP'], [4, ' ', 'TRP']], { chain: 'Z' }), ...w4Backbone([], [[1], [2], [3], [4], [7], [8], [9]], { chain: 'A', y: 9 })];
+  const fresh = await w4Fresh([w4File('order.pdb', w4Text(lines))]);
+  try {
+    const summary = await w4Stoichiometry(fresh);
+    if (!/Stoichiometry: α ×1 \(Z, 4 aa\) · β ×1 \(A, 7 aa\)/.test(summary)) throw new Error(summary);
+    const fasta = (await freshDownload(fresh, '#gpv-fasta')).toString('utf8');
+    if (!/\|chain_A length=7 observed=1-4,7-9\b/.test(fasta) || /chain_Z length=4 observed/.test(fasta)) throw new Error('FASTA: ' + fasta);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-15 FB4-16] an entity is named from the file: COMPND MOLECULE in a PDB; the key, its text starter and the figure legend say which chains each entity is', async () => {
+  const lines = [...w4Backbone([], [[1], [2], [3], [4]], { chain: 'A' }), ...w4Backbone([], [[1], [2], [3], [4]], { chain: 'B', y: 9 }), ...w4Backbone([], [[1, ' ', 'TRP'], [2, ' ', 'TRP'], [3, ' ', 'TRP']], { chain: 'C', y: 18 })];
+  const header = 'COMPND    MOL_ID: 1;\nCOMPND   2 MOLECULE: ALPHA SUBUNIT OF DNA POLYMERASE III;\nCOMPND   3 CHAIN: A, B;\nCOMPND   4 MOL_ID: 2;\nCOMPND   5 MOLECULE: SMALL PEPTIDE;\nCOMPND   6 CHAIN: C;\n';
+  const fresh = await w4Fresh([w4File('named.pdb', header + w4Text(lines))]);
+  try {
+    const summary = await w4Stoichiometry(fresh);
+    if (!/Stoichiometry: Alpha subunit of DNA polymerase III ×2 \(A, B, 4 aa\) · Small peptide ×1 \(C, 3 aa\)/.test(summary)) throw new Error(summary);
+    await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-color-mode', 'entity'); await fresh.waitForTimeout(400);
+    const key = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
+    if (!key.startsWith('Entity: Alpha subunit of DNA polymerase III ×2 (A, B) (blue); Small peptide ×1 (C) (orange)')) throw new Error('key: ' + key);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(500);
+    const legend = await fresh.inputValue('#gpv-legend-text');
+    if (!legend.includes('coloured by entity; copies of one polymer entity share a colour: Alpha subunit of DNA polymerase III ×2 (chains A, B); Small peptide ×1 (chain C)')) throw new Error('figure legend: ' + legend);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-19] two structures under Per entity: barnase in 1BRS and in a prediction share one letter and colour, haemoglobin does not take barnase\'s; the key names every entity and which chains of which model', async () => {
+  const fresh = await w4Fresh([experimentalFile('1brs.cif'), experimentalFile('2hhb.cif'), join(here, 'fixtures', 'published', 'foldmetrics', 'af3_server', 'fold_barnase_barstar_s318_model_0.cif')]);
+  try {
+    await w4ViewMode(fresh, 'overlay'); await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-color-mode', 'entity'); await fresh.waitForTimeout(1200);
+    const seen = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const out = {};
+      d.entries().forEach(entry => { const options = d.colorOptions(entry); const colours = {}; entry.atoms.filter(atom => atom.atom === 'CA' && !atom.hetflag).forEach(atom => { colours[atom.chain] = String(options.colorfunc(atom)); }); out[entry.name] = colours; });
+      return { out, key: d.legendKeyText(), items: d.legendItems('figure').items.length };
+    });
+    const brs = seen.out['1brs.cif']; const hhb = seen.out['2hhb.cif']; const pred = seen.out['fold_barnase_barstar_s318_model_0.cif'];
+    if (brs.A !== pred.A || brs.D !== pred.B || brs.A === brs.D) throw new Error('barnase/barstar across models: ' + JSON.stringify(seen.out));
+    if ([hhb.A, hhb.B].some(colour => [brs.A, brs.D].includes(colour)) || hhb.A === hhb.B) throw new Error('haemoglobin colours: ' + JSON.stringify(seen.out));
+    if (seen.items !== 4 || !/^Entity: Barnase · 1brs A, B, C; fold_barnase_barstar_s318_m… A \(blue\); Barstar · 1brs D, E, F; fold_barnase_barstar_s318_m… B \(orange\); Hemoglobin \(deoxy\) \(alpha chain\) · 2hhb A, C/.test(seen.key)) throw new Error(seen.items + ' items · key: ' + seen.key);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(500);
+    const legend = await fresh.inputValue('#gpv-legend-text');
+    if (!legend.includes('Barnase (1brs.cif chains A, B, C; fold_barnase_barstar_s318_model_0.cif chain A)') || !legend.includes('Hemoglobin (deoxy) (beta chain) (2hhb.cif chains B, D)')) throw new Error('figure legend: ' + legend);
+  } finally { await fresh.close(); }
+});
+await step('[w4 FB4-12] in perspective projection the checklist says both that a scale bar is only exact in orthographic and that the last export drew a shorter bar', async () => {
+  const fresh = await freshViewer([models[0]]);
+  try {
+    await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-projection', 'perspective'); await fresh.waitForTimeout(200);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.selectOption('#gpv-scale-bar', '50'); await fresh.waitForTimeout(200);
+    /* Zoom in a step at a time until the 50 Å bar no longer fits the figure and a shorter one is drawn. */
+    let seen = null; const statuses = [];
+    for (let attempt = 0; attempt < 12 && !seen; attempt += 1) {
+      await fresh.evaluate(() => { const viewer = window.__viewerDebug.viewer; viewer.zoom(1.7); viewer.render(); }); await fresh.waitForTimeout(300);
+      await freshDownload(fresh, '#gpv-image');
+      const status = await freshStatus(fresh); statuses.push(status);
+      if (/scale bar shortened to \d+ Å/.test(status)) { await fresh.evaluate(() => document.querySelector('#gpv-scale-bar').dispatchEvent(new Event('change', { bubbles: true }))); await fresh.waitForTimeout(300); seen = await freshText(fresh, '#gpv-check-list'); }
+      if (/scale bar left out/.test(status)) break;
+    }
+    if (!seen) throw new Error('setup: no export drew a shortened bar: ' + statuses.join(' | '));
+    if (!seen.includes('A scale bar is only exact in orthographic projection') || !/The last export drew a \d+ Å bar where the 50 Å one did not fit/.test(seen)) throw new Error('checklist: ' + seen);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* w4-block end */
+
 group('confidence');
 await tab('confidence');
 await step('the metrics table has a row per model', async () => {
@@ -8963,7 +9219,7 @@ await step('entities follow the file\'s own entity table: 1BRS is barnase ×3 an
   try {
     await fresh.waitForFunction(() => window.__viewerDebug.entries().some(entry => entry.model), null, { timeout: 60000 });
     const summary = await e53Stoichiometry(fresh);
-    if (!/Stoichiometry: α ×3 \(A, B, C, 110 aa\) · β ×3 \(D, E, F, 89 aa\) · Cα extent/.test(summary)) throw new Error('the stoichiometry: ' + summary);
+    if (!/Stoichiometry: Barnase ×3 \(A, B, C, 110 aa\) · Barstar ×3 \(D, E, F, 89 aa\) · Cα extent/.test(summary)) throw new Error('the stoichiometry: ' + summary); /* named from _entity.pdbx_description since 2.53.0 round 4 (w4 FB4-15) */
     await fresh.click('[data-gpv-tab="appearance"]'); await fresh.selectOption('#gpv-color-mode', 'entity'); await fresh.waitForTimeout(400);
     const seen = await fresh.evaluate(() => {
       const d = window.__viewerDebug; const entry = d.activeEntry(); const options = d.colorOptions(entry);
@@ -8976,13 +9232,13 @@ await step('entities follow the file\'s own entity table: 1BRS is barnase ×3 an
     if (Object.values(seen.colours).some(list => list.length !== 1)) throw new Error('a chain in more than one colour: ' + JSON.stringify(seen.colours));
     if (new Set(['A', 'B', 'C'].map(colourOf)).size !== 1 || new Set(['D', 'E', 'F'].map(colourOf)).size !== 1 || colourOf('A') === colourOf('D')) throw new Error('entity colours by chain: ' + JSON.stringify(seen.colours));
     const legend = await freshText(fresh, '#gpv-plddt-legend');
-    if (!/α ×3/.test(legend) || !/β ×3/.test(legend) || /γ/.test(legend) || seen.items !== 2) throw new Error('the entity legend: ' + legend + ' · ' + seen.items + ' figure items');
-    if (!/α ×3/.test(seen.key) || !/β ×3/.test(seen.key) || /γ/.test(seen.key)) throw new Error('the legend key text: ' + seen.key);
+    if (!/Barnase ×3/.test(legend) || !/Barstar ×3/.test(legend) || /γ/.test(legend) || seen.items !== 2) throw new Error('the entity legend: ' + legend + ' · ' + seen.items + ' figure items');
+    if (!/Barnase ×3/.test(seen.key) || !/Barstar ×3/.test(seen.key) || /γ/.test(seen.key)) throw new Error('the legend key text: ' + seen.key);
     console.log('       ' + summary.split(' · Cα')[0] + ' · ' + seen.key);
   } finally { await fresh.close(); }
 });
 await step('2HHB is α₂β₂ and 5CHA two copies of a three-chain enzyme, by their entity tables (FA-5)', async () => {
-  for (const [file, wanted] of [['2hhb.cif', /Stoichiometry: α ×2 \(A, C, \d+ aa\) · β ×2 \(B, D, \d+ aa\) · Cα/], ['5cha.cif', /Stoichiometry: α ×2 \(A, E, \d+ aa\) · β ×2 \(B, F, \d+ aa\) · γ ×2 \(C, G, \d+ aa\) · Cα/]]) {
+  for (const [file, wanted] of [['2hhb.cif', /Stoichiometry: Hemoglobin \(deoxy\) \(alpha chain\) ×2 \(A, C, \d+ aa\) · Hemoglobin \(deoxy\) \(beta chain\) ×2 \(B, D, \d+ aa\) · Cα/], ['5cha.cif', /Stoichiometry: α ×2 \(A, E, \d+ aa\) · β ×2 \(B, F, \d+ aa\) · γ ×2 \(C, G, \d+ aa\) · Cα/]]) {
     const fresh = await freshViewer([experimentalFile(file)]);
     try {
       await fresh.waitForFunction(() => window.__viewerDebug.entries().some(entry => entry.model), null, { timeout: 60000 });

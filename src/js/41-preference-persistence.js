@@ -313,6 +313,8 @@
     if (mode === 'deviation' && !alignmentResults.length) announce('Deviation colouring stays grey until you align: Compare → Align visible');
     if (mode === 'agreement' && !ensembleSpread) announce('Model agreement stays grey until you align: Compare → Align visible');
     if (mode === 'fromresidue' && !distanceColourTarget()) announce(distanceColourHint + ' — distance colouring stays grey until a residue is selected');
+    /* Okabe–Ito's eight colours repeat past eight entities or chains: say how many share one (08). */
+    const repeats = paletteRepeatNote(); if (repeats) announce(repeats);
   });
   root.querySelector('#gpv-interface-run').addEventListener('click', analyseInterfaces);
   root.querySelector('#gpv-interface-csv').addEventListener('click', downloadInterfaceCsv);

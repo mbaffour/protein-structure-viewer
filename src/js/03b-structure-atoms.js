@@ -189,9 +189,124 @@
     return linked;
   }
 
+  /* 3. A chain id used by two chains. 3Dmol names a chain by its id alone, so a PDB with two different
+     chains both labelled A (the id written again after its own TER) or an mmCIF with the polymer atoms of
+     one author chain id under two polymer label_asym_ids came in as ONE chain A: Composition counted 60
+     residues of 105, two residues were numbered 1, and the FASTA record was a chimera of two proteins. The
+     second copy is named A_2 (the third A_3 …) on its atoms, here, before anything reads them, so every
+     consumer sees two chains; the import says so (chainCopyNotes). A ligand or water written after the
+     chain's TER under the same id keeps it: only a stretch with polymer atoms is a copy. Returns
+     { rename: Map(key → new id), keyed: 'serial' | 'row', copies: [[id, new id]] } or null. */
+  function chainCopies(text, format) {
+    if (typeof text !== 'string') return null;
+    const rename = new Map(); const copies = [];
+    if (format === 'pdb') {
+      /* Stretches of one chain id, ended by TER, by another id or by MODEL; a stretch holding an ATOM
+         record is a chain, and a chain whose id an earlier chain already had is a copy. */
+      const seen = new Map(); let stretch = null; const serials = new Set(); let clash = false;
+      const close = () => {
+        if (!stretch) return;
+        if (stretch.polymer && stretch.backbone.size >= 2) {
+          const count = (seen.get(stretch.chain) || 0) + 1; seen.set(stretch.chain, count);
+          if (count > 1) { const name = stretch.chain + '_' + count; stretch.serials.forEach(serial => rename.set(serial, name)); copies.push([stretch.chain, name]); }
+        }
+        stretch = null;
+      };
+      const lines = /^(ATOM  |HETATM|TER|MODEL|ENDMDL)([^\n]*)/gm; let match;
+      while ((match = lines.exec(text))) {
+        if (match[1] !== 'ATOM  ' && match[1] !== 'HETATM') { close(); if (match[1] === 'MODEL') seen.clear(); continue; }
+        const line = match[0]; const chain = line.charAt(21).trim(); const serial = Number.parseInt(line.slice(6, 11), 10);
+        if (stretch && stretch.chain !== chain) close();
+        if (!stretch) stretch = { chain, polymer: false, backbone: new Set(), serials: [] };
+        if (match[1] === 'ATOM  ') stretch.polymer = true;
+        /* A chain has a backbone: a Cα (or a nucleotide's C1′) in two residues at least — a stretch of
+           waters or ions written as ATOM, as MD tools write them, each after its own TER, is not one. */
+        const atomName = line.slice(12, 16).trim();
+        if (atomName === 'CA' || atomName === "C1'" || atomName === 'C1*') stretch.backbone.add(line.slice(17, 27));
+        if (Number.isFinite(serial)) { if (serials.has(serial)) clash = true; serials.add(serial); stretch.serials.push(serial); } else clash = true;
+      }
+      close();
+      if (!copies.length) return null;
+      /* Serials that repeat (or overflow the column) cannot pick the atoms out: no renaming, but the note. */
+      return { rename: clash ? new Map() : rename, keyed: 'serial', copies };
+    }
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop) return null;
+    const auth = loop.columns.indexOf('auth_asym_id'); const label = loop.columns.indexOf('label_asym_id');
+    if (auth < 0 || label < 0) return null;
+    const entityColumn = loop.columns.indexOf('label_entity_id'); const group = loop.columns.indexOf('group_pdb');
+    const poly = mmcifCategory(text, 'entity_poly', ['entity_id', 'pdbx_strand_id']);
+    const polymerEntities = poly && poly.values.entity_id ? new Set(poly.values.entity_id) : null;
+    /* The file's own tables answer it without reading the atoms when they agree: as many polymer
+       label_asym_ids (_struct_asym) as distinct author ids among the polymer strands (_entity_poly) is one
+       author id per polymer chain — every file from the PDB, so a large one is not read row by row. */
+    if (polymerEntities && poly.values.pdbx_strand_id) {
+      const asym = mmcifCategory(text, 'struct_asym', ['id', 'entity_id']);
+      const strands = new Set(poly.values.pdbx_strand_id.flatMap(value => String(value).split(',').map(item => item.trim()).filter(item => item && item !== '?' && item !== '.')));
+      const polymerAsyms = asym && asym.values.entity_id ? asym.values.entity_id.filter(id => polymerEntities.has(id)).length : -1;
+      if (polymerAsyms === strands.size && strands.size > 0) return null;
+    }
+    const width = loop.columns.length; const atomColumn = loop.columns.indexOf('label_atom_id') >= 0 ? loop.columns.indexOf('label_atom_id') : loop.columns.indexOf('auth_atom_id');
+    const seqColumn = loop.columns.indexOf('auth_seq_id') >= 0 ? loop.columns.indexOf('auth_seq_id') : loop.columns.indexOf('label_seq_id');
+    const wanted = [auth, label, entityColumn, group, atomColumn, seqColumn];
+    /* First pass: which polymer label_asym_ids have a backbone (a Cα or C1′ in two residues at least),
+       and in what order each author id meets them. */
+    const rowsOf = []; const backbone = new Map(); let at = loop.dataStart;
+    while (at < loop.dataEnd) {
+      let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd;
+      const line = text.slice(at, end); at = end + 1;
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (line.startsWith(';')) return null;
+      const values = cifLineCells(line, wanted);
+      if (values.count !== width) return null;
+      const [authId, labelId, entityId, record, atomName, seq] = values.cells;
+      const polymer = polymerEntities && entityColumn >= 0 ? polymerEntities.has(entityId) : record === 'ATOM';
+      rowsOf.push(polymer ? [authId, labelId] : null);
+      if (polymer && (atomName === 'CA' || atomName === '"C1\'"' || atomName === "C1'" || atomName === 'C1*')) {
+        const key = authId + '\u0000' + labelId; if (!backbone.has(key)) backbone.set(key, new Set()); backbone.get(key).add(seq);
+      }
+    }
+    const labelsOf = new Map();
+    rowsOf.forEach((pair, row) => {
+      if (!pair) return;
+      const [authId, labelId] = pair;
+      if ((backbone.get(authId + '\u0000' + labelId) || new Set()).size < 2) return;
+      if (!labelsOf.has(authId)) labelsOf.set(authId, []);
+      const labels = labelsOf.get(authId);
+      let place = labels.indexOf(labelId);
+      if (place < 0) { labels.push(labelId); place = labels.length - 1; if (place > 0) copies.push([authId, authId + '_' + (place + 1)]); }
+      if (place > 0) rename.set(row, authId + '_' + (place + 1));
+    });
+    return copies.length ? { rename, keyed: 'row', copies } : null;
+  }
+
+  /* The words the import adds for chainCopies' result. */
+  function chainCopyNotes(name, found) {
+    if (!found || !found.copies.length) return [];
+    const byChain = new Map(); found.copies.forEach(([chain, copy]) => { if (!byChain.has(chain)) byChain.set(chain, []); byChain.get(chain).push(copy); });
+    const shown = list => (list.length > 4 ? list.slice(0, 3).join(', ') + ' … ' + list[list.length - 1] : list.join(', '));
+    const entries = [...byChain.entries()];
+    const told = entries.slice(0, 3).map(([chain, list]) => 'chain ' + (chain || '(blank)') + ' appears ' + (list.length === 1 ? 'twice' : list.length + 1 + ' times') + ' — ' + (found.rename.size ? 'the ' + (list.length === 1 ? 'second copy is' : 'later copies are') + ' shown as ' + shown(list) : 'the copies could not be told apart (their atom serials repeat)'));
+    return [name + ': ' + told.join('; ') + (entries.length > 3 ? '; and ' + (entries.length - 3) + ' more chain ids' : '')];
+  }
+
+  /* Renames the atoms of the later copies, all or none: every atom the table names must carry the id the
+     file gave it, or the file was read some other way and nothing is changed. Cached per text. */
+  function applyChainCopies(entry, atoms) {
+    if (!entry.chainCopies || entry.chainCopies.text !== entry.text) entry.chainCopies = { text: entry.text, found: chainCopies(entry.text, entry.format) };
+    const found = entry.chainCopies.found;
+    if (!found || !found.rename.size) return;
+    const targets = atoms.filter(atom => found.rename.has(atom.serial));
+    const lined = targets.length && targets.every(atom => String(found.rename.get(atom.serial)).startsWith((atom.chain || '') + '_'));
+    if (!lined) return;
+    targets.forEach(atom => { atom.chain = found.rename.get(atom.serial); });
+  }
+
   /* Run on a model's atoms as it is made, before anything reads them. */
   function prepareStructureAtoms(entry, atoms) {
     if (entry.format === 'cif') applyMmcifInsertionCodes(entry, atoms);
+    applyChainCopies(entry, atoms);
     linkedHetatmAtoms(atoms).forEach(atom => { atom.hetflag = false; atom.polymerHetatm = true; });
   }
 
@@ -202,8 +317,255 @@
       const source = entry.atoms[index]; if (!source) return;
       atom.x = source.x; atom.y = source.y; atom.z = source.z;
       atom.hetflag = source.hetflag;
+      /* A later copy of a chain id is A_2 on the entry's atoms (chainCopies). */
+      if (source.chain !== undefined) atom.chain = source.chain;
       if (source.icode !== undefined) atom.icode = source.icode;
       if (source.polymerHetatm) atom.polymerHetatm = true;
     });
   }
 
+
+  /* ---------- A file of several models: an NMR ensemble, MD snapshots ----------
+     3Dmol 2.4.2 reads a multi-MODEL PDB as its first model alone (the rest silently dropped) and a
+     multi-model mmCIF as ONE model holding every model's atoms on top of each other (1D3Z: ten copies of
+     ubiquitin as one chain A of 12 310 atoms) — and every structure fetched by PDB ID is an mmCIF, so a
+     fetched NMR entry was the second. Such a file is split here into one text per model, each a complete
+     file on its own — the header records or categories (EXPDTA / _exptl, COMPND / _entity, SEQRES …) are
+     kept in every piece, so a piece reads as a one-model file to every reader of entry.text (the export and
+     panel copies, the insertion codes by atom_site row, the entity table, the experimental method), and a
+     piece read again (a session) is never split again. Opened as a collection named after the file, as the
+     models of a predictor archive are (31 loadFiles, 40 fetchIdentifier). */
+  const ensembleModelLimit = 100;
+
+  /* The atom_site loop of an mmCIF: its columns, where its rows start and end, or null when the file has
+     no atom_site loop. Read without tokenising the rows. */
+  let atomSiteLoopMemo = { text: null, loop: null };
+  function mmcifAtomSiteLoop(text) {
+    /* Asked several times of one text at import (the split, the empty check, the chain copies, the
+       truncation notes): read once. */
+    if (atomSiteLoopMemo.text === text) return atomSiteLoopMemo.loop;
+    const loop = readAtomSiteLoop(text);
+    atomSiteLoopMemo = { text, loop };
+    return loop;
+  }
+  function readAtomSiteLoop(text) {
+    const found = /^[ \t]*_atom_site\./im.exec(text);
+    if (!found) return null;
+    let back = found.index - 1; let previous = '';
+    while (back > 0) {
+      const start = text.lastIndexOf('\n', back - 1) + 1;
+      previous = text.slice(start, back).trim();
+      if (previous && !previous.startsWith('#')) break;
+      previous = ''; back = start - 1;
+    }
+    if (!/^loop_$/i.test(previous)) return null;
+    const columns = []; let at = found.index;
+    while (at < text.length) {
+      let end = text.indexOf('\n', at); if (end < 0) end = text.length;
+      const line = text.slice(at, end).trim();
+      if (line.startsWith('#')) { at = end + 1; continue; }
+      if (!line.toLowerCase().startsWith('_atom_site.')) break;
+      columns.push(line.split(/\s/)[0].slice('_atom_site.'.length).toLowerCase());
+      at = end + 1;
+    }
+    /* The loop ends at the next tag, loop_, data_ or save_ at a line start — found with indexOf, which
+       crosses 25 MB of atom rows in milliseconds where a multiline expression took a tenth of a second. */
+    const ends = ['\n_', '\nloop_', '\ndata_', '\nsave_', '\nLOOP_', '\nDATA_'].map(mark => text.indexOf(mark, Math.max(0, at - 1))).filter(index => index >= 0);
+    const dataEnd = ends.length ? Math.min(...ends) + 1 : text.length;
+    return { columns, dataStart: Math.min(at, text.length), dataEnd: Math.max(Math.min(at, text.length), dataEnd) };
+  }
+
+  const cifRowToken = /'(.*?)'(?=\s|$)|"(.*?)"(?=\s|$)|(\S+)/g;
+  function cifLineValues(line) {
+    const out = []; cifRowToken.lastIndex = 0; let match;
+    while ((match = cifRowToken.exec(line))) out.push(match[1] ?? match[2] ?? match[3]);
+    return out;
+  }
+
+  /* How many values a data line holds and the one at `column` — by a walk over its characters where the
+     line has no quote (nearly every atom_site row), so a 143 000-row ensemble is read in a fraction of
+     the time a regular expression per line takes; a quoted line goes through cifLineValues. */
+  function cifLineCell(line, column) {
+    if (line.indexOf("'") >= 0 || line.indexOf('"') >= 0) { const values = cifLineValues(line); return { count: values.length, value: values[column] }; }
+    let count = 0; let value; let start = -1;
+    for (let index = 0; index <= line.length; index += 1) {
+      const code = index < line.length ? line.charCodeAt(index) : 32;
+      const space = code === 32 || code === 9 || code === 13;
+      if (!space && start < 0) start = index;
+      else if (space && start >= 0) { if (count === column) value = line.slice(start, index); count += 1; start = -1; }
+    }
+    return { count, value };
+  }
+
+  /* The values at several columns of a data line, and how many values it holds. */
+  function cifLineCells(line, columns) {
+    if (line.indexOf("'") >= 0 || line.indexOf('"') >= 0) { const values = cifLineValues(line); return { count: values.length, cells: columns.map(column => (column >= 0 ? values[column] : undefined)) }; }
+    const cells = columns.map(() => undefined); let count = 0; let start = -1;
+    for (let index = 0; index <= line.length; index += 1) {
+      const code = index < line.length ? line.charCodeAt(index) : 32;
+      const space = code === 32 || code === 9 || code === 13;
+      if (!space && start < 0) start = index;
+      else if (space && start >= 0) { const place = columns.indexOf(count); if (place >= 0) { const value = line.slice(start, index); columns.forEach((column, at) => { if (column === count) cells[at] = value; }); } count += 1; start = -1; }
+    }
+    return { count, cells };
+  }
+
+  /* An mmCIF whose atom_site loop has its columns and no rows: 3Dmol's reader throws its own TypeError
+     on it ("Cannot read properties of undefined (reading '0')"), worded by each engine. */
+  function mmcifAtomSiteEmpty(text) {
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop || !loop.columns.length) return false;
+    return mmcifLastDataLine(text, loop) === null;
+  }
+
+  /* The last line of a loop's rows that is neither blank nor a comment, or null when it has none. */
+  function mmcifLastDataLine(text, loop) {
+    let end = loop.dataEnd;
+    while (end > loop.dataStart) {
+      const start = Math.max(loop.dataStart, text.lastIndexOf('\n', end - 2) + 1);
+      const line = text.slice(start, end).replace(/\r?\n$/, '');
+      if (line.trim() && !line.trim().startsWith('#')) return line;
+      end = start;
+    }
+    return null;
+  }
+
+  /* The models of a PDB file: each MODEL … ENDMDL block (a MODEL with no ENDMDL ends at the next MODEL or
+     the end of the file), with the text before the first block (the header) and after the last (CONECT,
+     MASTER, END). Blocks without an atom are left out. */
+  function pdbModelBlocks(text) {
+    const marks = /^(MODEL|ENDMDL)\b[^\n]*(?:\n|$)/gm;
+    const blocks = []; let open = null; let match;
+    while ((match = marks.exec(text))) {
+      if (match[1] === 'MODEL') {
+        if (open) { open.end = match.index; blocks.push(open); }
+        open = { start: match.index, end: text.length, number: Number.parseInt(match[0].slice(5).trim(), 10) };
+      } else if (open) { open.end = match.index + match[0].length; blocks.push(open); open = null; }
+    }
+    if (open) blocks.push(open);
+    if (blocks.length < 2) return null;
+    const kept = blocks.filter(block => /^(?:ATOM  |HETATM)/m.test(text.slice(block.start, block.end)));
+    if (kept.length < 2) return null;
+    return { blocks: kept, header: text.slice(0, blocks[0].start), footer: text.slice(blocks[blocks.length - 1].end) };
+  }
+
+  /* The model numbers of an mmCIF's atom_site rows, by row, and where each row starts — or null when the
+     file is one model (or none). A quick look at the first and last row first, so a one-model file (every
+     structure fetched by PDB ID carries the column) is not read row by row. */
+  function mmcifModelRows(text) {
+    if (!/^[ \t]*_atom_site\.pdbx_PDB_model_num\b/im.test(text)) return null;
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop) return null;
+    const column = loop.columns.indexOf('pdbx_pdb_model_num');
+    if (column < 0) return null;
+    const width = loop.columns.length;
+    /* First and last data lines, without splitting the whole region. */
+    const firstLine = () => { let at = loop.dataStart; while (at < loop.dataEnd) { let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd; const line = text.slice(at, end); if (line.trim() && !line.trim().startsWith('#')) return line; at = end + 1; } return null; };
+    const first = firstLine(); const last = mmcifLastDataLine(text, loop);
+    if (first === null) return null;
+    const firstValues = cifLineValues(first); const lastValues = cifLineValues(last || '');
+    if (firstValues.length === width && lastValues.length === width && firstValues[column] === lastValues[column]) return null;
+    /* Row by row: one row per line is how every writer lays atom_site out; a row wrapped over lines or a
+       text field is not split (the file loads as it always did). */
+    const starts = []; const numbers = [];
+    let at = loop.dataStart;
+    while (at < loop.dataEnd) {
+      let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd;
+      const line = text.slice(at, end);
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith('#')) {
+        if (line.startsWith(';')) return null;
+        const cell = cifLineCell(line, column);
+        if (cell.count !== width) return null;
+        starts.push(at); numbers.push(cell.value);
+      }
+      at = end + 1;
+    }
+    if (new Set(numbers).size < 2) return null;
+    return { loop, starts, numbers };
+  }
+
+  /* Split a structure file into its models: { total, models: [{ number, text }] } with at most `limit`
+     models built (total counts them all), or null for a file of one model. */
+  function splitEnsemble(text, format, limit = ensembleModelLimit) {
+    if (typeof text !== 'string') return null;
+    if (format === 'pdb') {
+      if (!/^MODEL /m.test(text)) return null;
+      const found = pdbModelBlocks(text);
+      if (!found) return null;
+      const numbers = found.blocks.map(block => block.number);
+      const own = numbers.every(Number.isFinite) && new Set(numbers).size === numbers.length;
+      return {
+        total: found.blocks.length,
+        models: found.blocks.slice(0, limit).map((block, index) => ({ number: own ? block.number : index + 1, text: found.header + text.slice(block.start, block.end) + found.footer }))
+      };
+    }
+    const rows = mmcifModelRows(text);
+    if (!rows) return null;
+    const { loop, starts, numbers } = rows;
+    const order = []; const runs = new Map();
+    numbers.forEach((number, row) => {
+      if (!runs.has(number)) { runs.set(number, []); order.push(number); }
+      const list = runs.get(number); const end = row + 1 < starts.length ? starts[row + 1] : loop.dataEnd;
+      const lastRun = list[list.length - 1];
+      if (lastRun && lastRun[1] === starts[row]) lastRun[1] = end; else list.push([starts[row], end]);
+    });
+    const head = text.slice(0, loop.dataStart); const tail = text.slice(loop.dataEnd);
+    const own = order.every(number => /^\d+$/.test(number));
+    return {
+      total: order.length,
+      models: order.slice(0, limit).map((number, index) => {
+        const runsOf = runs.get(number);
+        let body = runsOf.map(([from, to]) => text.slice(from, to)).join('');
+        if (!body.endsWith('\n')) body += '\n';
+        return { number: own ? Number(number) : index + 1, text: head + body + tail };
+      })
+    };
+  }
+
+  /* A file that stops inside its atom table: a last row with fewer values than the table has columns (an
+     mmCIF), or a last ATOM/HETATM record cut before its coordinates end (a PDB, column 54). And an mmCIF
+     whose entity table names a chain the atoms never reach. Read from the text at import, once per file. */
+  function truncationNotes(name, text, format, chains = null) {
+    if (typeof text !== 'string') return [];
+    const notes = [];
+    let bodyEnd = text.length; while (bodyEnd > 0 && /\s/.test(text.charAt(bodyEnd - 1))) bodyEnd -= 1;
+    if (format === 'pdb') {
+      const last = text.slice(text.lastIndexOf('\n', bodyEnd - 1) + 1, bodyEnd);
+      if (/^(?:ATOM  |HETATM)/.test(last) && last.length < 54) notes.push(name + ': the file ends inside an atom record — it may be truncated');
+      return notes;
+    }
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop || !loop.columns.length) return notes;
+    const last = mmcifLastDataLine(text, loop) || '';
+    const cut = last.trim() && !last.trim().startsWith('#') && !last.startsWith(';') && cifLineCells(last, []).count !== loop.columns.length;
+    if (cut) notes.push(name + ': the file ends inside its atom table — it may be truncated');
+    if (chains && /^[ \t]*_atom_site\.auth_asym_id\b/im.test(text)) {
+      const poly = mmcifCategory(text, 'entity_poly', ['pdbx_strand_id']);
+      const named = poly && poly.values.pdbx_strand_id ? [...new Set(poly.values.pdbx_strand_id.flatMap(value => String(value).split(',').map(item => item.trim()).filter(item => item && item !== '?' && item !== '.')))] : [];
+      const missing = named.filter(chain => !chains.has(chain));
+      if (missing.length) notes.push(name + ': the entity table names chain' + (missing.length === 1 ? ' ' : 's ') + clipText(missing.join(', '), 40) + ' but the file has no atoms for ' + (missing.length === 1 ? 'it' : 'them') + (cut || loop.dataEnd >= bodyEnd ? ' — it may be truncated' : ''));
+    }
+    return notes;
+  }
+
+  /* One structure file into the page: one model, or one per model of an ensemble (splitEnsemble) as a
+     collection named after the file — "2k39.pdb · model 3" — with every model after the first made only
+     when it is shown (lazy, as an archive's models are). Returns { entries, total, notes }: total is the
+     number of models in the file (more than entries past ensembleModelLimit), notes what the import says
+     (chain ids used twice, a truncated file, models left out). Throws when nothing can be read. */
+  function addStructureFile(name, text, format, sourcePath = name, collection = 'Individual files') {
+    if (format === 'cif' && mmcifAtomSiteEmpty(text)) throw new Error('No atoms could be read from ' + name);
+    const ensemble = splitEnsemble(text, format);
+    const entries = [];
+    if (!ensemble) entries.push(addStructure(uniqueModelName(name), text, format, sourcePath, collection));
+    else ensemble.models.forEach((model, index) => entries.push(addStructure(uniqueModelName(name + ' · model ' + model.number), model.text, format, sourcePath, name, index > 0)));
+    if (ensemble) entries.forEach((entry, index) => { entry.ensembleModel = ensemble.models[index].number; });
+    const first = entries[0];
+    const chains = first.atoms.length ? new Set(first.atoms.map(atom => atom.chain || '')) : null;
+    if (!first.chainCopies) first.chainCopies = { text: first.text, found: chainCopies(first.text, format) };
+    const notes = [...chainCopyNotes(name, first.chainCopies.found), ...truncationNotes(name, text, format, chains)];
+    const total = ensemble ? ensemble.total : 1;
+    if (total > entries.length) notes.push(name + ': ' + total + ' models — the first ' + entries.length + ' are read, ' + (total - entries.length) + ' left out');
+    return { entries, total, notes };
+  }

@@ -1756,8 +1756,9 @@ html>body{padding:0}</style>
     const key = chain || '';
     if (!chainOrder.has(key)) chainOrder.set(key, chainOrder.size);
     if (customChainColors.has(key)) return customChainColors.get(key);
-    const source = safePaletteOn ? okabeIto : chainPalette;
-    return source[chainOrder.get(key) % source.length];
+    /* Past twelve chains the colours are generated, not repeated (08 extendedPaletteColor); Okabe–Ito's
+       eight repeat, and the status and checklist say so (paletteRepeatNote). */
+    return safePaletteOn ? okabeIto[chainOrder.get(key) % okabeIto.length] : extendedPaletteColor(chainPalette, chainOrder.get(key));
   }
   function seedChainColors(atoms) {
     [...new Set(atoms.map(atom => atom.chain || ''))].sort(compareChains).forEach(chainColor);
@@ -2983,7 +2984,8 @@ html>body{padding:0}</style>
   function baseColorOptions(entry) {
     const mode = root.querySelector('#gpv-color-mode').value;
     if (mode === 'chain') return { colorfunc: atom => chainColor(atom.chain) };
-    if (mode === 'entity') return { colorfunc: atom => entityColor(entry, atom) };
+    /* The entity of each chain, numbered across the shown models (08), worked out once here, not per atom. */
+    if (mode === 'entity') { const indexes = entityChainIndexes(entry); return { colorfunc: atom => entityColorAt(indexes, atom) }; }
     /* Only a model that carries confidence scores goes on the pLDDT scale. An experimental structure
        has crystallographic B-factors in that column; painting them as pLDDT shows a crystal structure
        as "very low confidence". The sequence strip already falls back to the model colour here. */
@@ -3263,7 +3265,8 @@ html>body{padding:0}</style>
         const option = document.createElement('option');
         option.value = String(entry.id);
         /* A name that already carries its source (from an older scene or session) is not prefixed twice. */
-        option.textContent = (entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') ? entry.collection + ' › ' : '') + displayName(entry);
+        /* An ensemble's model is named after its collection already ("2k39.pdb · model 3", 03b). */
+        option.textContent = (entry.collection && !displayName(entry).startsWith(entry.collection + ' › ') && !displayName(entry).startsWith(entry.collection + ' · ') ? entry.collection + ' › ' : '') + displayName(entry);
         select.append(option);
       });
       if (structures.some(entry => String(entry.id) === String(previous))) select.value = String(previous);
@@ -3499,8 +3502,16 @@ html>body{padding:0}</style>
   }
 
   /* The model colours: the eight of the palette, then four more as distinct from them and from each
-     other, so a ninth model is not drawn in the first one's violet. Past twelve they repeat (USAGE). */
+     other, so a ninth model is not drawn in the first one's violet; past twelve they are generated
+     (extendedPaletteColor, 08), and a colour a model on the page already has is passed over — after a
+     removal the next model took the colour of one still open. */
   const modelPalette = [...palette, '#0f766e', '#92400e', '#4338ca', '#65a30d'];
+  function nextModelColor() {
+    const used = new Set(structures.map(entry => entry.color));
+    const own = extendedPaletteColor(modelPalette, structures.length);
+    if (!used.has(own)) return own;
+    for (let index = 0; ; index += 1) { const color = extendedPaletteColor(modelPalette, index); if (!used.has(color)) return color; }
+  }
 
   function addStructure(name, text, format, sourcePath = name, collection = 'Individual files', lazy = false) {
     const entry = {
@@ -3510,7 +3521,7 @@ html>body{padding:0}</style>
       collection,
       model: null,
       visible: true,
-      color: modelPalette[structures.length % modelPalette.length],
+      color: nextModelColor(),
       text,
       format,
       sourcePath,
@@ -4438,9 +4449,124 @@ html>body{padding:0}</style>
     return linked;
   }
 
+  /* 3. A chain id used by two chains. 3Dmol names a chain by its id alone, so a PDB with two different
+     chains both labelled A (the id written again after its own TER) or an mmCIF with the polymer atoms of
+     one author chain id under two polymer label_asym_ids came in as ONE chain A: Composition counted 60
+     residues of 105, two residues were numbered 1, and the FASTA record was a chimera of two proteins. The
+     second copy is named A_2 (the third A_3 …) on its atoms, here, before anything reads them, so every
+     consumer sees two chains; the import says so (chainCopyNotes). A ligand or water written after the
+     chain's TER under the same id keeps it: only a stretch with polymer atoms is a copy. Returns
+     { rename: Map(key → new id), keyed: 'serial' | 'row', copies: [[id, new id]] } or null. */
+  function chainCopies(text, format) {
+    if (typeof text !== 'string') return null;
+    const rename = new Map(); const copies = [];
+    if (format === 'pdb') {
+      /* Stretches of one chain id, ended by TER, by another id or by MODEL; a stretch holding an ATOM
+         record is a chain, and a chain whose id an earlier chain already had is a copy. */
+      const seen = new Map(); let stretch = null; const serials = new Set(); let clash = false;
+      const close = () => {
+        if (!stretch) return;
+        if (stretch.polymer && stretch.backbone.size >= 2) {
+          const count = (seen.get(stretch.chain) || 0) + 1; seen.set(stretch.chain, count);
+          if (count > 1) { const name = stretch.chain + '_' + count; stretch.serials.forEach(serial => rename.set(serial, name)); copies.push([stretch.chain, name]); }
+        }
+        stretch = null;
+      };
+      const lines = /^(ATOM  |HETATM|TER|MODEL|ENDMDL)([^\n]*)/gm; let match;
+      while ((match = lines.exec(text))) {
+        if (match[1] !== 'ATOM  ' && match[1] !== 'HETATM') { close(); if (match[1] === 'MODEL') seen.clear(); continue; }
+        const line = match[0]; const chain = line.charAt(21).trim(); const serial = Number.parseInt(line.slice(6, 11), 10);
+        if (stretch && stretch.chain !== chain) close();
+        if (!stretch) stretch = { chain, polymer: false, backbone: new Set(), serials: [] };
+        if (match[1] === 'ATOM  ') stretch.polymer = true;
+        /* A chain has a backbone: a Cα (or a nucleotide's C1′) in two residues at least — a stretch of
+           waters or ions written as ATOM, as MD tools write them, each after its own TER, is not one. */
+        const atomName = line.slice(12, 16).trim();
+        if (atomName === 'CA' || atomName === "C1'" || atomName === 'C1*') stretch.backbone.add(line.slice(17, 27));
+        if (Number.isFinite(serial)) { if (serials.has(serial)) clash = true; serials.add(serial); stretch.serials.push(serial); } else clash = true;
+      }
+      close();
+      if (!copies.length) return null;
+      /* Serials that repeat (or overflow the column) cannot pick the atoms out: no renaming, but the note. */
+      return { rename: clash ? new Map() : rename, keyed: 'serial', copies };
+    }
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop) return null;
+    const auth = loop.columns.indexOf('auth_asym_id'); const label = loop.columns.indexOf('label_asym_id');
+    if (auth < 0 || label < 0) return null;
+    const entityColumn = loop.columns.indexOf('label_entity_id'); const group = loop.columns.indexOf('group_pdb');
+    const poly = mmcifCategory(text, 'entity_poly', ['entity_id', 'pdbx_strand_id']);
+    const polymerEntities = poly && poly.values.entity_id ? new Set(poly.values.entity_id) : null;
+    /* The file's own tables answer it without reading the atoms when they agree: as many polymer
+       label_asym_ids (_struct_asym) as distinct author ids among the polymer strands (_entity_poly) is one
+       author id per polymer chain — every file from the PDB, so a large one is not read row by row. */
+    if (polymerEntities && poly.values.pdbx_strand_id) {
+      const asym = mmcifCategory(text, 'struct_asym', ['id', 'entity_id']);
+      const strands = new Set(poly.values.pdbx_strand_id.flatMap(value => String(value).split(',').map(item => item.trim()).filter(item => item && item !== '?' && item !== '.')));
+      const polymerAsyms = asym && asym.values.entity_id ? asym.values.entity_id.filter(id => polymerEntities.has(id)).length : -1;
+      if (polymerAsyms === strands.size && strands.size > 0) return null;
+    }
+    const width = loop.columns.length; const atomColumn = loop.columns.indexOf('label_atom_id') >= 0 ? loop.columns.indexOf('label_atom_id') : loop.columns.indexOf('auth_atom_id');
+    const seqColumn = loop.columns.indexOf('auth_seq_id') >= 0 ? loop.columns.indexOf('auth_seq_id') : loop.columns.indexOf('label_seq_id');
+    const wanted = [auth, label, entityColumn, group, atomColumn, seqColumn];
+    /* First pass: which polymer label_asym_ids have a backbone (a Cα or C1′ in two residues at least),
+       and in what order each author id meets them. */
+    const rowsOf = []; const backbone = new Map(); let at = loop.dataStart;
+    while (at < loop.dataEnd) {
+      let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd;
+      const line = text.slice(at, end); at = end + 1;
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (line.startsWith(';')) return null;
+      const values = cifLineCells(line, wanted);
+      if (values.count !== width) return null;
+      const [authId, labelId, entityId, record, atomName, seq] = values.cells;
+      const polymer = polymerEntities && entityColumn >= 0 ? polymerEntities.has(entityId) : record === 'ATOM';
+      rowsOf.push(polymer ? [authId, labelId] : null);
+      if (polymer && (atomName === 'CA' || atomName === '"C1\'"' || atomName === "C1'" || atomName === 'C1*')) {
+        const key = authId + '\u0000' + labelId; if (!backbone.has(key)) backbone.set(key, new Set()); backbone.get(key).add(seq);
+      }
+    }
+    const labelsOf = new Map();
+    rowsOf.forEach((pair, row) => {
+      if (!pair) return;
+      const [authId, labelId] = pair;
+      if ((backbone.get(authId + '\u0000' + labelId) || new Set()).size < 2) return;
+      if (!labelsOf.has(authId)) labelsOf.set(authId, []);
+      const labels = labelsOf.get(authId);
+      let place = labels.indexOf(labelId);
+      if (place < 0) { labels.push(labelId); place = labels.length - 1; if (place > 0) copies.push([authId, authId + '_' + (place + 1)]); }
+      if (place > 0) rename.set(row, authId + '_' + (place + 1));
+    });
+    return copies.length ? { rename, keyed: 'row', copies } : null;
+  }
+
+  /* The words the import adds for chainCopies' result. */
+  function chainCopyNotes(name, found) {
+    if (!found || !found.copies.length) return [];
+    const byChain = new Map(); found.copies.forEach(([chain, copy]) => { if (!byChain.has(chain)) byChain.set(chain, []); byChain.get(chain).push(copy); });
+    const shown = list => (list.length > 4 ? list.slice(0, 3).join(', ') + ' … ' + list[list.length - 1] : list.join(', '));
+    const entries = [...byChain.entries()];
+    const told = entries.slice(0, 3).map(([chain, list]) => 'chain ' + (chain || '(blank)') + ' appears ' + (list.length === 1 ? 'twice' : list.length + 1 + ' times') + ' — ' + (found.rename.size ? 'the ' + (list.length === 1 ? 'second copy is' : 'later copies are') + ' shown as ' + shown(list) : 'the copies could not be told apart (their atom serials repeat)'));
+    return [name + ': ' + told.join('; ') + (entries.length > 3 ? '; and ' + (entries.length - 3) + ' more chain ids' : '')];
+  }
+
+  /* Renames the atoms of the later copies, all or none: every atom the table names must carry the id the
+     file gave it, or the file was read some other way and nothing is changed. Cached per text. */
+  function applyChainCopies(entry, atoms) {
+    if (!entry.chainCopies || entry.chainCopies.text !== entry.text) entry.chainCopies = { text: entry.text, found: chainCopies(entry.text, entry.format) };
+    const found = entry.chainCopies.found;
+    if (!found || !found.rename.size) return;
+    const targets = atoms.filter(atom => found.rename.has(atom.serial));
+    const lined = targets.length && targets.every(atom => String(found.rename.get(atom.serial)).startsWith((atom.chain || '') + '_'));
+    if (!lined) return;
+    targets.forEach(atom => { atom.chain = found.rename.get(atom.serial); });
+  }
+
   /* Run on a model's atoms as it is made, before anything reads them. */
   function prepareStructureAtoms(entry, atoms) {
     if (entry.format === 'cif') applyMmcifInsertionCodes(entry, atoms);
+    applyChainCopies(entry, atoms);
     linkedHetatmAtoms(atoms).forEach(atom => { atom.hetflag = false; atom.polymerHetatm = true; });
   }
 
@@ -4451,11 +4577,258 @@ html>body{padding:0}</style>
       const source = entry.atoms[index]; if (!source) return;
       atom.x = source.x; atom.y = source.y; atom.z = source.z;
       atom.hetflag = source.hetflag;
+      /* A later copy of a chain id is A_2 on the entry's atoms (chainCopies). */
+      if (source.chain !== undefined) atom.chain = source.chain;
       if (source.icode !== undefined) atom.icode = source.icode;
       if (source.polymerHetatm) atom.polymerHetatm = true;
     });
   }
 
+
+  /* ---------- A file of several models: an NMR ensemble, MD snapshots ----------
+     3Dmol 2.4.2 reads a multi-MODEL PDB as its first model alone (the rest silently dropped) and a
+     multi-model mmCIF as ONE model holding every model's atoms on top of each other (1D3Z: ten copies of
+     ubiquitin as one chain A of 12 310 atoms) — and every structure fetched by PDB ID is an mmCIF, so a
+     fetched NMR entry was the second. Such a file is split here into one text per model, each a complete
+     file on its own — the header records or categories (EXPDTA / _exptl, COMPND / _entity, SEQRES …) are
+     kept in every piece, so a piece reads as a one-model file to every reader of entry.text (the export and
+     panel copies, the insertion codes by atom_site row, the entity table, the experimental method), and a
+     piece read again (a session) is never split again. Opened as a collection named after the file, as the
+     models of a predictor archive are (31 loadFiles, 40 fetchIdentifier). */
+  const ensembleModelLimit = 100;
+
+  /* The atom_site loop of an mmCIF: its columns, where its rows start and end, or null when the file has
+     no atom_site loop. Read without tokenising the rows. */
+  let atomSiteLoopMemo = { text: null, loop: null };
+  function mmcifAtomSiteLoop(text) {
+    /* Asked several times of one text at import (the split, the empty check, the chain copies, the
+       truncation notes): read once. */
+    if (atomSiteLoopMemo.text === text) return atomSiteLoopMemo.loop;
+    const loop = readAtomSiteLoop(text);
+    atomSiteLoopMemo = { text, loop };
+    return loop;
+  }
+  function readAtomSiteLoop(text) {
+    const found = /^[ \t]*_atom_site\./im.exec(text);
+    if (!found) return null;
+    let back = found.index - 1; let previous = '';
+    while (back > 0) {
+      const start = text.lastIndexOf('\n', back - 1) + 1;
+      previous = text.slice(start, back).trim();
+      if (previous && !previous.startsWith('#')) break;
+      previous = ''; back = start - 1;
+    }
+    if (!/^loop_$/i.test(previous)) return null;
+    const columns = []; let at = found.index;
+    while (at < text.length) {
+      let end = text.indexOf('\n', at); if (end < 0) end = text.length;
+      const line = text.slice(at, end).trim();
+      if (line.startsWith('#')) { at = end + 1; continue; }
+      if (!line.toLowerCase().startsWith('_atom_site.')) break;
+      columns.push(line.split(/\s/)[0].slice('_atom_site.'.length).toLowerCase());
+      at = end + 1;
+    }
+    /* The loop ends at the next tag, loop_, data_ or save_ at a line start — found with indexOf, which
+       crosses 25 MB of atom rows in milliseconds where a multiline expression took a tenth of a second. */
+    const ends = ['\n_', '\nloop_', '\ndata_', '\nsave_', '\nLOOP_', '\nDATA_'].map(mark => text.indexOf(mark, Math.max(0, at - 1))).filter(index => index >= 0);
+    const dataEnd = ends.length ? Math.min(...ends) + 1 : text.length;
+    return { columns, dataStart: Math.min(at, text.length), dataEnd: Math.max(Math.min(at, text.length), dataEnd) };
+  }
+
+  const cifRowToken = /'(.*?)'(?=\s|$)|"(.*?)"(?=\s|$)|(\S+)/g;
+  function cifLineValues(line) {
+    const out = []; cifRowToken.lastIndex = 0; let match;
+    while ((match = cifRowToken.exec(line))) out.push(match[1] ?? match[2] ?? match[3]);
+    return out;
+  }
+
+  /* How many values a data line holds and the one at `column` — by a walk over its characters where the
+     line has no quote (nearly every atom_site row), so a 143 000-row ensemble is read in a fraction of
+     the time a regular expression per line takes; a quoted line goes through cifLineValues. */
+  function cifLineCell(line, column) {
+    if (line.indexOf("'") >= 0 || line.indexOf('"') >= 0) { const values = cifLineValues(line); return { count: values.length, value: values[column] }; }
+    let count = 0; let value; let start = -1;
+    for (let index = 0; index <= line.length; index += 1) {
+      const code = index < line.length ? line.charCodeAt(index) : 32;
+      const space = code === 32 || code === 9 || code === 13;
+      if (!space && start < 0) start = index;
+      else if (space && start >= 0) { if (count === column) value = line.slice(start, index); count += 1; start = -1; }
+    }
+    return { count, value };
+  }
+
+  /* The values at several columns of a data line, and how many values it holds. */
+  function cifLineCells(line, columns) {
+    if (line.indexOf("'") >= 0 || line.indexOf('"') >= 0) { const values = cifLineValues(line); return { count: values.length, cells: columns.map(column => (column >= 0 ? values[column] : undefined)) }; }
+    const cells = columns.map(() => undefined); let count = 0; let start = -1;
+    for (let index = 0; index <= line.length; index += 1) {
+      const code = index < line.length ? line.charCodeAt(index) : 32;
+      const space = code === 32 || code === 9 || code === 13;
+      if (!space && start < 0) start = index;
+      else if (space && start >= 0) { const place = columns.indexOf(count); if (place >= 0) { const value = line.slice(start, index); columns.forEach((column, at) => { if (column === count) cells[at] = value; }); } count += 1; start = -1; }
+    }
+    return { count, cells };
+  }
+
+  /* An mmCIF whose atom_site loop has its columns and no rows: 3Dmol's reader throws its own TypeError
+     on it ("Cannot read properties of undefined (reading '0')"), worded by each engine. */
+  function mmcifAtomSiteEmpty(text) {
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop || !loop.columns.length) return false;
+    return mmcifLastDataLine(text, loop) === null;
+  }
+
+  /* The last line of a loop's rows that is neither blank nor a comment, or null when it has none. */
+  function mmcifLastDataLine(text, loop) {
+    let end = loop.dataEnd;
+    while (end > loop.dataStart) {
+      const start = Math.max(loop.dataStart, text.lastIndexOf('\n', end - 2) + 1);
+      const line = text.slice(start, end).replace(/\r?\n$/, '');
+      if (line.trim() && !line.trim().startsWith('#')) return line;
+      end = start;
+    }
+    return null;
+  }
+
+  /* The models of a PDB file: each MODEL … ENDMDL block (a MODEL with no ENDMDL ends at the next MODEL or
+     the end of the file), with the text before the first block (the header) and after the last (CONECT,
+     MASTER, END). Blocks without an atom are left out. */
+  function pdbModelBlocks(text) {
+    const marks = /^(MODEL|ENDMDL)\b[^\n]*(?:\n|$)/gm;
+    const blocks = []; let open = null; let match;
+    while ((match = marks.exec(text))) {
+      if (match[1] === 'MODEL') {
+        if (open) { open.end = match.index; blocks.push(open); }
+        open = { start: match.index, end: text.length, number: Number.parseInt(match[0].slice(5).trim(), 10) };
+      } else if (open) { open.end = match.index + match[0].length; blocks.push(open); open = null; }
+    }
+    if (open) blocks.push(open);
+    if (blocks.length < 2) return null;
+    const kept = blocks.filter(block => /^(?:ATOM  |HETATM)/m.test(text.slice(block.start, block.end)));
+    if (kept.length < 2) return null;
+    return { blocks: kept, header: text.slice(0, blocks[0].start), footer: text.slice(blocks[blocks.length - 1].end) };
+  }
+
+  /* The model numbers of an mmCIF's atom_site rows, by row, and where each row starts — or null when the
+     file is one model (or none). A quick look at the first and last row first, so a one-model file (every
+     structure fetched by PDB ID carries the column) is not read row by row. */
+  function mmcifModelRows(text) {
+    if (!/^[ \t]*_atom_site\.pdbx_PDB_model_num\b/im.test(text)) return null;
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop) return null;
+    const column = loop.columns.indexOf('pdbx_pdb_model_num');
+    if (column < 0) return null;
+    const width = loop.columns.length;
+    /* First and last data lines, without splitting the whole region. */
+    const firstLine = () => { let at = loop.dataStart; while (at < loop.dataEnd) { let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd; const line = text.slice(at, end); if (line.trim() && !line.trim().startsWith('#')) return line; at = end + 1; } return null; };
+    const first = firstLine(); const last = mmcifLastDataLine(text, loop);
+    if (first === null) return null;
+    const firstValues = cifLineValues(first); const lastValues = cifLineValues(last || '');
+    if (firstValues.length === width && lastValues.length === width && firstValues[column] === lastValues[column]) return null;
+    /* Row by row: one row per line is how every writer lays atom_site out; a row wrapped over lines or a
+       text field is not split (the file loads as it always did). */
+    const starts = []; const numbers = [];
+    let at = loop.dataStart;
+    while (at < loop.dataEnd) {
+      let end = text.indexOf('\n', at); if (end < 0 || end > loop.dataEnd) end = loop.dataEnd;
+      const line = text.slice(at, end);
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith('#')) {
+        if (line.startsWith(';')) return null;
+        const cell = cifLineCell(line, column);
+        if (cell.count !== width) return null;
+        starts.push(at); numbers.push(cell.value);
+      }
+      at = end + 1;
+    }
+    if (new Set(numbers).size < 2) return null;
+    return { loop, starts, numbers };
+  }
+
+  /* Split a structure file into its models: { total, models: [{ number, text }] } with at most `limit`
+     models built (total counts them all), or null for a file of one model. */
+  function splitEnsemble(text, format, limit = ensembleModelLimit) {
+    if (typeof text !== 'string') return null;
+    if (format === 'pdb') {
+      if (!/^MODEL /m.test(text)) return null;
+      const found = pdbModelBlocks(text);
+      if (!found) return null;
+      const numbers = found.blocks.map(block => block.number);
+      const own = numbers.every(Number.isFinite) && new Set(numbers).size === numbers.length;
+      return {
+        total: found.blocks.length,
+        models: found.blocks.slice(0, limit).map((block, index) => ({ number: own ? block.number : index + 1, text: found.header + text.slice(block.start, block.end) + found.footer }))
+      };
+    }
+    const rows = mmcifModelRows(text);
+    if (!rows) return null;
+    const { loop, starts, numbers } = rows;
+    const order = []; const runs = new Map();
+    numbers.forEach((number, row) => {
+      if (!runs.has(number)) { runs.set(number, []); order.push(number); }
+      const list = runs.get(number); const end = row + 1 < starts.length ? starts[row + 1] : loop.dataEnd;
+      const lastRun = list[list.length - 1];
+      if (lastRun && lastRun[1] === starts[row]) lastRun[1] = end; else list.push([starts[row], end]);
+    });
+    const head = text.slice(0, loop.dataStart); const tail = text.slice(loop.dataEnd);
+    const own = order.every(number => /^\d+$/.test(number));
+    return {
+      total: order.length,
+      models: order.slice(0, limit).map((number, index) => {
+        const runsOf = runs.get(number);
+        let body = runsOf.map(([from, to]) => text.slice(from, to)).join('');
+        if (!body.endsWith('\n')) body += '\n';
+        return { number: own ? Number(number) : index + 1, text: head + body + tail };
+      })
+    };
+  }
+
+  /* A file that stops inside its atom table: a last row with fewer values than the table has columns (an
+     mmCIF), or a last ATOM/HETATM record cut before its coordinates end (a PDB, column 54). And an mmCIF
+     whose entity table names a chain the atoms never reach. Read from the text at import, once per file. */
+  function truncationNotes(name, text, format, chains = null) {
+    if (typeof text !== 'string') return [];
+    const notes = [];
+    let bodyEnd = text.length; while (bodyEnd > 0 && /\s/.test(text.charAt(bodyEnd - 1))) bodyEnd -= 1;
+    if (format === 'pdb') {
+      const last = text.slice(text.lastIndexOf('\n', bodyEnd - 1) + 1, bodyEnd);
+      if (/^(?:ATOM  |HETATM)/.test(last) && last.length < 54) notes.push(name + ': the file ends inside an atom record — it may be truncated');
+      return notes;
+    }
+    const loop = mmcifAtomSiteLoop(text);
+    if (!loop || !loop.columns.length) return notes;
+    const last = mmcifLastDataLine(text, loop) || '';
+    const cut = last.trim() && !last.trim().startsWith('#') && !last.startsWith(';') && cifLineCells(last, []).count !== loop.columns.length;
+    if (cut) notes.push(name + ': the file ends inside its atom table — it may be truncated');
+    if (chains && /^[ \t]*_atom_site\.auth_asym_id\b/im.test(text)) {
+      const poly = mmcifCategory(text, 'entity_poly', ['pdbx_strand_id']);
+      const named = poly && poly.values.pdbx_strand_id ? [...new Set(poly.values.pdbx_strand_id.flatMap(value => String(value).split(',').map(item => item.trim()).filter(item => item && item !== '?' && item !== '.')))] : [];
+      const missing = named.filter(chain => !chains.has(chain));
+      if (missing.length) notes.push(name + ': the entity table names chain' + (missing.length === 1 ? ' ' : 's ') + clipText(missing.join(', '), 40) + ' but the file has no atoms for ' + (missing.length === 1 ? 'it' : 'them') + (cut || loop.dataEnd >= bodyEnd ? ' — it may be truncated' : ''));
+    }
+    return notes;
+  }
+
+  /* One structure file into the page: one model, or one per model of an ensemble (splitEnsemble) as a
+     collection named after the file — "2k39.pdb · model 3" — with every model after the first made only
+     when it is shown (lazy, as an archive's models are). Returns { entries, total, notes }: total is the
+     number of models in the file (more than entries past ensembleModelLimit), notes what the import says
+     (chain ids used twice, a truncated file, models left out). Throws when nothing can be read. */
+  function addStructureFile(name, text, format, sourcePath = name, collection = 'Individual files') {
+    if (format === 'cif' && mmcifAtomSiteEmpty(text)) throw new Error('No atoms could be read from ' + name);
+    const ensemble = splitEnsemble(text, format);
+    const entries = [];
+    if (!ensemble) entries.push(addStructure(uniqueModelName(name), text, format, sourcePath, collection));
+    else ensemble.models.forEach((model, index) => entries.push(addStructure(uniqueModelName(name + ' · model ' + model.number), model.text, format, sourcePath, name, index > 0)));
+    if (ensemble) entries.forEach((entry, index) => { entry.ensembleModel = ensemble.models[index].number; });
+    const first = entries[0];
+    const chains = first.atoms.length ? new Set(first.atoms.map(atom => atom.chain || '')) : null;
+    if (!first.chainCopies) first.chainCopies = { text: first.text, found: chainCopies(first.text, format) };
+    const notes = [...chainCopyNotes(name, first.chainCopies.found), ...truncationNotes(name, text, format, chains)];
+    const total = ensemble ? ensemble.total : 1;
+    if (total > entries.length) notes.push(name + ': ' + total + ' models — the first ' + entries.length + ' are read, ' + (total - entries.length) + ' left out');
+    return { entries, total, notes };
+  }
   /* ---------- Figure annotations ---------- */
 
   const annotationTools = {
@@ -7854,8 +8227,45 @@ html>body{padding:0}</style>
 
   /* ---------- Entities, stoichiometry and dimensions ---------- */
 
-  const greekLetters = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ'];
-  function entityColorFor(index) { const source = safePaletteOn ? okabeIto : chainPalette; return source[index % source.length]; }
+  /* The whole Greek alphabet, then α′ … ω′, α″ … — never "e13". */
+  const greekLetters = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ', 'ν', 'ξ', 'ο', 'π', 'ρ', 'σ', 'τ', 'υ', 'φ', 'χ', 'ψ', 'ω'];
+  function entityLetter(index) { return greekLetters[index % greekLetters.length] + '′'.repeat(Math.floor(index / greekLetters.length)); }
+
+  /* Past the end of a palette, colours are generated rather than repeated: hues a golden angle apart
+     (137.5°), lightness alternating between two levels, each darkened until it keeps 3:1 contrast against
+     white (a ribbon on a white page, a swatch in a key) and never one already given out — so entity 13 is
+     not α's blue, nor chain 13 chain A's. The Okabe–Ito palette is eight colours chosen to be told apart by
+     every reader; it is not stretched with made-up colours: past eight they repeat, and paletteRepeatNote
+     says how many share one. */
+  const generatedPalette = [];
+  function hexContrastOnWhite(hex) {
+    const channel = value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const number = Number.parseInt(hex.slice(1), 16);
+    const luminance = 0.2126 * channel((number >> 16) & 255) + 0.7152 * channel((number >> 8) & 255) + 0.0722 * channel(number & 255);
+    return 1.05 / (luminance + 0.05);
+  }
+  function hslHex(hue, saturation, lightness) {
+    const s = saturation / 100; const l = lightness / 100;
+    const k = n => (n + hue / 30) % 12; const a = s * Math.min(l, 1 - l);
+    const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+    return '#' + [f(0), f(8), f(4)].map(value => value.toString(16).padStart(2, '0')).join('');
+  }
+  function generatedColor(index) {
+    const taken = new Set([...chainPalette, ...modelPalette, ...palette]);
+    while (generatedPalette.length <= index) {
+      const n = generatedPalette.length;
+      let hue = (n * 137.508 + 17) % 360; let lightness = n % 2 ? 34 : 46; let color = hslHex(hue, 72, lightness);
+      while (hexContrastOnWhite(color) < 3 && lightness > 12) { lightness -= 2; color = hslHex(hue, 72, lightness); }
+      while (taken.has(color) || generatedPalette.includes(color)) { hue = (hue + 3) % 360; color = hslHex(hue, 72, lightness); }
+      generatedPalette.push(color);
+    }
+    return generatedPalette[index];
+  }
+  /* A palette's colour at any index: its own while it lasts, generated after. */
+  function extendedPaletteColor(base, index) {
+    return index < base.length ? base[index] : generatedColor(index - base.length);
+  }
+  function entityColorFor(index) { return safePaletteOn ? okabeIto[index % okabeIto.length] : extendedPaletteColor(chainPalette, index); }
 
   /* Which polymer entity each chain belongs to, by the file's own word: an mmCIF file lists its
      polymer entities in _entity_poly, with the author chain ids of every copy in pdbx_strand_id — the
@@ -7904,20 +8314,66 @@ html>body{padding:0}</style>
     return true;
   }
 
+  /* What the file calls each chain's molecule: an mmCIF's _entity.pdbx_description for the chain's entity
+     (by the same table mmcifChainEntities reads), a PDB's COMPND MOLECULE: for the chains its CHAIN: lists.
+     All-capitals names (the PDB writes BARNASE) are set in sentence case, short words of capitals (DNA,
+     III) kept. Map of chain → name; cached per text. */
+  function entityNameText(raw) {
+    let name = String(raw || '').trim().replace(/^['"]|['"]$/g, '').replace(/\s+/g, ' ');
+    if (!name || name === '?' || name === '.') return '';
+    if (!/[a-z]/.test(name)) {
+      const small = new Set(['OF', 'AND', 'THE', 'IN', 'FOR', 'WITH', 'TO', 'A', 'AN', 'BY', 'ON', 'OR', 'FROM']);
+      name = name.split(' ').map((word, index) => {
+        if (small.has(word)) return index ? word.toLowerCase() : word.charAt(0) + word.slice(1).toLowerCase();
+        if (/\d/.test(word) || (word.replace(/[^A-Z]/g, '').length <= 3 && /^[A-Z]+$/.test(word))) return word;
+        const lower = word.toLowerCase();
+        return index ? lower : lower.replace(/[a-z]/, letter => letter.toUpperCase());
+      }).join(' ');
+    }
+    return clipText(name, 40);
+  }
+  function entityNamesByChain(entry) {
+    if (!entry || typeof entry.text !== 'string') return new Map();
+    if (entry.entityNames && entry.entityNames.text === entry.text) return entry.entityNames.map;
+    const map = new Map();
+    if (entry.format === 'cif') {
+      const chains = mmcifChainEntities(entry);
+      const table = chains ? mmcifCategory(entry.text, 'entity', ['id', 'pdbx_description']) : null;
+      if (table && table.values.id && table.values.pdbx_description) {
+        const byId = new Map(table.values.id.map((id, row) => [id, entityNameText(table.values.pdbx_description[row])]));
+        chains.forEach((id, chain) => { const name = byId.get(id); if (name) map.set(chain, name); });
+      }
+    } else {
+      const compnd = (entry.text.match(/^COMPND[^\n]*/gm) || []).map(line => line.slice(10).replace(/\s+$/, '')).join(' ');
+      let molecule = '';
+      compnd.split(';').forEach(part => {
+        const at = part.indexOf(':'); if (at < 0) return;
+        const key = part.slice(0, at).trim().toUpperCase(); const value = part.slice(at + 1).trim();
+        if (key === 'MOL_ID') molecule = '';
+        else if (key === 'MOLECULE') molecule = entityNameText(value);
+        else if (key === 'CHAIN' && molecule) value.split(',').map(chain => chain.trim()).filter(Boolean).forEach(chain => { if (!map.has(chain)) map.set(chain, molecule); });
+      });
+    }
+    entry.entityNames = { text: entry.text, map };
+    return map;
+  }
+
   /* Polymer chains grouped into entities — by the file's own entity table where an mmCIF file has one
-     that names every chain, otherwise by observed sequence (above) — numbered in order of first
-     appearance and named with Greek letters like a stoichiometry formula. A group's length is its
+     that names every chain, otherwise by observed sequence (above) — in order of first appearance in the
+     file (the chain whose first atom comes first is α, whatever its id sorts as). A group's length is its
      longest observed copy, in the unit Composition and the entity legend print. Two of the file's
-     entities whose copies read the same sequence are one group, as they always were here. */
-  function entityGroups(entry) {
+     entities whose copies read the same sequence are one group, as they always were here. The groups of
+     one model; entityGroups numbers them across the shown models. */
+  function localEntityGroups(entry) {
     if (!entry || !entry.model) return [];
     if (entry.entityCache && entry.entityCache.atoms === entry.atoms) return entry.entityCache.groups;
+    const firstSeen = new Map(); entry.atoms.forEach((atom, index) => { if (!atom.hetflag && !firstSeen.has(atom.chain || '')) firstSeen.set(atom.chain || '', index); });
     /* `unit` is how the group's length is counted — nt, aa or residues — so every place that prints
        it (Composition, the entity legend) says the same thing about the same chain. */
-    const chains = residueRows(entry).map((row, order) => {
+    const chains = residueRows(entry).map(row => {
       const letters = row.residues.map(atom => residueLetter(atom.resn));
       const numbered = new Map(row.residues.map((atom, index) => [atom.resi + '|' + insertionCodeOf(atom), letters[index]]));
-      return { chain: row.chain, order, sequence: letters.join(''), numbered, length: row.residues.length, unit: residueCountUnit(row.residues) };
+      return { chain: row.chain, order: firstSeen.has(row.chain) ? firstSeen.get(row.chain) : Infinity, sequence: letters.join(''), numbered, length: row.residues.length, unit: residueCountUnit(row.residues) };
     });
     const fileEntities = mmcifChainEntities(entry);
     const fromFile = Boolean(fileEntities) && chains.length > 0 && chains.every(item => fileEntities.has(item.chain));
@@ -7943,22 +8399,107 @@ html>body{padding:0}</style>
         if (home) home.push(item); else sets.push([item]);
       });
     }
+    const names = entityNamesByChain(entry);
     const groups = sets
       .map(set => set.sort((a, b) => a.order - b.order))
       .sort((a, b) => a[0].order - b[0].order)
       .map((set, index) => {
         const longest = set.reduce((best, item) => (item.length > best.length ? item : best), set[0]);
-        return { chains: set.map(item => item.chain), length: longest.length, unit: longest.unit, index, label: greekLetters[index] || 'e' + (index + 1), source: fromFile ? 'file' : 'sequence' };
+        const named = set.find(item => names.get(item.chain));
+        return { chains: set.map(item => item.chain), length: longest.length, unit: longest.unit, localIndex: index, source: fromFile ? 'file' : 'sequence', name: named ? names.get(named.chain) : '', representative: longest };
       });
-    const chainToGroup = new Map(); groups.forEach(group => group.chains.forEach(chain => chainToGroup.set(chain, group.index)));
-    entry.entityCache = { atoms: entry.atoms, groups, chainToGroup };
+    entry.entityCache = { atoms: entry.atoms, groups };
     return groups;
   }
 
-  function entityColor(entry, atom) {
-    entityGroups(entry);
-    const index = entry.entityCache ? entry.entityCache.chainToGroup.get(atom.chain || '') : undefined;
+  /* The models whose entities are numbered together: those a figure is drawing while one renders, else
+     the shown ones and the synchronized panels' — the models one image or one screen puts side by side. */
+  function entityScopeEntries() {
+    const base = exportShown ? structures.filter(entry => exportShown.has(entry.id)) : displayedEntries();
+    const panels = root.querySelector('#gpv-side-by-side').checked ? comparePanels.map(panel => entryById(panel.entryId)) : [];
+    return [...new Set([...base, ...panels])].filter(entry => entry && entry.model);
+  }
+
+  /* Entities across models (FB4-19): a group of one model and a group of another are one entity when
+     their longest copies are one by the same rule chains of one file are (sameEntitySequence) — barnase in
+     1BRS and in a prediction of it — and then share its letter, its colour and one line of the key; two
+     different proteins never share one, and two groups of one model are never joined here. Numbered in the
+     order the models stand on the page, then of first appearance. An entity named by any of its models'
+     files takes that name, and the name is its label where no other entity shown has the same name (5CHA's
+     three chymotrypsin chains keep α, β, γ). Returns { groups: [{ index, letter, name, label, unit, length,
+     members: [{ entry, chains, length }] }], byEntry: Map(entry → [global index by local index]) }. */
+  let entityShareMemo = null;
+  function sharedEntities(entries) {
+    const list = [...new Set(entries)].filter(entry => entry && entry.model);
+    if (entityShareMemo && entityShareMemo.entries.length === list.length && entityShareMemo.entries.every((entry, index) => entry === list[index] && entityShareMemo.atoms[index] === entry.atoms && entityShareMemo.texts[index] === entry.text)) return entityShareMemo.result;
+    const groups = []; const byEntry = new Map();
+    list.forEach(entry => {
+      const indexes = [];
+      localEntityGroups(entry).forEach(group => {
+        const rep = group.representative;
+        const home = groups.find(global => !global.members.some(member => member.entry === entry) && global.unit === group.unit && (global.representative.sequence.length >= rep.sequence.length ? sameEntitySequence(global.representative, rep) : sameEntitySequence(rep, global.representative)));
+        if (home) {
+          home.members.push({ entry, chains: group.chains, length: group.length });
+          if (group.length > home.length) { home.length = group.length; home.representative = rep; }
+          if (!home.name && group.name) home.name = group.name;
+          indexes.push(home.index);
+        } else {
+          const index = groups.length;
+          groups.push({ index, letter: entityLetter(index), name: group.name, unit: group.unit, length: group.length, representative: rep, members: [{ entry, chains: group.chains, length: group.length }] });
+          indexes.push(index);
+        }
+      });
+      byEntry.set(entry, indexes);
+    });
+    const nameCount = new Map(); groups.forEach(group => { if (group.name) nameCount.set(group.name, (nameCount.get(group.name) || 0) + 1); });
+    groups.forEach(group => { group.label = group.name && nameCount.get(group.name) === 1 ? group.name : group.letter; group.copies = group.members.reduce((sum, member) => sum + member.chains.length, 0); });
+    /* Chain → entity index per model, ready for the colour functions (the strip asks per residue). */
+    const chainIndexes = new Map(list.map(entry => { const map = new Map(); localEntityGroups(entry).forEach((group, local) => group.chains.forEach(chain => map.set(chain, byEntry.get(entry)[local]))); return [entry, map]; }));
+    const result = { groups, byEntry, chainIndexes };
+    entityShareMemo = { entries: list, atoms: list.map(entry => entry.atoms), texts: list.map(entry => entry.text), result };
+    return result;
+  }
+
+  /* One model's entity groups, numbered, lettered and named across the models shown with it. */
+  function entityGroups(entry) {
+    if (!entry || !entry.model) return [];
+    const scope = entityScopeEntries();
+    const shared = sharedEntities(scope.includes(entry) ? scope : [...scope, entry]);
+    const indexes = shared.byEntry.get(entry) || [];
+    return localEntityGroups(entry).map((group, local) => {
+      const global = shared.groups[indexes[local]];
+      return { chains: group.chains, length: group.length, unit: group.unit, index: global.index, letter: global.letter, name: global.name, label: global.label, source: group.source };
+    });
+  }
+
+  /* Chain → entity index for one model, read once per restyle (the colour function runs per atom). */
+  function entityChainIndexes(entry) {
+    if (!entry || !entry.model) return new Map();
+    const scope = entityScopeEntries();
+    return sharedEntities(scope.includes(entry) ? scope : [...scope, entry]).chainIndexes.get(entry) || new Map();
+  }
+  function entityColorAt(indexes, atom) {
+    const index = indexes.get(atom.chain || '');
     return index === undefined ? '#9ca3af' : entityColorFor(index);
+  }
+  function entityColor(entry, atom) {
+    return entityColorAt(entityChainIndexes(entry), atom);
+  }
+
+  /* With Okabe–Ito on, its eight colours repeat past eight entities or chains: how many of those shown
+     share a colour with another, in words for the status line and the checklist ('' when none do). */
+  function paletteRepeatNote() {
+    if (!safePaletteOn) return '';
+    const mode = root.querySelector('#gpv-color-mode').value;
+    let colours = []; let noun = '';
+    if (mode === 'entity') { colours = sharedEntities(entityScopeEntries()).groups.map(group => entityColorFor(group.index)); noun = 'entities'; }
+    else if (mode === 'chain') {
+      const chains = [...new Set(entityScopeEntries().flatMap(entry => entry.atoms.filter(atom => !atom.hetflag && !(entry.hiddenChains || []).includes(atom.chain || '')).map(atom => atom.chain || '')))];
+      colours = chains.map(chainColor); noun = 'chains';
+    } else return '';
+    const count = new Map(); colours.forEach(color => count.set(color, (count.get(color) || 0) + 1));
+    const sharing = colours.filter(color => count.get(color) > 1).length;
+    return sharing ? sharing + ' of ' + colours.length + ' ' + noun + ' share a colour — the Okabe–Ito palette has eight' : '';
   }
 
   /* Maximum Cα–Cα distance and radius of gyration of the Cα atoms, in Å. */
@@ -9259,12 +9800,15 @@ html>body{padding:0}</style>
       body.append(tr);
     });
     const inventory = heteroInventory(entry);
-    root.querySelector('#gpv-hetero-summary').textContent = inventory.length
+    /* A file of water alone draws nothing (water is never drawn): one line says so, where two said
+       "ligands and ions only" and "No ligands or ions" one under the other. */
+    const waterOnly = !rows.length && !inventory.length && entry.atoms.length > 0 && entry.atoms.every(isWater);
+    root.querySelector('#gpv-hetero-summary').textContent = waterOnly ? '' : inventory.length
       ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count]) => name + (count > 1 ? ' ×' + count : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
       : 'No ligands or ions (water is not counted).';
     root.querySelector('#gpv-chains-all').disabled = hidden.length === 0 && !(entry.fadedChains || []).length;
     const groups = entityGroups(entry); const size = assemblyDimensions(entry);
-    root.querySelector('#gpv-assembly-summary').textContent = !rows.length ? 'No polymer chains (ligands and ions only).' : (groups.length ? 'Stoichiometry: ' + groups.map(group => group.label + ' ×' + group.chains.length + ' (' + clipText(group.chains.join(', '), 30) + ', ' + group.length + group.unit + ')').join(' · ') : '')
+    root.querySelector('#gpv-assembly-summary').textContent = waterOnly ? 'Water only — nothing to draw.' : !rows.length ? 'No polymer chains (ligands and ions only).' : (groups.length ? 'Stoichiometry: ' + groups.map(group => group.label + ' ×' + group.chains.length + ' (' + clipText(group.chains.join(', '), 30) + ', ' + group.length + group.unit + ')').join(' · ') : '')
       + (size ? (groups.length ? ' · ' : '') + 'Cα extent ' + (size.exact ? '' : '≥ ') + (size.extent / 10).toFixed(1) + ' nm · radius of gyration ' + (size.gyration / 10).toFixed(1) + ' nm' : '');
   }
 
@@ -9750,13 +10294,14 @@ html>body{padding:0}</style>
        is a saved preference, and setting the value alone left the next visit in perspective. */
     if (scaleBar && projection !== 'orthographic') push('warn', 'A scale bar is only exact in orthographic projection; in perspective its length depends on depth.', { label: 'Switch to orthographic', action: () => { root.querySelector('#gpv-projection').value = 'orthographic'; root.querySelector('#gpv-projection').dispatchEvent(new Event('change', { bubbles: true })); updateStatus('Projection set to orthographic · the scale bar is exact at every depth'); } });
     /* A bar that did not fit a panel of the last export was drawn shorter (or longer) there, or left out
-       where no offered length fitted (32): neither is a ✓ for the length chosen. */
-    else if (scaleBar && lastScaleBarMiss && lastScaleBarMiss.length === scaleBar && lastScaleBarMiss.left) push('warn', 'The last export left the ' + scaleBar + ' Å scale bar out of ' + (lastScaleBarMiss.small ? 'a panel where even the longest bar was under 8 px — zoom in.' : 'a panel no offered length fitted — zoom out.'));
+       where no offered length fitted (32): neither is a ✓ for the length chosen. Said in perspective too —
+       behind the perspective warning (an else) it never appeared in the default projection. */
+    if (scaleBar && lastScaleBarMiss && lastScaleBarMiss.length === scaleBar && lastScaleBarMiss.left) push('warn', 'The last export left the ' + scaleBar + ' Å scale bar out of ' + (lastScaleBarMiss.small ? 'a panel where even the longest bar was under 8 px — zoom in.' : 'a panel no offered length fitted — zoom out.'));
     else if (scaleBar && lastScaleBarMiss && lastScaleBarMiss.length === scaleBar) {
       const drawn = lastScaleBarMiss.small ? Math.max(...lastScaleBarMiss.drawn) : Math.min(...lastScaleBarMiss.drawn);
       push('warn', 'The last export drew a ' + lastScaleBarMiss.drawn.filter((value, index, all) => all.indexOf(value) === index).join(' / ') + ' Å bar where the ' + scaleBar + ' Å one did not fit; choose ' + drawn + ' Å for one length in every panel.');
     }
-    else if (scaleBar) push('ok', scaleBar + ' Å scale bar in orthographic projection.');
+    else if (scaleBar && projection === 'orthographic') push('ok', scaleBar + ' Å scale bar in orthographic projection.');
     if (measurementRecords.length && projection !== 'orthographic') push('info', 'Distances and angles are drawn in perspective; the numbers are exact, but orthographic projection keeps their lengths comparable across a panel.');
     if (shown.length > 1 && !alignmentResults.length) push('warn', shown.length + ' models are shown without superposition. Run Align visible, or state in the legend that the coordinates are as predicted.');
     else if (shown.length > 1) push('ok', shown.length + ' models shown after superposition (' + alignmentResults[0].method + ').');
@@ -10267,12 +10812,28 @@ html>body{padding:0}</style>
     return aminoAcids[code] || nucleotides[code] || (parent && (aminoAcids[parent] || nucleotides[parent])) || 'X';
   }
 
+  /* The observed residue numbers of a chain as ranges, "3-63,66-89", when its numbering has a gap (a loop
+     the model leaves out, a disordered end) — '' when it runs unbroken. The letters are the observed
+     residues joined, so the header is where a reader sees that 64–65 are missing from …QLTGAES…. */
+  function observedRanges(residues) {
+    const ranges = []; let start = null; let previous = null;
+    residues.forEach(atom => {
+      const number = Number(atom.resi);
+      if (start !== null && number - previous > 1) { ranges.push([start, previous]); start = null; }
+      if (start === null) start = number;
+      previous = number;
+    });
+    if (start !== null) ranges.push([start, previous]);
+    return ranges.length > 1 ? ranges.map(([from, to]) => (from === to ? String(from) : from + '-' + to)).join(',') : '';
+  }
+
   function fastaText(entries) {
     const records = [];
     entries.forEach(entry => residueRows(entry).forEach(row => {
       const sequence = row.residues.map(atom => residueLetter(atom.resn)).join('');
       const confidence = entry.scores.length ? mean(row.residues.map(atom => residueConfidence(entry, atom))) : null;
-      const header = '>' + displayName(entry).replace(/\s+/g, '_') + (row.chain ? '|chain_' + row.chain : '') + ' length=' + sequence.length + (confidence === null ? '' : ' mean_pLDDT=' + confidence.toFixed(1));
+      const gaps = observedRanges(row.residues);
+      const header = '>' + displayName(entry).replace(/\s+/g, '_') + (row.chain ? '|chain_' + row.chain : '') + ' length=' + sequence.length + (gaps ? ' observed=' + gaps : '') + (confidence === null ? '' : ' mean_pLDDT=' + confidence.toFixed(1));
       records.push(header + '\n' + (sequence.match(/.{1,60}/g) || ['']).join('\n'));
     }));
     return records.join('\n') + '\n';
@@ -10314,6 +10875,22 @@ html>body{padding:0}</style>
     return parts.join(', ');
   }
 
+  /* The entity sentence: every entity drawn and which chains of which model it is, one entity shared by
+     several models named once (08 sharedEntities); "copies … share a colour" only where an entity has a
+     second copy. */
+  function entityLegendSentence() {
+    const scope = entityScopeEntries();
+    const groups = scope.length ? sharedEntities(scope).groups : [];
+    if (!groups.length) return 'coloured by entity';
+    const several = scope.length > 1;
+    const chainWords = list => (list.length === 1 ? 'chain ' : 'chains ') + list.join(', ');
+    const where = group => group.members.map(member => (several ? displayName(member.entry) + ' ' : '') + chainWords(member.chains)).join('; ');
+    const everywhere = group => several && group.members.length === scope.length && group.members.every(member => member.chains.join() === group.members[0].chains.join());
+    const items = groups.map(group => (everywhere(group) ? group.label + ' ×' + group.members[0].chains.length + ' (' + chainWords(group.members[0].chains) + ', in every model)' : group.label + (several ? '' : ' ×' + group.copies) + ' (' + where(group) + ')'));
+    const copies = groups.some(group => group.copies > 1);
+    return 'coloured by entity' + (several ? ', each entity in one colour in every model (one entity where the chains of two models read as one sequence)' : '') + (copies ? '; copies of one polymer entity share a colour' : '') + ': ' + items.join('; ');
+  }
+
   function figureLegendText() {
     const shown = displayedEntries().filter(entry => entry.model);
     const provenance = provenanceValues();
@@ -10325,7 +10902,7 @@ html>body{padding:0}</style>
     let colourText = {
       structure: 'coloured per model' + (shown.length > 1 ? ' (' + shown.map(entry => displayName(entry) + ' ' + entry.color).join('; ') + ')' : ''),
       chain: 'coloured by chain' + (abbreviated ? ' (' + abbreviated.length + ' chains: ' + abbreviated.join(', ') + ')' : ''),
-      entity: 'coloured by entity — copies of one polymer entity share a colour' + (shown[0] ? ' (' + entityGroups(shown[0]).map(group => group.label + ' ×' + group.chains.length).join(', ') + ')' : ''),
+      entity: entityLegendSentence(),
       plddt: 'coloured by per-residue pLDDT (very low <50 orange, low 50–70 yellow, confident 70–90 light blue, very high ≥90 dark blue)',
       agreement: 'coloured by per-residue Cα RMSF across ' + (ensembleSpread ? ensembleSpread.count + ' aligned models' : 'the aligned models') + ' (<0.5 Å blue, 0.5–1 Å green, 1–2 Å yellow, 2–4 Å orange, ≥4 Å red; residues present in one model grey)',
       deviation: 'coloured by Cα deviation from the reference after superposition (<1 Å blue, 1–2 Å green, 2–4 Å yellow, 4–8 Å orange, ≥8 Å red; unmatched residues grey)',
@@ -12745,6 +13322,7 @@ html>body{padding:0}</style>
     let importedArchive = false;
     const failures = [];
     const alignments = [];
+    const ensembles = []; const watery = [];
     for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
       const file = files[fileIndex];
       const extension = file.name.split('.').pop().toLowerCase();
@@ -12819,9 +13397,18 @@ html>body{padding:0}</style>
             if (metadataIndex % 12 === 11) await nextPaint();
           }
         } else if (['pdb', 'cif', 'mmcif'].includes(extension)) {
-          const added = addStructure(uniqueModelName(file.name), await file.text(), extension === 'pdb' ? 'pdb' : 'cif', file.name, 'Individual files');
-          if (!firstNew) firstNew = added;
-          loaded += 1;
+          /* A file of several models (an NMR ensemble, MD snapshots) opens as one model per MODEL, a
+             collection named after the file, as an archive's models do (03b addStructureFile) — on an
+             empty page one at a time. The import says what it noticed in the file (notes). */
+          const read = addStructureFile(file.name, await file.text(), extension === 'pdb' ? 'pdb' : 'cif', file.name, 'Individual files');
+          if (!firstNew) firstNew = read.entries[0];
+          loaded += read.entries.length;
+          failures.push(...read.notes);
+          if (read.entries.length > 1) {
+            if (wasEmpty) root.querySelector('#gpv-view-mode').value = 'single';
+            ensembles.push(file.name + ' · ' + read.entries.length + ' models' + (read.total > read.entries.length ? ' of ' + read.total : ''));
+          }
+          if (read.entries.length === 1 && read.entries[0].atoms.length && read.entries[0].atoms.every(isWater)) watery.push(displayName(read.entries[0]));
         } else if (extension === 'a3m') {
           /* An alignment dropped on its own belongs to no archive, so it is offered to every model —
              fetched, opened from a zip or from single files — and paintByMsa matches its query
@@ -12841,7 +13428,7 @@ html>body{padding:0}</style>
       importProgress(fileIndex + 1, files.length, 'Finished ' + file.name);
       await nextPaint();
     }
-    if (importedArchive && wasEmpty && structures.length > 1) root.querySelector('#gpv-view-mode').value = 'single';
+    if ((importedArchive || ensembles.length) && wasEmpty && structures.length > 1) root.querySelector('#gpv-view-mode').value = 'single';
     /* The models just read are what the user is looking for: the first of them is current, so in One
        at a time it is the one shown (before, the previous model stayed current and the new ones were
        loaded out of sight), and in Overlay it joins the others. */
@@ -12871,7 +13458,7 @@ html>body{padding:0}</style>
       const showing = loaded && firstNew && !restoredSession && structures.includes(firstNew) ? ' · showing ' + displayName(firstNew) + (intoPanel ? ' in the primary panel' : switched) : '';
       const note = restoredSession && files.length === 1 ? restoredSession
         : sessionDeclined && !loaded ? 'Session not opened · the page is kept as it was'
-        : loaded ? 'Loaded ' + loaded + ' model' + (loaded === 1 ? '' : 's') + ' from ' + files.length + ' source' + (files.length === 1 ? '' : 's') + (added ? ' · ' + added : '') + showing + (attachedNow ? ' · confidence attached' : '')
+        : loaded ? 'Loaded ' + loaded + ' model' + (loaded === 1 ? '' : 's') + ' from ' + files.length + ' source' + (files.length === 1 ? '' : 's') + (ensembles.length ? ' (' + clipText(ensembles.join('; '), 90) + ')' : '') + (added ? ' · ' + added : '') + showing + (attachedNow ? ' · confidence attached' : '') + (watery.length ? ' · ' + clipText(watery.join(', '), 50) + ': water only — nothing to draw' : '')
         : added || (pendingScene ? 'Scene loaded; now add its matching structure files' : newAssets.length ? (attachedNow ? 'Confidence data attached to the open models' : 'Confidence data loaded; add matching structures') : 'No supported structures found');
       updateStatus(note + (deferredPae ? ' · skipped ' + deferredPae + ' large PAE files for performance' : '') + (skipped ? ' · ' + skipped + ' skipped' : ''));
     }
@@ -13498,12 +14085,28 @@ html>body{padding:0}</style>
     const shown = drawn;
     const panelEntries = root.querySelector('#gpv-side-by-side').checked ? comparePanels.map(panel => entryById(panel.entryId)).filter(entry => entry && entry.model) : [];
     if (mode === 'entity') {
-      const active = sequenceEntry(); if (!active) return null;
-      const groups = entityGroups(active);
-      if (!groups.length) return null;
+      /* Every entity drawn, numbered across the models shown together (08 sharedEntities): one entry per
+         entity, saying which chains it is — "Barnase ×3 (A, B, C)" for one model, "α · 1brs A, B, C;
+         pred A" when it is in several — so the key, its text starter and the caption name the same
+         things in the same colours. */
+      const scope = entityScopeEntries(); if (!scope.length) return null;
+      const shared = sharedEntities(scope);
+      if (!shared.groups.length) return null;
+      const several = scope.length > 1;
+      const short = several ? distinguishingNames(scope.map(displayName)) : [];
+      const where = (group, full) => group.members.map(member => (several ? (full ? displayName(member.entry) : short[scope.indexOf(member.entry)]) + ' ' : '') + member.chains.join(', ')).join('; ');
+      /* An entity with the same chains in every model shown (an ensemble, a set of predictions of one
+         complex) is one line for all of them — "α ×2 (A, B) · all 20 models" — not twenty. */
+      const everywhere = group => several && group.members.length === scope.length && group.members.every(member => member.chains.join() === group.members[0].chains.join());
       /* An assembly with more distinct sequences than the key can name has the same problem as a
          many-chain one, and the same answer: name what fits, count the rest. */
-      return { title: 'Entity', ...legendNamesOrCount(groups, group => [entityColorFor(group.index), group.label + ' ×' + group.chains.length, group.label + ' ×' + group.chains.length + ' · ' + clipText(group.chains.join(', '), 24) + ' · ' + group.length + group.unit]) };
+      return { title: 'Entity', ...legendNamesOrCount(shared.groups, group => {
+        const color = entityColorFor(group.index);
+        if (everywhere(group)) { const chains = group.members[0].chains; const all = ' · all ' + scope.length + ' models'; return [color, group.label + ' ×' + chains.length + ' (' + clipText(chains.join(', '), 40) + ')' + all, group.label + ' ×' + chains.length + ' · ' + clipText(chains.join(', '), 24) + ' · ' + group.length + group.unit + all]; }
+        return several
+          ? [color, group.label + ' · ' + clipText(where(group, false), 48), group.label + ' · ' + clipText(where(group, true), 72) + ' · ' + group.length + group.unit]
+          : [color, group.label + ' ×' + group.copies + ' (' + clipText(where(group, false), 40) + ')', group.label + ' ×' + group.copies + ' · ' + clipText(where(group, false), 24) + ' · ' + group.length + group.unit];
+      }) };
     }
     if (mode === 'chain') {
       /* Polymer atoms only. Ligands, ions and water are drawn in element colours whatever the colour
@@ -16578,8 +17181,11 @@ applyBackground();
       ? { url: 'https://files.rcsb.org/download/' + target.code + '.cif', paeUrl: null, name: target.code + '.cif', format: 'cif', collection: 'RCSB PDB' }
       : await resolveAlphafold(target);
     const text = await fetchText(source.url, 'structure');
-    const entry = addStructure(uniqueModelName(source.name, source.collection), text, source.format, source.url, source.collection);
-    entry.fetchId = target.kind === 'pdb' ? target.code : 'AF-' + target.accession + '-F' + target.fragment;
+    /* An NMR entry is an mmCIF of several models: one model each, a collection named after the file
+       (03b addStructureFile), every one carrying the identifier it was fetched as. */
+    const read = addStructureFile(source.name, text, source.format, source.url, source.collection);
+    const entry = read.entries[0];
+    read.entries.forEach(item => { item.fetchId = target.kind === 'pdb' ? target.code : 'AF-' + target.accession + '-F' + target.fragment; });
     let note = '';
     if (source.paeUrl) {
       /* Best effort: a missing PAE file must not fail the whole fetch.
@@ -16597,7 +17203,7 @@ applyBackground();
     }
     renderList();
     applyStyle();
-    return { entry, source, note };
+    return { entry, entries: read.entries, total: read.total, notes: read.notes, source, note };
   }
 
   /* An export renders one state of the page, and a model added between its awaits used to reach its
@@ -16678,13 +17284,20 @@ applyBackground();
        fetched one, and must open its card rather than measure into it — as for an import. */
     cancelMeasureTo(true);
     const done = setBusy('Fetching ' + id + '…');
+    const wasEmpty = structures.length === 0;
     try {
-      const { entry, source, note } = await fetchIdentifier(id);
+      const { entry, entries, total, notes, source, note } = await fetchIdentifier(id);
+      /* An ensemble fetched onto an empty page opens one model at a time, as an opened one does (31). */
+      const ensemble = entries.length > 1;
+      const switched = ensemble && wasEmpty && root.querySelector('#gpv-view-mode').value !== 'single';
+      if (switched) root.querySelector('#gpv-view-mode').value = 'single';
       selectModel(entry, true, true);
       dismissSessionBanner();
       field.value = '';
+      showImportErrors(notes);
       const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0;
-      announce('Loaded ' + entry.name + ' from ' + source.collection + note + (comparing ? ' · in the primary panel' : ''));
+      const models = ensemble ? source.name + ' · ' + entries.length + ' models' + (total > entries.length ? ' of ' + total + ' (the first ' + entries.length + ' are read)' : '') + ', one per MODEL' : entry.name;
+      announce('Loaded ' + models + ' from ' + source.collection + note + (comparing ? ' · in the primary panel' : '') + (switched ? ' · one model at a time (View mode)' : ''));
     } catch (error) {
       /* A request that never got an answer (offline, blocked) throws the browser's own TypeError, worded
          differently by every engine and saying nothing about what to do; that wording goes to the
@@ -17013,6 +17626,8 @@ applyBackground();
     if (mode === 'deviation' && !alignmentResults.length) announce('Deviation colouring stays grey until you align: Compare → Align visible');
     if (mode === 'agreement' && !ensembleSpread) announce('Model agreement stays grey until you align: Compare → Align visible');
     if (mode === 'fromresidue' && !distanceColourTarget()) announce(distanceColourHint + ' — distance colouring stays grey until a residue is selected');
+    /* Okabe–Ito's eight colours repeat past eight entities or chains: say how many share one (08). */
+    const repeats = paletteRepeatNote(); if (repeats) announce(repeats);
   });
   root.querySelector('#gpv-interface-run').addEventListener('click', analyseInterfaces);
   root.querySelector('#gpv-interface-csv').addEventListener('click', downloadInterfaceCsv);
@@ -17501,7 +18116,7 @@ applyBackground();
   ['#gpv-export-mode', '#gpv-print-width', '#gpv-print-custom', '#gpv-print-aspect', '#gpv-print-dpi', '#gpv-print-text', '#gpv-export-size', '#gpv-export-scale'].forEach(selector => root.querySelector(selector).addEventListener('change', updateExportEstimate));
   root.querySelector('#gpv-figure-font').addEventListener('change', () => { figureFont(); rebuildOverlays(); updateStatus('Figure font: ' + root.querySelector('#gpv-figure-font').selectedOptions[0].textContent); });
   root.querySelector('#gpv-scale-bar').addEventListener('change', () => { if (Number(root.querySelector('#gpv-scale-bar').value)) ensureScaleBarLoop(); else updateScreenScaleBar(); });
-  root.querySelector('#gpv-safe-palette').addEventListener('change', () => { safePaletteOn = root.querySelector('#gpv-safe-palette').checked; applyStyle(); renderDomainList(); updateStatus(safePaletteOn ? 'Okabe–Ito palette on for chains and domains' : 'Default palette restored'); });
+  root.querySelector('#gpv-safe-palette').addEventListener('change', () => { safePaletteOn = root.querySelector('#gpv-safe-palette').checked; applyStyle(); renderDomainList(); const repeats = paletteRepeatNote(); updateStatus(safePaletteOn ? 'Okabe–Ito palette on for chains and domains' + (repeats ? ' · ' + repeats : '') : 'Default palette restored'); });
   root.querySelector('#gpv-goto-run').addEventListener('click', () => goToResidue(root.querySelector('#gpv-goto').value));
   root.querySelector('#gpv-goto').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); goToResidue(root.querySelector('#gpv-goto').value); } });
   root.querySelector('#gpv-chains-all').addEventListener('click', () => { const entry = activeEntry(); if (!entry) return; entry.hiddenChains = []; entry.fadedChains = []; applyStyle(); updateStatus('All chains of ' + displayName(entry) + ' shown'); });
