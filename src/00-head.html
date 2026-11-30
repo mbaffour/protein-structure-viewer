@@ -1158,7 +1158,7 @@ html>body{padding:0}</style>
     </div>
     <div class="table-responsive" id="gpv-site-wrap" hidden><table class="table table-sm" aria-label="Ligand binding sites of the current model"><thead><tr><th>Ligand</th><th class="text-end">Atoms</th><th class="text-end">Site residues</th><th class="text-end">Site mean pLDDT</th><th class="text-end">Ligand–site PAE (Å)</th><th></th></tr></thead><tbody id="gpv-site-rows"></tbody></table></div>
     <h3 class="gpv-subheading">Interfaces</h3>
-    <p class="text-muted text-small gpv-hint">Geometry of the model as loaded: inter-chain heavy-atom contacts, buried surface area (Shrake–Rupley, 1.4 Å probe, 92 points per atom), and hydrogen bonds and salt bridges by geometry (heavy atoms only: donor–acceptor ≤ 3.5 Å with both angles ≥ 90°; a charged N–O pair ≤ 4.0 Å). A predicted interface is a hypothesis about an interaction, not evidence of one — read it next to the chain-pair ipTM and PAE above.</p>
+    <p class="text-muted text-small gpv-hint">Geometry of the model as loaded: inter-chain heavy-atom contacts, buried surface area (Shrake–Rupley, 1.4 Å probe, 92 points per atom), and hydrogen bonds and salt bridges by geometry (heavy atoms only: donor–acceptor 2.2–3.5 Å with both angles ≥ 90°; a charged N–O pair 2.2–4.0 Å; searched whatever the contact cutoff). A predicted interface is a hypothesis about an interaction, not evidence of one — read it next to the chain-pair ipTM and PAE above.</p>
     <div class="viz-controls">
       <label class="form-label gpv-current-label">Model<select class="form-select" id="gpv-interface-model" disabled><option>No models loaded</option></select></label>
       <label class="form-label gpv-slider-label">Contact cutoff <span id="gpv-interface-cutoff-value">4.0 Å</span><input class="form-range" id="gpv-interface-cutoff" type="range" min="3" max="6" step="0.5" value="4"></label>
@@ -1168,7 +1168,7 @@ html>body{padding:0}</style>
       <label class="form-check gpv-check text-small" title="Off: histidine is neutral, its ND1 and NE2 make hydrogen bonds only. On: they count as cations for salt bridges too"><input class="form-check-input" type="checkbox" id="gpv-interface-histidine"><span class="form-check-label">Count histidine as charged</span></label>
       <span class="text-muted text-small" id="gpv-interface-state"></span>
     </div>
-    <div class="table-responsive" id="gpv-contacts-wrap" hidden><table class="table table-sm" aria-label="Inter-chain interface geometry"><thead><tr><th>Chain pair</th><th class="text-end">Atom contacts</th><th class="text-end">Residue pairs</th><th class="text-end">Interface residues</th><th class="text-end">Buried surface (Å²)</th><th class="text-end" title="Hydrogen bonds by geometry: donor–acceptor ≤ 3.5 Å, both heavy-atom angles ≥ 90°">H-bonds</th><th class="text-end" title="Salt bridges: a charged N within 4.0 Å of a charged O, one per residue pair">Salt bridges</th><th></th></tr></thead><tbody id="gpv-contacts-rows"></tbody></table></div>
+    <div class="table-responsive" id="gpv-contacts-wrap" hidden><table class="table table-sm gpv-contacts-table" role="table" aria-label="Inter-chain interface geometry"><thead role="rowgroup"><tr role="row"><th role="columnheader">Chain pair</th><th class="text-end" role="columnheader">Atom contacts</th><th class="text-end" role="columnheader">Residue pairs</th><th class="text-end" role="columnheader">Interface residues</th><th class="text-end" role="columnheader">Buried surface (Å²)</th><th class="text-end" role="columnheader" title="Hydrogen bonds by geometry: donor–acceptor 2.2–3.5 Å, both heavy-atom angles ≥ 90°">H-bonds</th><th class="text-end" role="columnheader" title="Salt bridges: a charged N 2.2–4.0 Å from a charged O, one per residue pair">Salt bridges</th><th role="columnheader"></th></tr></thead><tbody id="gpv-contacts-rows" role="rowgroup"></tbody></table></div>
   </section>
 
   <section class="gpv-tool-panel" data-gpv-panel="publish" hidden>
@@ -1440,6 +1440,20 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-label-editor { position: absolute; z-index: 5; display: grid; gap: 6px; width: 240px; max-width: calc(100% - 8px); max-height: calc(100% - 8px); overflow: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--popover-foreground); background: var(--popover); box-shadow: 0 6px 20px -8px rgb(0 0 0 / 35%); cursor: auto; }
   #generic-protein-viewer #gpv-contact-wrap.is-stale canvas { opacity: 0.4; }
   #generic-protein-viewer #gpv-contacts-wrap.is-stale table { opacity: 0.55; }
+  /* The Interfaces table is a grid of seven columns whose rows' actions take a line of their own under
+     the numbers (2.53.0): the chain pair stays in view in a 320 px panel and the table never scrolls
+     sideways. The rows and groups are display: contents, so every cell is a cell of one grid and the
+     columns line up; the roles in the markup keep it a table to assistive technology. Selected through
+     its wrap so that it outranks the workspace layout's rule for side-panel tables (display: block). */
+  #generic-protein-viewer #gpv-contacts-wrap { overflow-x: visible; }
+  #generic-protein-viewer #gpv-contacts-wrap > .gpv-contacts-table { display: grid; overflow: visible; grid-template-columns: minmax(3.2em, max-content) repeat(6, minmax(0, 1fr)); column-gap: 6px; }
+  #generic-protein-viewer .gpv-contacts-table :is(thead, tbody, tr) { display: contents; }
+  #generic-protein-viewer .gpv-contacts-table :is(th, td) { display: block; min-width: 0; padding-inline: 0; overflow-wrap: normal; }
+  #generic-protein-viewer .gpv-contacts-table thead th { font-size: 0.82em; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+  #generic-protein-viewer .gpv-contacts-table thead th:last-child { display: none; }
+  #generic-protein-viewer .gpv-contacts-table tbody :is(th, td):not(.gpv-contacts-actions) { border-bottom: 0; padding-bottom: 2px; }
+  #generic-protein-viewer .gpv-contacts-table td.gpv-contacts-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px 6px; border-bottom: 1px solid var(--border); }
+  #generic-protein-viewer .gpv-contacts-table tbody tr:last-child td.gpv-contacts-actions { border-bottom: 0; }
   #generic-protein-viewer .gpv-copy-fallback { display: flex; align-items: flex-end; gap: 8px; margin-top: 6px; } #generic-protein-viewer .gpv-copy-fallback[hidden] { display: none; } #generic-protein-viewer .gpv-copy-fallback .form-label { flex: 1 1 auto; margin: 0; }
   #generic-protein-viewer .gpv-label-editor[hidden], #generic-protein-viewer .gpv-label-editor .btn[hidden] { display: none; }
   #generic-protein-viewer .gpv-label-editor-head { display: flex; align-items: center; gap: 6px; min-width: 0; }

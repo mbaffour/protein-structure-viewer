@@ -384,7 +384,7 @@ Definitions, as the viewer implements them (`src/js/29a-polar-interactions.js`) 
 `tests/reference.py` implements them again in Biopython from this text:
 
 - **Hydrogen bond (by geometry).** A donor N or O and an acceptor N or O in different residues and
-  not covalently bonded to each other, with donor–acceptor distance ≤ 3.5 Å, and both heavy-atom angles
+  not covalently bonded to each other, with donor–acceptor distance 2.2–3.5 Å, and both heavy-atom angles
   ≥ 90°: antecedent–donor···acceptor and donor···acceptor–antecedent (antecedent = a heavy atom
   covalently bonded to the donor / acceptor; if an atom has several, every one must satisfy it; an atom
   with no antecedent, such as a water O, skips its angle test). Roles for the 20 standard amino acids
@@ -394,12 +394,19 @@ Definitions, as the viewer implements them (`src/js/29a-polar-interactions.js`) 
   (acceptors); Cys SG and Met SD take no part. Standard nucleotides: a table for the bases, the ribose
   O2′ (both), O3′/O5′/O4′ (acceptors — but a free end's hydroxyl, an O3′ with no next phosphate bonded
   to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
-  both. Any other residue (ligand, modified residue): every N and O is both donor and acceptor, and the
-  row is marked "by element". The N-terminal N is a donor; it is also a cation for salt bridges.
+  both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
+  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P (or OP1/OP2/OP3) acceptors. Any other residue
+  (ligand, modified residue): every N and O is both donor and acceptor, and the row is marked "by
+  element". The N-terminal N is a donor; it is also a cation for salt bridges.
 - **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
-  with **Count histidine as charged** on — default off) within 4.0 Å of an anionic O (Asp OD1/OD2; Glu
-  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3). One salt bridge per residue pair,
-  reported at its shortest N–O distance, with those two atoms (Barlow & Thornton 1983 criterion).
+  with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
+  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of TPO, SEP and PTR;
+  in a residue read by element, an O whose only covalent neighbour is a P — a free phosphate O). One
+  salt bridge per residue pair, reported at its shortest N–O distance, with those two atoms (Barlow &
+  Thornton 1983 criterion).
+- Two N or O atoms closer than **2.2 Å** are neither a hydrogen bond nor a salt bridge (a clash, or an
+  ion missing between them); the bound is applied before either test, so such a pair is not a residue
+  pair's shortest salt bridge either.
 - A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
   acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to
   another residue's N (an amide cap, NH2) has an ordinary carbonyl O.
@@ -431,6 +438,21 @@ none of these runs or measured structures has a cap or a nucleic acid at an inte
 above is unchanged (re-run: the three runs 57, 61 and 61 comparisons within tolerance; 1BRS's 670
 interactions over all 21 chain pairs identical before and after). The new rules are checked on
 hand-made models in the suite (`[r53 LB1]`, `[r53 W3]`), where `reference.py` gives the same pairs.
+
+Stress round 4 added three rules to both implementations: the 2.2 Å lower bound, the phosphate oxygens
+of TPO, SEP and PTR as anions, and a by-element O bonded to nothing but one P as an anion. None of the
+three runs or 1BRS has a pair under 2.2 Å or a phosphate at the compared interfaces, and every number
+above is unchanged (re-run on the build with the new rules: 57, 61 and 61 comparisons within tolerance,
+the same tables line for line; `validate-experimental.mjs` all 20 checks, its tables identical). On the
+AlphaFold 3 AURKA–TPX2 fixture (`tests/fixtures/published/ipsae-aurka-tpx2`, model 0), `reference.py`'s
+`polar_interactions` gives, before → after: chain A with itself 304 hydrogen bonds and 16 salt bridges →
+299 and 19 (pThr161 O1P, O2P, O3P now salt bridges with Arg53 NH1 2.538 Å, Arg128 NH1 2.721 Å and
+Arg159 NH2 2.681 Å — five N–O hydrogen bonds folded into those three); AURKA–ATP (A–C) 9 and 0 → 7 and 1
+(Lys35 NZ – ATP O1A 2.970 Å a salt bridge; Asp147 OD2 – ATP O2B 1.952 Å, a missing Mg, no longer
+listed); AURKA–TPX2 (A–B) 12 and 3 and TPX2 with itself 22 and 0, unchanged. The viewer's
+`__viewerDebug.polarInteractions` gives the same lists for all four chain pairs — every atom-pair set
+identical, distances within 2 × 10⁻⁶ Å — and the suite checks the pT161 and ATP salt bridges
+(`[x4 FA4-7 I1]`).
 
 Beyond the pairs the validator compares, the two implementations were run against each other in pure
 node and Python on model 0 of each run and on the measured structures, chain pairs and single chains

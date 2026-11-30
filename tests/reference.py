@@ -251,7 +251,14 @@ print('msa', [(m['file'][-30:], m['sequences'], len(m['query'])) for m in out['m
 # Salt bridge: cationic N (LYS NZ, ARG NE/NH1/NH2, N-terminal N; HIS ND1/NE2 only with histidine
 # charged) within 4.0 A of an anionic O (ASP OD1/OD2, GLU OE1/OE2, C-terminal O/OXT, nucleotide
 # OP1/OP2/OP3), one per residue pair at its shortest N-O distance; a salt-bridged pair's cation-anion
-# atom pairs are not also hydrogen bonds.
+# atom pairs are not also hydrogen bonds. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as
+# any amino acid, the ester O (OG1, OG, OH) an acceptor, the phosphate O (O1P/O2P/O3P or OP1/OP2/OP3)
+# acceptors and anions. In a residue read by element, an O whose only covalent neighbour is a P is an
+# anion (a free phosphate O: ATP's O1A..O3G, not the bridging O3A/O3B). Two atoms closer than 2.2 A are
+# neither a hydrogen bond nor a salt bridge (tested before both, so not a pair's shortest salt bridge).
+POLAR_MIN = 2.2
+POLAR_PHOSPHATE = {'O1P', 'O2P', 'O3P', 'OP1', 'OP2', 'OP3'}
+POLAR_PHOSPHO = {'TPO': 'OG1', 'SEP': 'OG', 'PTR': 'OH'}
 POLAR_WATER = {'HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'}
 POLAR_SIDE = {'SER': {'OG': 'B'}, 'THR': {'OG1': 'B'}, 'TYR': {'OH': 'B'}, 'ASN': {'OD1': 'A', 'ND2': 'D'},
               'GLN': {'OE1': 'A', 'NE2': 'D'}, 'HIS': {'ND1': 'B', 'NE2': 'B'}, 'TRP': {'NE1': 'D'}, 'LYS': {'NZ': 'D'},
@@ -325,12 +332,18 @@ def polar_interactions(model, chain_a, chain_b, histidine_charged=False):
             if made:
                 made['cation'] = nm in POLAR_CATION.get(resn, set()) or (resn == 'HIS' and histidine_charged and nm in ('ND1', 'NE2'))
                 made['anion'] = nm in POLAR_ANION.get(resn, set())
+        elif resn in POLAR_PHOSPHO:
+            if nm == 'N': made = code('D')
+            elif nm in ('O', 'OXT') or nm == POLAR_PHOSPHO[resn]: made = code('A')
+            elif nm in POLAR_PHOSPHATE: made = code('A'); made['anion'] = True
         elif not ligand[rkey(res)] and resn in POLAR_NUC:
             c = POLAR_SUGAR.get(nm) or POLAR_BASES[POLAR_NUC[resn]].get(nm)
             if nm == "O3'" and not any(name(o) == 'P' and o.get_parent() is not res for o in antecedents(atom)): c = 'B'
             if nm == "O5'" and 'P' not in by_res[rkey(res)]: c = 'B'
             if c: made = code(c); made['anion'] = nm in ('OP1', 'OP2', 'OP3', 'O1P', 'O2P', 'O3P')
-        else: made = {'donor': True, 'acceptor': True, 'cation': False, 'anion': False, 'by_element': True}
+        else:
+            bonded = antecedents(atom) if el == 'O' else []
+            made = {'donor': True, 'acceptor': True, 'cation': False, 'anion': len(bonded) == 1 and element(bonded[0]) == 'P', 'by_element': True}
         if id(atom) in n_term: made = made or code('D'); made['donor'] = True; made['cation'] = True
         if id(atom) in c_term: made = made or code('A'); made['acceptor'] = True; made['anion'] = True
         return made
@@ -348,7 +361,7 @@ def polar_interactions(model, chain_a, chain_b, histidine_charged=False):
             if same and atoms.index(y) <= atoms.index(x): continue
             if x.get_parent() is y.get_parent(): continue
             d = dist(x, y)
-            if d > 4.0: continue
+            if d > 4.0 or d < POLAR_MIN: continue
             rx, ry = role(x), role(y)
             charged = (rx['cation'] and ry['anion']) or (ry['cation'] and rx['anion'])
             pair = tuple(sorted([rkey(x.get_parent()), rkey(y.get_parent())]))

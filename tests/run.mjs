@@ -5811,6 +5811,309 @@ await step('an interface\'s Highlight takes Annotate\'s Highlight colour, as eve
 });
 /* j2-block-B end */
 
+/* x4-block begin — stress round 4, fixer X: hydrogen bonds and salt bridges (FA4-…, FC4-1). Every step
+   name starts with [x4 so PSV_ONLY='\[x4' runs them all; each fails on 48808bd. Helpers are prefixed x4
+   (the p53/r53 helpers are declared further down the file). */
+const x4Analyse = async (fresh, cutoff = null) => {
+  if (cutoff !== null) await fresh.evaluate(value => { const field = document.querySelector('#gpv-interface-cutoff'); field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true })); }, String(cutoff));
+  await fresh.evaluate(() => document.querySelector('#gpv-interface-run').click());
+  await fresh.waitForFunction(() => document.querySelectorAll('#gpv-contacts-rows button').length > 0 && !document.querySelector('#gpv-interface-run').disabled, null, { timeout: 120000 });
+};
+const x4Row = (fresh, pair) => fresh.evaluate(pair => {
+  const tr = [...document.querySelectorAll('#gpv-contacts-rows tr')].find(row => row.querySelector('th').textContent.replace(/\s/g, '') === pair);
+  return tr ? { cells: [...tr.children].map(cell => cell.textContent.trim()), buttons: [...tr.querySelectorAll('button')].map(button => ({ text: button.textContent.trim(), disabled: button.disabled })) } : null;
+}, pair);
+const x4Press = (fresh, text, pair) => fresh.evaluate(([text, pair]) => {
+  const tr = [...document.querySelectorAll('#gpv-contacts-rows tr')].find(row => row.querySelector('th').textContent.replace(/\s/g, '') === pair);
+  [...tr.querySelectorAll('button')].find(button => button.textContent.trim() === text).click();
+}, [text, pair]);
+const x4Records = fresh => fresh.evaluate(() => window.__viewerDebug.measurementRecords().map(record => ({ id: record.id, interaction: record.interaction || null, color: record.color || null, text: record.text || '', atoms: record.points.map(point => point.chain + ':' + point.resi + ':' + point.atom).join(' ') })));
+const x4Count = records => records.filter(record => record.interaction === 'hbond').length + '/' + records.filter(record => record.interaction === 'salt').length;
+const x4Histidine = (fresh, on) => fresh.evaluate(on => { const box = document.querySelector('#gpv-interface-histidine'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); }, on);
+/* A download from a control on a tab that may not be showing: a script click, as the p53 steps do. */
+const x4Download = async (fresh, selector) => {
+  const download = fresh.waitForEvent('download', { timeout: 120000 });
+  await fresh.evaluate(selector => document.querySelector(selector).click(), selector);
+  return readFile(await (await download).path());
+};
+const x4Scene = (fresh, scene) => fresh.setInputFiles('#gpv-load-scene', { name: 'scene.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(scene)) });
+const x4Pdb = (name, rows) => ({ name, mimeType: 'chemical/x-pdb', buffer: Buffer.from(rows.map(([name, resn, chain, resi, xyz, element], index) => pdbAtom('ATOM', index + 1, name, resn, chain, resi, xyz, element)).join('\n') + '\nEND\n') });
+
+await step('[x4 FA4-1] An interaction line\'s atoms are its definition: its editor offers no Atoms picker (Name the atoms still works), and a scene record claiming a type its atoms do not make loads as a plain measurement', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    const point = (chain, resi, atom) => ({ model: '1brs.cif', chain, resi, atom });
+    await x4Scene(fresh, { type: 'protein-viewer-scene', schemaVersion: 1, models: [{ name: '1brs.cif' }], settings: { colorMode: 'element', background: 'white' },
+      measurements: [
+        { type: 'distance', interaction: 'hbond', color: '#0284c7', points: [point('A', 27, 'NZ'), point('D', 42, 'OG1')] },
+        /* Cα–Cα 7.8 Å "hydrogen bond": what the Atoms picker used to make of the line above. */
+        { type: 'distance', interaction: 'hbond', color: '#0284c7', points: [point('A', 27, 'CA'), point('D', 42, 'CA')] },
+        /* A histidine salt bridge drawn under the charged rule holds with the box off. */
+        { type: 'distance', interaction: 'salt', points: [point('A', 102, 'NE2'), point('D', 39, 'OD2')] },
+        /* A salt bridge between two hydroxyls is no salt bridge, and keeps a colour of its own. */
+        { type: 'distance', interaction: 'salt', color: '#16a34a', points: [point('A', 27, 'NZ'), point('D', 42, 'OG1')].reverse() }
+      ] });
+    await fresh.waitForTimeout(1200);
+    const records = await x4Records(fresh);
+    if (records.map(record => record.interaction || '').join() !== 'hbond,,salt,') throw new Error('scene read as ' + JSON.stringify(records.map(record => record.interaction)));
+    if (records[1].color !== null || records[3].color !== '#16a34a') throw new Error('colours after demotion: ' + JSON.stringify(records.map(record => record.color)));
+    const key = await fresh.evaluate(() => document.querySelector('#gpv-legend-key-text').value);
+    if (key !== 'Interactions: Hydrogen bond (blue, dashed line); Salt bridge (red, dashed line).') throw new Error('key: ' + key);
+    /* The hydrogen bond's editor: no Atoms; Name the atoms puts them in the text. */
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);
+    await fresh.evaluate(() => document.querySelectorAll('#gpv-measurement-list .gpv-entry [data-control="edit"]')[0].click()); await fresh.waitForTimeout(400);
+    const editor = await fresh.evaluate(() => ({ pair: document.querySelector('#gpv-measure-editor-pair-wrap').hidden, atoms: !document.querySelector('#gpv-measure-editor-atoms').hidden && !document.querySelector('#gpv-measure-editor').hidden }));
+    if (!editor.pair || !editor.atoms) throw new Error('hydrogen-bond editor: ' + JSON.stringify(editor));
+    await fresh.click('#gpv-measure-editor-atoms'); await fresh.waitForTimeout(100);
+    const named = await fresh.inputValue('#gpv-label-editor-text');
+    if (!/LYS27 · A NZ ↔ THR42 · D OG1/.test(named)) throw new Error('Name the atoms: ' + named);
+    await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(200);
+    /* The plain measurement's editor still offers it. */
+    await fresh.evaluate(() => document.querySelectorAll('#gpv-measurement-list .gpv-entry [data-control="edit"]')[1].click()); await fresh.waitForTimeout(400);
+    if (await fresh.evaluate(() => document.querySelector('#gpv-measure-editor-pair-wrap').hidden)) throw new Error('a plain measurement lost its Atoms picker');
+  } finally { await fresh.close(); }
+});
+
+await step('[x4 FA4-2] Count histidine as charged re-derives the drawn lines in one undo step and says what changed; an edited line keeps its text; the drawn counts then match the table and the card', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(fresh);
+    await x4Histidine(fresh, true); await fresh.waitForTimeout(400);
+    await x4Press(fresh, 'Show interactions', 'A–D'); await fresh.waitForTimeout(600);
+    if (x4Count(await x4Records(fresh)) !== '8/4') throw new Error('charged: ' + x4Count(await x4Records(fresh)));
+    /* Text on Arg83–Asp39, which is a salt bridge under both rules. */
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const record = d.measurementRecords().find(item => item.points.some(point => point.resi === 83 && point.atom === 'NH2')); record.text = 'kept'; });
+    const depth = await fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+    await x4Histidine(fresh, false); await fresh.waitForTimeout(600);
+    const said = await freshStatus(fresh);
+    if (!/His102–Asp39 is now a hydrogen bond/.test(said) || !/one undo step$/.test(said)) throw new Error('status: ' + said);
+    if ((await fresh.evaluate(() => window.__viewerDebug.rememberedSteps())) !== depth + 1) throw new Error('the redraw took more or less than one undo step');
+    const neutral = await x4Records(fresh);
+    const row = await x4Row(fresh, 'A–D');
+    if (x4Count(neutral) !== row.cells[5] + '/' + row.cells[6] || x4Count(neutral) !== '9/3') throw new Error('drawn ' + x4Count(neutral) + ', table ' + row.cells[5] + '/' + row.cells[6]);
+    if (!neutral.some(record => record.text === 'kept' && record.interaction === 'salt')) throw new Error('the edited line lost its text');
+    const his = neutral.find(record => record.atoms === 'A:102:NE2 D:39:OD2');
+    if (!his || his.interaction !== 'hbond' || his.color !== '#0284c7') throw new Error('His102 NE2–Asp39 OD2: ' + JSON.stringify(his));
+    await x4Press(fresh, 'Show interactions', 'A–D'); await fresh.waitForTimeout(400);
+    if (!/^Already drawn: 9 hydrogen bonds and 3 salt bridges between A and D · nothing added$/.test(await freshStatus(fresh))) throw new Error('second Show: ' + await freshStatus(fresh));
+    const legend = await fresh.evaluate(() => window.__viewerDebug.methodsText());
+    if (/histidine ND1 and NE2 counted as charged/.test(legend)) throw new Error('methods still say histidine is charged');
+    /* Undo puts the charged lines back in one step. */
+    await fresh.evaluate(() => document.querySelector('#gpv-undo').click()); await fresh.waitForTimeout(400);
+    if (x4Count(await x4Records(fresh)) !== '8/4') throw new Error('undo: ' + x4Count(await x4Records(fresh)));
+    await fresh.evaluate(() => document.querySelector('#gpv-redo').click()); await fresh.waitForTimeout(400);
+    /* A card's residue: Polar contacts on His102 under the neutral rule, then charged; a second press adds nothing. */
+    await fresh.evaluate(() => document.querySelector('#gpv-clear-measurements').click()); await fresh.waitForTimeout(300);
+    await j2Card(fresh, 'A:102');
+    await fresh.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await fresh.waitForTimeout(500);
+    const before = x4Count(await x4Records(fresh));
+    await x4Histidine(fresh, true); await fresh.waitForTimeout(600);
+    const after = x4Count(await x4Records(fresh));
+    if (before === after) throw new Error('the card\'s lines did not follow the rule: ' + before);
+    await fresh.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await fresh.waitForTimeout(400);
+    if (!/^Already drawn: .* from HIS102 · A · nothing added/.test(await freshStatus(fresh))) throw new Error('card after the rule: ' + await freshStatus(fresh));
+    console.log('       A–D 8/4 → 9/3 in one step; His102 card ' + before + ' → ' + after);
+  } finally { await fresh.close(); }
+});
+
+await step('[x4 FA4-3] A measurement made by hand between the same two atoms is adopted by Show interactions — it keeps its text and colour, the legend counts it — and Hide gives it back as a plain measurement', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(fresh);
+    await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const entry = d.entries()[0];
+      d.measurementRecords().push({ id: 9100, type: 'distance', text: 'mine', color: '#16a34a', points: [{ entryId: entry.id, chain: 'A', resi: 27, atom: 'NZ', index: null }, { entryId: entry.id, chain: 'D', resi: 42, atom: 'OG1', index: null }] });
+    });
+    await x4Press(fresh, 'Show interactions', 'A–D'); await fresh.waitForTimeout(600);
+    const said = await freshStatus(fresh);
+    if (!/^9 hydrogen bonds and 3 salt bridges drawn between A and D · 1 of them measured by hand before/.test(said)) throw new Error('status: ' + said);
+    const records = await x4Records(fresh);
+    const mine = records.find(record => record.id === 9100);
+    if (records.length !== 12 || !mine || mine.interaction !== 'hbond' || mine.text !== 'mine' || mine.color !== '#16a34a') throw new Error('records: ' + records.length + ' ' + JSON.stringify(mine));
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(300);
+    const sentence = await fresh.inputValue('#gpv-legend-text');
+    if (!/Dashed lines: 9 hydrogen bonds \(green, blue\) and 3 salt bridges \(red\) between chains A and D/.test(sentence) || /Measurements:/.test(sentence)) throw new Error('figure legend: ' + sentence);
+    await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(200);
+    await x4Press(fresh, 'Hide interactions', 'A–D'); await fresh.waitForTimeout(600);
+    const left = await x4Records(fresh);
+    if (left.length !== 1 || left[0].id !== 9100 || left[0].interaction || left[0].text !== 'mine' || left[0].color !== '#16a34a') throw new Error('after Hide: ' + JSON.stringify(left));
+    if (!/1 measured by hand stays as a plain measurement/.test(await freshStatus(fresh))) throw new Error('Hide status: ' + await freshStatus(fresh));
+  } finally { await fresh.close(); }
+});
+
+await step('[x4 FA4-5/11/13] The Interfaces table fits the panel with the chain pair in view of its actions, which sit under it; Hide interactions is pressable only while the pair has lines drawn', async () => {
+  for (const width of [1400, 600]) {
+    const fresh = await freshViewer([experimentalFile('1brs.cif')], { viewport: { width, height: 900 } });
+    try {
+      await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(200);
+      await x4Analyse(fresh);
+      const box = await fresh.evaluate(() => {
+        const wrap = document.querySelector('#gpv-contacts-wrap'); const table = wrap.querySelector('table');
+        const tr = [...document.querySelectorAll('#gpv-contacts-rows tr')].find(row => row.querySelector('th').textContent.replace(/\s/g, '') === 'A–D');
+        const pair = tr.querySelector('th').getBoundingClientRect(); const buttons = [...tr.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+        const panel = wrap.parentElement.getBoundingClientRect();
+        /* The pair and its six numbers on one line: the row is laid out across, not stacked. */
+        const tops = [...tr.children].slice(0, 7).map(cell => Math.round(cell.getBoundingClientRect().top));
+        return { tops, scroll: table.scrollWidth - wrap.clientWidth, wrapScroll: wrap.scrollWidth - wrap.clientWidth, panelLeft: panel.left, panelRight: panel.right, pairLeft: pair.left, pairBottom: pair.bottom, buttonTop: Math.min(...buttons.map(rect => rect.top)), buttonLeft: Math.min(...buttons.map(rect => rect.left)), buttonRight: Math.max(...buttons.map(rect => rect.right)), inner: innerWidth };
+      });
+      if (Math.max(...box.tops) - Math.min(...box.tops) > 2) throw new Error(width + ' px: the row is not laid out across: tops ' + box.tops.join(' '));
+      if (box.wrapScroll > 1 || box.scroll > 1) throw new Error(width + ' px: the table scrolls sideways by ' + Math.max(box.wrapScroll, box.scroll) + ' px');
+      if (box.buttonTop < box.pairBottom - 1) throw new Error(width + ' px: the actions are not under the pair: ' + JSON.stringify(box));
+      if (box.buttonRight > box.inner - 4 || box.buttonLeft < box.panelLeft - 1 || box.buttonRight > box.panelRight + 1) throw new Error(width + ' px: the actions leave the panel or touch the window edge: ' + JSON.stringify(box));
+      const fresh0 = await x4Row(fresh, 'A–B');
+      if (!fresh0.buttons.find(button => button.text === 'Hide interactions').disabled) throw new Error('Hide is pressable on a pair with nothing drawn');
+      const ad = await x4Row(fresh, 'A–D');
+      if (!ad.buttons.find(button => button.text === 'Hide interactions').disabled) throw new Error('Hide is pressable on A–D before anything is drawn');
+      await x4Press(fresh, 'Show interactions', 'A–D'); await fresh.waitForTimeout(500);
+      if ((await x4Row(fresh, 'A–D')).buttons.find(button => button.text === 'Hide interactions').disabled) throw new Error('Hide is not pressable after Show');
+      await fresh.evaluate(() => document.querySelector('#gpv-undo').click()); await fresh.waitForTimeout(400);
+      if (!(await x4Row(fresh, 'A–D')).buttons.find(button => button.text === 'Hide interactions').disabled) throw new Error('Hide stayed pressable after undo');
+      /* A real click on the row's Show (not a script click). */
+      const show = fresh.locator('#gpv-contacts-rows tr', { hasText: 'A – D' }).locator('button', { hasText: 'Show interactions' });
+      await show.click(); await fresh.waitForTimeout(500);
+      if (!/drawn between A and D/.test(await freshStatus(fresh))) throw new Error('a real click on Show: ' + await freshStatus(fresh));
+    } finally { await fresh.close(); }
+  }
+});
+
+await step('[x4 FA4-6] Interactions are searched whatever the contact cutoff: at 3.0 Å 1BRS lists A – C with 0 contacts and its salt bridge, and the interactions CSV keeps all 37 rows', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(fresh, 3.0);
+    const ac = await x4Row(fresh, 'A–C');
+    if (!ac || ac.cells[1] !== '0' || ac.cells[6] !== '1' || !ac.buttons.find(button => button.text === 'Highlight').disabled) throw new Error('A – C at 3.0 Å: ' + JSON.stringify(ac));
+    const state = await fresh.evaluate(() => document.querySelector('#gpv-interface-state').textContent);
+    if (!/^3 chain pairs in contact at 3\.0 Å · 1 more with hydrogen bonds or salt bridges only/.test(state)) throw new Error('state: ' + state);
+    const csv = (await x4Download(fresh, '#gpv-interface-polar-csv')).toString('utf8').split('\n');
+    if (csv.length - 1 !== 37) throw new Error('interactions CSV at 3.0 Å: ' + (csv.length - 1) + ' rows');
+  } finally { await fresh.close(); }
+});
+
+await step('[x4 FA4-7 I1] No hydrogen bond or salt bridge under 2.2 Å; phosphothreonine and a ligand\'s free phosphate O are anions; the interactions CSV carries pLDDT and PAE', async () => {
+  /* Lys NZ – Asp OD1 at 2.0 Å (a clash: nothing) and at 2.6 Å (a salt bridge); antecedents behind each. */
+  const pair = (chainA, chainB, gap, shift) => [['CE', 'LYS', chainA, 1, [-1.5 + shift, 0, 0], 'C'], ['NZ', 'LYS', chainA, 1, [shift, 0, 0], 'N'], ['OD1', 'ASP', chainB, 1, [gap + shift, 0, 0], 'O'], ['CG', 'ASP', chainB, 1, [gap + 1.25 + shift, 0, 0], 'C'], ['OD2', 'ASP', chainB, 1, [gap + 1.9 + shift, 1.1, 0], 'O']];
+  const fresh = await freshViewer([x4Pdb('x4_close.pdb', [...pair('A', 'B', 2.0, 0), ...pair('C', 'D', 2.6, 30)])]);
+  try {
+    const found = await fresh.evaluate(() => { const d = window.__viewerDebug; const id = d.entries()[0].id; const count = (a, b) => { const r = d.polarInteractions(id, a, b, false); return r.hbonds.length + '/' + r.salt_bridges.length; }; return { close: count('A', 'B'), fine: count('C', 'D') }; });
+    if (found.close !== '0/0' || found.fine !== '0/1') throw new Error(JSON.stringify(found));
+  } finally { await fresh.close(); }
+  const aurka = await freshViewer([join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_model_0.cif'), join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_full_data_0.json')]);
+  try {
+    await aurka.waitForTimeout(1500);
+    const hook = await aurka.evaluate(() => { const d = window.__viewerDebug; const id = d.entries()[0].id; return { aa: d.polarInteractions(id, 'A', 'A', false), ac: d.polarInteractions(id, 'A', 'C', false) }; });
+    const salts = hook.aa.salt_bridges.filter(row => row[1] === 161 || row[4] === 161).map(row => row.slice(0, 6).join(':')).sort();
+    if (salts.join() !== 'A:128:NH1:A:161:O2P,A:159:NH2:A:161:O3P,A:53:NH1:A:161:O1P') throw new Error('pThr161 salt bridges: ' + JSON.stringify(salts));
+    if (hook.ac.salt_bridges.map(row => row.slice(0, 6).join(':')).join() !== 'A:35:NZ:C:1:O1A') throw new Error('ATP salt bridges: ' + JSON.stringify(hook.ac.salt_bridges));
+    if ([...hook.ac.hbonds, ...hook.ac.salt_bridges].some(row => row[6] < 2.2)) throw new Error('a pair under 2.2 Å: ' + JSON.stringify(hook.ac.hbonds));
+    await aurka.click('[data-gpv-tab="confidence"]'); await aurka.waitForTimeout(200);
+    await x4Analyse(aurka);
+    const csv = (await x4Download(aurka, '#gpv-interface-polar-csv')).toString('utf8').split('\n');
+    if (csv[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab') throw new Error('header: ' + csv[0]);
+    const rows = csv.slice(1).map(csvCells);
+    if (rows.some(cells => Number(cells[10]) < 2.2)) throw new Error('the CSV carries a pair under 2.2 Å');
+    const atp = rows.find(cells => cells[5] === 'C' && cells[8] === 'O1A');
+    if (!atp || atp[9] !== 'salt bridge' || !/^\d+\.\d\d$/.test(atp[13]) || !/^\d+\.\d\d$/.test(atp[14]) || !/^\d+\.\d\d$/.test(atp[15])) throw new Error('Lys35–ATP row: ' + JSON.stringify(atp));
+  } finally { await aurka.close(); }
+  /* An experimental structure has no pLDDT or PAE: the three columns are blank. */
+  const crystal = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(crystal);
+    const rows = (await x4Download(crystal, '#gpv-interface-polar-csv')).toString('utf8').split('\n').slice(1).map(csvCells);
+    if (rows.some(cells => cells.length !== 16 || cells[13] || cells[14] || cells[15])) throw new Error('1BRS confidence columns: ' + JSON.stringify(rows[0]));
+  } finally { await crystal.close(); }
+});
+
+await step('[x4 FA4-9 I3] Polar contacts says how many of its lines lie beyond Within; Copy\'s interaction column names the atoms and distance', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await j2Set(fresh, '#gpv-near-cutoff', '2.6');
+    await j2Card(fresh, 'A:83');
+    await fresh.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await fresh.waitForTimeout(500);
+    const said = await freshStatus(fresh);
+    if (!/drawn from ARG83 · A .* · 3 beyond Within 2\.6 Å$/.test(said)) throw new Error('status: ' + said);
+    await j2Set(fresh, '#gpv-near-cutoff', '4.5');
+    await j2Card(fresh, 'D:39');
+    await fresh.evaluate(() => document.querySelector('#gpv-label-editor-contacts').click()); await fresh.waitForTimeout(400);
+    const copied = await fresh.evaluate(async () => {
+      navigator.clipboard.writeText = text => { window.__x4Copied = text; return Promise.resolve(); };
+      document.querySelector('#gpv-residue-contacts-copy').click();
+      await new Promise(done => setTimeout(done, 300));
+      return window.__x4Copied || document.querySelector('#gpv-copy-fallback-text').value;
+    });
+    const arg = copied.split('\n').find(line => line.split('\t')[1] === 'A' && line.split('\t')[2] === '83');
+    if (!arg || arg.split('\t')[7] !== 'salt bridge OD1–NH2 2.50 Å') throw new Error('Arg83 copy: ' + JSON.stringify(arg));
+    const his = copied.split('\n').find(line => line.split('\t')[1] === 'A' && line.split('\t')[2] === '102');
+    if (!his || his.split('\t')[7] !== 'H-bond OD2–NE2 2.81 Å') throw new Error('His102 copy: ' + JSON.stringify(his));
+  } finally { await fresh.close(); }
+  /* A ligand is never in the Contacts list, at any distance: Lys35's salt bridge to ATP (2.97 Å) is not
+     "beyond Within", it is a ligand. */
+  const aurka = await freshViewer([join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_model_0.cif')]);
+  try {
+    await aurka.waitForTimeout(1000);
+    await j2Card(aurka, 'A:35');
+    await aurka.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await aurka.waitForTimeout(500);
+    const said = await freshStatus(aurka);
+    if (/beyond Within/.test(said) || !/ · 1 with a ligand or ion, which the Contacts list does not show$/.test(said)) throw new Error('Lys35: ' + said);
+  } finally { await aurka.close(); }
+});
+
+await step('[x4 FA4-12] Dashed and Show value say what they did; the row tooltip of a predicted interaction gives both pLDDTs and the PAE', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(fresh);
+    await x4Press(fresh, 'Show interactions', 'A–D'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);
+    await fresh.evaluate(() => { const box = document.querySelector('#gpv-measurement-list .gpv-entry [data-control="dashed"]'); box.click(); });
+    await fresh.waitForTimeout(200);
+    if (await freshStatus(fresh) !== 'Hydrogen bond line solid') throw new Error('Dashed: ' + await freshStatus(fresh));
+    await fresh.evaluate(() => { const box = document.querySelector('#gpv-measurement-list .gpv-entry [data-control="showValue"]'); box.click(); });
+    await fresh.waitForTimeout(200);
+    if (await freshStatus(fresh) !== 'Hydrogen bond value hidden — with no text it is drawn as its line alone') throw new Error('Show value: ' + await freshStatus(fresh));
+  } finally { await fresh.close(); }
+  const aurka = await freshViewer([join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_model_0.cif'), join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_full_data_0.json')]);
+  try {
+    await aurka.waitForTimeout(1500);
+    await aurka.click('[data-gpv-tab="confidence"]'); await aurka.waitForTimeout(200);
+    await x4Analyse(aurka);
+    await x4Press(aurka, 'Show interactions', 'A–B'); await aurka.waitForTimeout(600);
+    const title = await aurka.evaluate(() => document.querySelector('#gpv-measurement-list .gpv-entry-source').title);
+    if (!/· pLDDT \d+\.\d and \d+\.\d · PAE \d+\.\d Å \(the larger of the two directions\)$/.test(title)) throw new Error('tooltip: ' + title);
+  } finally { await aurka.close(); }
+});
+
+await step('[x4 FC4-1] A line with an end on a hidden chain is not drawn, its row says why, and the legend and key count only what is drawn', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await x4Analyse(fresh);
+    await x4Press(fresh, 'Show interactions', 'B–E'); await fresh.waitForTimeout(600);
+    /* And a plain measurement to chain B. */
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const entry = d.entries()[0]; d.measurementRecords().push({ id: 9200, type: 'distance', points: [{ entryId: entry.id, chain: 'B', resi: 27, atom: 'CA', index: null }, { entryId: entry.id, chain: 'E', resi: 39, atom: 'CA', index: null }] }); });
+    const drawn = () => fresh.evaluate(() => ({ labels: (window.__viewerDebug.viewer.labels || []).filter(label => / Å/.test(label.text || '')).length, legend: window.__viewerDebug.legendItems('figure'), key: document.querySelector('#gpv-legend-key-text').value, methods: window.__viewerDebug.methodsText() }));
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);
+    const before = await drawn();
+    if (before.labels < 13 || !before.legend) throw new Error('before hiding: ' + JSON.stringify(before).slice(0, 200));
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(200);
+    await fresh.uncheck('input[aria-label="Show chain B"]'); await fresh.waitForTimeout(800);
+    const after = await drawn();
+    if (after.labels !== 0) throw new Error(after.labels + ' measurement values still drawn with chain B hidden');
+    if (after.legend !== null || /Hydrogen bond|Salt bridge/.test(after.key) || /Hydrogen bonds and salt bridges/.test(after.methods)) throw new Error('still keyed: ' + JSON.stringify({ legend: after.legend, key: after.key }));
+    /* The other end's side chain goes back to the model's style: barstar Asp39 · E's CG has no stick now. */
+    const stuck = await fresh.evaluate(() => { const atom = window.__viewerDebug.entries()[0].atoms.find(item => item.chain === 'E' && item.resi === 39 && item.atom === 'CG'); return Boolean(atom && atom.style && atom.style.stick); });
+    if (stuck) throw new Error('Asp39 · E kept its interaction sticks with chain B hidden');
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);
+    const rows = await fresh.evaluate(() => [...document.querySelectorAll('#gpv-measurement-list .gpv-entry')].map(row => ({ undrawn: row.classList.contains('is-undrawn'), tag: row.querySelector('.gpv-entry-source').dataset.undrawn, title: row.title })));
+    if (rows.length < 13 || rows.some(row => !row.undrawn || row.tag !== 'not drawn — chain B is hidden' || !/^Chain B is hidden/.test(row.title))) throw new Error('rows: ' + JSON.stringify(rows.slice(-2)));
+    await fresh.evaluate(() => document.querySelector('#gpv-measurement-list .gpv-entry [data-control="show"]').click()); await fresh.waitForTimeout(200);
+    if (!/^Chain B is hidden/.test(await freshStatus(fresh))) throw new Error('Show on the row: ' + await freshStatus(fresh));
+    /* Shown again, everything comes back. */
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(200);
+    await fresh.check('input[aria-label="Show chain B"]'); await fresh.waitForTimeout(800);
+    if ((await drawn()).labels < 14) throw new Error('not every line drawn again once chain B is shown: ' + (await drawn()).labels);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* x4-block end */
+
 group('confidence');
 await tab('confidence');
 await step('the metrics table has a row per model', async () => {
@@ -9702,7 +10005,7 @@ await step('Interfaces counts 9 hydrogen bonds and 3 salt bridges between barnas
     const polar = await polarDownload;
     if (polar.suggestedFilename() !== 'interface-interactions.csv') throw new Error('interactions CSV named ' + polar.suggestedFilename());
     const polarLines = (await readFile(await polar.path(), 'utf8')).split('\n');
-    if (polarLines[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element') throw new Error('interactions CSV header: ' + polarLines[0]);
+    if (polarLines[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab') throw new Error('interactions CSV header: ' + polarLines[0]);
     const polarRows = polarLines.slice(1).map(csvCells);
     const adRows = polarRows.filter(cells => cells[1] === 'A' && cells[5] === 'D');
     if (adRows.length !== 12 || adRows.filter(cells => cells[9] === 'salt bridge').length !== 3) throw new Error('interactions CSV A–D: ' + adRows.length + ' rows');
@@ -9793,7 +10096,7 @@ await step('The residue card tags barstar Asp39’s contacts — salt bridges to
     });
     const header = copied.split('\n')[0].split('\t');
     const argLine = copied.split('\n').find(line => line.split('\t')[1] === 'A' && line.split('\t')[2] === '83');
-    if (header.join() !== 'residue,chain,resi,resn,closest_distance,closest_atoms,bond,interaction,ca_distance' || !argLine || argLine.split('\t')[7] !== 'salt bridge') throw new Error('copy: ' + JSON.stringify([header, argLine]));
+    if (header.join() !== 'residue,chain,resi,resn,closest_distance,closest_atoms,bond,interaction,ca_distance' || !argLine || argLine.split('\t')[7] !== 'salt bridge OD1–NH2 2.50 Å') throw new Error('copy: ' + JSON.stringify([header, argLine]));
     const before = (await p53Records(fresh)).length;
     await fresh.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await fresh.waitForTimeout(600);
     const said = await freshStatus(fresh);
@@ -10027,7 +10330,7 @@ await step('[r53 LB2] The histidine rule travels with the figure: a scene drawn 
     const methods = await third.evaluate(() => window.__viewerDebug.methodsText());
     await third.click('[data-gpv-tab="publish"]'); await third.click('#gpv-figure-legend'); await third.waitForTimeout(300);
     const legend = await third.inputValue('#gpv-legend-text');
-    if (!/histidine ND1 and NE2 counted as charged/.test(methods) || !/N–O ≤ 4\.0 Å between charged groups, histidine counted as charged\)/.test(legend)) throw new Error('an old scene with a His salt bridge: ' + (methods.match(/\(histidine[^;]*;/) || [''])[0] + ' · ' + (legend.match(/by geometry \([^)]*\)/) || [''])[0]);
+    if (!/histidine ND1 and NE2 counted as charged/.test(methods) || !/N–O 2\.2–4\.0 Å between charged groups, histidine counted as charged\)/.test(legend)) throw new Error('an old scene with a His salt bridge: ' + (methods.match(/\(histidine[^;]*;/) || [''])[0] + ' · ' + (legend.match(/by geometry \([^)]*\)/) || [''])[0]);
     console.log('       scene histidineCharged ' + scene.settings.histidineCharged + ' · remembered over a reload · old scene: ' + (legend.match(/by geometry \([^)]*\)/) || [''])[0]);
   } finally { await third.close(); }
 });

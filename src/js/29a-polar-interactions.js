@@ -15,7 +15,12 @@
      anionic); hydrogen bonds between its other atoms still are. A chain's N-terminal N is a cation
      and its C-terminal O and OXT anions unless the end is capped (bonded to another residue); a
      nucleotide's free 3′ or 5′ hydroxyl donates as well as accepts, and every free phosphate O
-     (OP1, OP2, a 5′ phosphate's OP3) is an anion.
+     (OP1, OP2, a 5′ phosphate's OP3) is an anion. So is every phosphate O of a phosphorylated amino
+     acid — TPO, SEP, PTR, by atom name (polarPhosphoSide) — and, in a residue read by element (a
+     ligand), an O bonded to one heavy atom only, a P: ATP's O1A–O3G, not its bridging O3A or O3B.
+     Two atoms closer than 2.2 Å (polarMinimumDistance) are neither: no hydrogen bond or salt bridge is
+     that short, and such a pair is a clash or a missing ion between them (an AlphaFold 3 ATP O2B
+     1.95 Å from an Asp OD2 whose Mg was not placed).
 
      Covalent bonds are read from geometry, as the residue card's peptide-bond tag is (04c
      contactBond): two heavy atoms of one residue within 1.9 Å, or the backbone link between two
@@ -28,6 +33,10 @@
   const polarHbondCutoff = 3.5;
   const polarSaltCutoff = 4.0;
   const polarBondLength = 1.9;
+  /* Closer than this, two N or O atoms are no hydrogen bond or salt bridge (the shortest real ones,
+     a short strong O–H···O, are about 2.4 Å). Applied before either test, so a clash is not taken as a
+     residue pair's shortest salt bridge either. */
+  const polarMinimumDistance = 2.2;
   /* More drawn at once than this and the values go: the lines alone say where they are. The type
      colours and names are polarTypeColor and polarTypeName (29), functions so that the legend and the
      measurement drawing, which can run before this part has, may ask for them at any time. */
@@ -55,6 +64,11 @@
      are hydroxyls that donate as well (polarRole): a 3′ end's O3′ (no P of the next residue bonded to
      it) and a 5′ end's O5′ (its residue has no P). */
   const polarNucleotideBackbone = { "O2'": 'B', "O3'": 'A', "O4'": 'A', "O5'": 'A', OP1: 'A', OP2: 'A', OP3: 'A', O1P: 'A', O2P: 'A', O3P: 'A' };
+  /* Phosphorylated amino acids, by atom name: the ester O accepts, the three phosphate O are anions
+     (acceptors), so a pThr–Arg pair is a salt bridge. The older OP1/OP2/OP3 names are the same atoms.
+     Backbone N, O and OXT as for any amino acid (polarRole). */
+  const polarPhosphateOxygens = { O1P: 'A', O2P: 'A', O3P: 'A', OP1: 'A', OP2: 'A', OP3: 'A' };
+  const polarPhosphoSide = { TPO: { OG1: 'A', ...polarPhosphateOxygens }, SEP: { OG: 'A', ...polarPhosphateOxygens }, PTR: { OH: 'A', ...polarPhosphateOxygens } };
   const polarCations = { LYS: ['NZ'], ARG: ['NE', 'NH1', 'NH2'] };
   const polarHistidineCations = ['ND1', 'NE2'];
   const polarAnions = { ASP: ['OD1', 'OD2'], GLU: ['OE1', 'OE2'] };
@@ -127,6 +141,8 @@
      coordinates) or were let go (03 releaseHiddenModels). The next search builds a new one. */
   function polarForget(entry) {
     if (entry) entry.polarCache = null;
+    /* The context a record's type is checked against (29 polarRecordHolds) is binned the same way. */
+    polarRecordHolds.cache = null;
   }
 
   /* An N or O atom's part: { donor, acceptor, cation, anion, byElement }, or null when it takes none
@@ -150,13 +166,23 @@
           made.cation = Boolean(polarCations[resn] && polarCations[resn].includes(name)) || (resn === 'HIS' && context.histidineCharged && polarHistidineCations.includes(name));
           made.anion = Boolean(polarAnions[resn] && polarAnions[resn].includes(name));
         }
+      } else if (polarPhosphoSide[resn]) {
+        /* A phosphorylated residue, bonded into its chain or not. */
+        const side = polarPhosphoSide[resn];
+        if (name === 'N') made = role('D');
+        else if (name === 'O' || name === 'OXT') made = role('A');
+        else if (side[name]) { made = role(side[name]); made.anion = Boolean(polarPhosphateOxygens[name]); }
       } else if (!atom.hetflag && polarNucleotideBase[resn]) {
         let code = polarNucleotideBackbone[name] || polarBases[polarNucleotideBase[resn]][name];
         /* A free end's hydroxyl: O3′ with no next residue's P bonded to it, O5′ of a residue with no P. */
         if (name === "O3'" && !polarAntecedents(atom, context).some(other => polarAtomName(other) === 'P' && polarResidueKey(other) !== polarResidueKey(atom))) code = 'B';
         if (name === "O5'" && !(context.residues.get(polarResidueKey(atom)) || []).some(other => polarAtomName(other) === 'P')) code = 'B';
         if (code) { made = role(code); made.anion = polarPhosphateAnions.includes(name); }
-      } else made = { donor: true, acceptor: true, cation: false, anion: false, byElement: true };
+      } else {
+        /* By element. A phosphate's O bonded to nothing but its P is an anion: a free phosphate O. */
+        const bonded = element === 'O' ? polarAntecedents(atom, context) : [];
+        made = { donor: true, acceptor: true, cation: false, anion: bonded.length === 1 && atomElement(bonded[0]) === 'P', byElement: true };
+      }
       /* The chain's ends, whatever the residue: its N-terminal N is a donor and a cation (PRO's too),
          its C-terminal O and OXT acceptors and anions. */
       if (context.nTermini.has(atom)) { made = made || role('D'); made.donor = true; made.cation = true; }
@@ -215,7 +241,7 @@
     const context = options.context || polarContext(same ? atomsA : atomsA.concat(atomsB), options);
     const sideA = polarPick(atomsA, context); const sideB = same ? sideA : polarPick(atomsB, context);
     const grid = spatialGrid(sideB.map(item => item.atom), polarSaltCutoff);
-    const hbondLimit = polarHbondCutoff * polarHbondCutoff; const saltLimit = polarSaltCutoff * polarSaltCutoff;
+    const hbondLimit = polarHbondCutoff * polarHbondCutoff; const saltLimit = polarSaltCutoff * polarSaltCutoff; const minimumLimit = polarMinimumDistance * polarMinimumDistance;
     const hbonds = []; const salts = new Map();
     sideA.forEach((first, indexA) => {
       const keyA = polarResidueKey(first.atom);
@@ -225,7 +251,7 @@
         const keyB = polarResidueKey(second.atom);
         if (keyB === keyA) return;
         const d2 = squaredDistance(first.atom, second.atom);
-        if (d2 > saltLimit) return;
+        if (d2 > saltLimit || d2 < minimumLimit) return;
         const distance = Math.sqrt(d2);
         const byElement = first.role.byElement || second.role.byElement;
         const pairKey = keyA < keyB ? keyA + '>' + keyB : keyB + '>' + keyA;

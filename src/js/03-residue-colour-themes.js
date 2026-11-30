@@ -1199,7 +1199,8 @@
     const active = onScreen ? activeMeasurementRecord() : null;
     const hovered = onScreen ? measurementHover : null;
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shownIds.has(point.entryId))) return;
+      /* Not on a hidden chain either (04 measurementDrawnIn): a line to nothing, with its value. */
+      if (!measurementDrawnIn(record, shownIds)) return;
       const points = record.points.map(resolvePoint);
       if (points.some(point => !point)) return;
       const color = measurementColor(record) || '#e11d48';

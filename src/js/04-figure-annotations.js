@@ -296,23 +296,49 @@
     remember(what);
     if (on) delete record[field]; else record[field] = false;
     measurementChanged(record);
+    /* Each toggle says what it did, rather than leave the last edit's words in the status line. */
+    const name = record.interaction ? polarTypeName(record.interaction) : 'Measurement';
+    if (field === 'dashed') updateStatus(name + ' line ' + (on ? 'dashed' : 'solid'));
+    else if (field === 'showValue') updateStatus(name + ' value ' + (on ? 'shown' : 'hidden') + (!on && record.interaction && !String(record.text || '').trim() ? ' — with no text it is drawn as its line alone' : !on && !String(record.text || '').trim() ? ' — with no text the value is still written' : ''));
+  }
+
+  /* The first end of a measurement on a chain its model hides — { entry, chain } — or null. Hiding a
+     chain hides it everywhere (USAGE), so a line to it is not drawn either: one rule for every
+     measurement, a hydrogen bond or a distance made by hand. */
+  function measurementHiddenChain(record) {
+    for (const point of record.points) {
+      const entry = entryById(point.entryId);
+      if (entry && (entry.hiddenChains || []).includes(point.chain || '')) return { entry, chain: point.chain || '' };
+    }
+    return null;
+  }
+
+  /* Whether a view that shows the models `shownIds` draws a measurement: each of its points in one of
+     them and none on a hidden chain. Every drawer and every count of what is drawn asks this — the
+     screen, the PNG (drawMeasurements), the legend and key (29), the hit-testing below. */
+  function measurementDrawnIn(record, shownIds) {
+    return record.points.every(point => shownIds.has(point.entryId)) && !measurementHiddenChain(record);
   }
 
   /* Why a measurement is not drawn on any view, or null when it is: a model it joins is hidden (One at a
      time shows one model; a switch can hide any), or, in the synchronized multi-view, its models are in
-     different panels — each panel draws only what lies within its own model. A row's Show and arrows
-     used to answer for a measurement no one could see: the camera went to empty space and the status
-     said "Measurement text moved right". */
+     different panels — each panel draws only what lies within its own model — or an end is on a hidden
+     chain. A row's Show and arrows used to answer for a measurement no one could see: the camera went to
+     empty space and the status said "Measurement text moved right". */
   function measurementUndrawnReason(record) {
     const ids = [...new Set(record.points.map(point => point.entryId))];
     const entries = ids.map(entryById);
     if (entries.some(entry => !entry)) return 'Its model is no longer loaded';
+    const chainReason = () => {
+      const hidden = measurementHiddenChain(record); if (!hidden) return null;
+      return 'Chain ' + (hidden.chain || '(blank)') + (structures.length > 1 ? ' of ' + displayName(hidden.entry) : '') + ' is hidden — this measurement is not drawn until it is shown (Models → Composition)';
+    };
     const shown = new Set(displayedEntries().map(entry => entry.id));
-    if (ids.every(id => shown.has(id))) return null;
+    if (ids.every(id => shown.has(id))) return chainReason();
     const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0;
     const inPanel = id => comparePanels.some(panel => panel.entryId === id);
     if (comparing) {
-      if (ids.length === 1 && inPanel(ids[0])) return null;
+      if (ids.length === 1 && inPanel(ids[0])) return chainReason();
       if (ids.every(id => shown.has(id) || inPanel(id))) return 'It joins models in different panels, so no panel draws it — show them in one view (Overlay) to see it';
     }
     const hidden = entries.find(entry => !shown.has(entry.id) && !(comparing && inPanel(entry.id)));
@@ -327,7 +353,9 @@
       row.classList.toggle('is-undrawn', Boolean(reason));
       const where = row.querySelector('.gpv-entry-source');
       if (reason) row.title = reason; else row.removeAttribute('title');
-      if (where) where.dataset.undrawn = reason ? 'not drawn' : '';
+      /* "not drawn", or "not drawn — chain B is hidden" when that is why. */
+      const chain = reason ? measurementHiddenChain(record) : null;
+      if (where) where.dataset.undrawn = reason ? 'not drawn' + (chain && /^Chain /.test(reason) ? ' — chain ' + (chain.chain || '(blank)') + ' is hidden' : '') : '';
     });
   }
 
@@ -383,6 +411,8 @@
   }
 
   function renderMeasurementList() {
+    /* A record that claims a type its atoms do not make is read as a plain measurement (29). */
+    polarSettleRecords();
     const list = root.querySelector('#gpv-measurement-list');
     const kept = rememberListFocus(list);
     list.replaceChildren();
@@ -413,6 +443,8 @@
          regression suite reads off the end of it. */
       const where = document.createElement('span'); where.className = 'gpv-entry-name gpv-entry-source text-small';
       where.textContent = measurementRowText(record);
+      /* A predicted interaction's confidence — both residues' pLDDT and their PAE (29) — on hover. */
+      const sure = polarConfidenceText(record); if (sure) where.title = measurementRowText(record) + ' · ' + sure;
       copy.append(text, where);
       const tools = document.createElement('span'); tools.className = 'gpv-edit-tools';
       const color = document.createElement('input'); color.className = 'form-control form-control-color'; color.type = 'color';
@@ -484,6 +516,7 @@
     });
     restoreListFocus(list, kept);
     markUndrawnMeasurements();
+    polarRefreshHideButtons();
   }
 
   function openMeasurementEditorFromRow(record) {
@@ -572,6 +605,8 @@
      choice is not one-way. The record keeps its id, its text, its offset and its colour — only the
      atoms change. */
   function repointMeasurement(record, choice) {
+    /* A hydrogen bond's or salt bridge's atoms are what it is: the editor offers no Atoms for one. */
+    if (record.interaction) { updateStatus(polarTypeName(record.interaction) + ' joins the atoms that make it — its atoms cannot be changed'); return; }
     const pair = measurementPairState(record);
     if (!pair || pair.state === choice) return;
     let points = null;
@@ -612,7 +647,8 @@
     if (color.value !== wanted) color.value = wanted;
     const colourDefault = host.querySelector('#gpv-measure-editor-color-default');
     colourDefault.disabled = !measurementColourChanged(record); colourDefault.title = measurementDefaultTitle(record);
-    const pair = measurementPairState(record);
+    /* Not for a hydrogen bond or salt bridge: its atoms are its definition (Name the atoms still works). */
+    const pair = record.interaction ? null : measurementPairState(record);
     const wrap = host.querySelector('#gpv-measure-editor-pair-wrap');
     const select = host.querySelector('#gpv-measure-editor-pair');
     wrap.hidden = !pair;
@@ -788,7 +824,7 @@
       items.push({ kind: 'annotation', record, position, text: record.text || pointName(record.points[0]), size: 13 * record.size });
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shown.has(point.entryId))) return;
+      if (!measurementDrawnIn(record, shown)) return;
       const position = canvasTextPoint('measurement', record); if (!position) return;
       /* A hydrogen bond or salt bridge drawn without its value has no text to hit or move. */
       const text = measurementLabelText(record); if (!text) return;

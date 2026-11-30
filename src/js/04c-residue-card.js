@@ -694,8 +694,14 @@
 
   function contactsText(found) {
     const lines = [['residue', 'chain', 'resi', 'resn', 'closest_distance', 'closest_atoms', 'bond', 'interaction', 'ca_distance'].join('\t')];
-    found.rows.forEach(row => lines.push([contactRowName(row), row.chain, residueNumber(row), row.resn, row.closest === null ? '' : row.closest.toFixed(3), row.atomA + '–' + row.atomB, row.bond || '', contactInteractionText(row), row.ca === null ? '' : row.ca.toFixed(3)].join('\t')));
+    found.rows.forEach(row => lines.push([contactRowName(row), row.chain, residueNumber(row), row.resn, row.closest === null ? '' : row.closest.toFixed(3), row.atomA + '–' + row.atomB, row.bond || '', contactInteractionDetail(row), row.ca === null ? '' : row.ca.toFixed(3)].join('\t')));
     return lines.join('\n');
+  }
+
+  /* Copy's interaction column: each interaction with its atoms (this residue's first) and distance —
+     "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å" — salt bridges first, '' with none. */
+  function contactInteractionDetail(row) {
+    return ['salt', 'hbond'].flatMap(type => (row.interactions || []).filter(item => item.type === type).map(item => (type === 'salt' ? 'salt bridge ' : 'H-bond ') + item.atomA + '–' + item.atomB + ' ' + item.distance.toFixed(2) + ' Å')).join('; ');
   }
 
   /* "salt bridge", "H-bond", "salt bridge; H-bond" or '' — the tags a contacts row carries. */
@@ -718,7 +724,22 @@
   function drawCardPolarContacts() {
     const picked = cardResidue();
     if (!picked) { updateStatus('That residue’s model is no longer loaded'); return; }
-    drawPolarInteractions(picked.entry, residuePolarInteractions(picked.entry, picked.chain, picked.resi, picked.icode), 'from ' + picked.name);
+    const list = residuePolarInteractions(picked.entry, picked.chain, picked.resi, picked.icode);
+    /* The Contacts list stops at Annotate → Within; a salt bridge can reach 4.0 Å. Say how many of the
+       lines join a residue the list does not show, so the two are not read as disagreeing. */
+    const beyond = polarBeyondWithin(picked, list);
+    drawPolarInteractions(picked.entry, list, 'from ' + picked.name, (beyond.count ? ' · ' + beyond.count + ' beyond Within ' + beyond.cutoff + ' Å' : '') + (beyond.ligand ? ' · ' + beyond.ligand + ' with a ligand or ion, which the Contacts list does not show' : ''));
+  }
+
+  /* How many of a residue's interactions join a residue its contacts list (Within) leaves out: a
+     polymer residue beyond Within (`count`), and a ligand or ion (`ligand`), which the list never shows
+     at any distance (10 nearbyResidues takes polymer residues only). */
+  function polarBeyondWithin(picked, list) {
+    const near = nearbyResidues({ entry: picked.entry, mode: 'residue', residue: { chain: picked.chain, resi: picked.resi, icode: picked.icode } });
+    if (!near || near.error) return { count: 0, ligand: 0, cutoff: null };
+    const listed = new Set(near.residues.map(item => (item.chain || '') + '|' + item.resi + '|' + insertionCodeOf(item)));
+    const ligand = list.filter(item => item.b.hetflag).length;
+    return { count: list.filter(item => !item.b.hetflag && !listed.has((item.b.chain || '') + '|' + item.b.resi + '|' + insertionCodeOf(item.b))).length, ligand, cutoff: near.cutoff };
   }
 
   async function copyContactsFromCard() {

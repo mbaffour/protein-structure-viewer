@@ -730,7 +730,10 @@ bridges** (next section), and the interface CSV ends with the same two counts (`
 ### Hydrogen bonds and salt bridges
 
 The same press of **Analyse interfaces** finds the hydrogen bonds and salt bridges between every pair
-of chains in contact. They show in three places:
+of chains, searched to their own limits whatever the contact cutoff: a pair with a salt bridge at
+3.9 Å and nothing closer is listed at a 3.0 Å cutoff with 0 contacts and its interactions counted, and
+the status says so ("3 chain pairs in contact at 3.0 Å · 1 more with hydrogen bonds or salt bridges
+only"). They show in three places:
 
 1. **Confidence → Interfaces.** Each row counts them and has **Show interactions**: one press, one undo
    step, draws every hydrogen bond (blue, `#0284c7`) and salt bridge (red, `#dc2626`) of the pair as a
@@ -739,11 +742,22 @@ of chains in contact. They show in three places:
    bond); a proline keeps its ring, and a nucleotide or ligand is drawn whole. The
    status says what was drawn ("9 hydrogen bonds and 3 salt bridges drawn between A and D"); a second
    press adds nothing and says so; when one press adds more than 40 lines they are drawn without their
-   values (lines already drawn do not count; a row's *Show value* brings one back). **Hide interactions** removes that pair's interaction lines and
-   nothing else, in one undo step. **Download interactions CSV** writes one row per interaction of every
-   analysed pair: `model, chain_a, resi_a, resn_a, atom_a, chain_b, resi_b, resn_b, atom_b, type,
-   distance_angstrom, donor, by_element` — `donor` is `a`, `b` or `either` (for a salt bridge, the
-   cation). **Count histidine as charged** recounts the table at once; it is remembered as a
+   values (lines already drawn do not count; a row's *Show value* brings one back). A distance you
+   measured by hand between the same two atoms becomes that interaction: it keeps its text, colour and
+   offset, counts in the legend, and **Hide interactions** gives it back as a plain measurement.
+   **Hide interactions** removes that pair's interaction lines and nothing else, in one undo step; it can
+   be pressed only while the pair has lines drawn. A row's three actions sit on a line of their own
+   under its numbers, so the table fits the side panel. **Download interactions CSV** writes one row per
+   interaction of every analysed pair: `model, chain_a, resi_a, resn_a, atom_a, chain_b, resi_b, resn_b,
+   atom_b, type, distance_angstrom, donor, by_element, plddt_a, plddt_b, pae_ab` — `donor` is `a`, `b`
+   or `either` (for a salt bridge, the cation); for a prediction, `plddt_a`/`plddt_b` are each residue's
+   pLDDT (its Cα, a nucleotide's C1′, a ligand atom's own) and `pae_ab` the PAE between the two residues,
+   the larger of the two directions; the three are blank for a model without them (an experimental
+   structure). A drawn line's row shows the same on hover. **Count histidine as charged** recounts the
+   table at once and works out the lines already drawn again under the new rule, in one undo step: a
+   pair drawn with Show interactions is drawn as the pair is now, a residue drawn with Polar contacts as
+   the residue is now, and the status says what changed ("His102–Asp39 is now a hydrogen bond"); a line
+   that stays keeps its text, colour and offset. The box is remembered as a
    preference and saved in scenes, sessions and share links, and the figure legend and the methods text
    say histidine was counted as charged while the box is on or any drawn salt bridge has a histidine at
    an end. **Align visible** or **Restore coordinates** on the analysed model dims the table and says
@@ -751,22 +765,31 @@ of chains in contact. They show in three places:
    search for that model starts from where its atoms now are.
 2. **The residue card's Contacts list** tags each contact that makes one: *H-bond* or *salt bridge*,
    whose tooltip names the two atoms and their distance (the closest-atom column still gives the
-   closest heavy-atom pair). **Copy** gains an `interaction` column after `bond`. **Polar contacts** on
-   the card draws this residue's hydrogen bonds and salt bridges as Show interactions does.
+   closest heavy-atom pair). **Copy** gains an `interaction` column after `bond` that names each one's
+   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å".
+   **Polar contacts** on the card draws this residue's hydrogen bonds and salt bridges as Show
+   interactions does; the Contacts list stops at Annotate → Within, so when some of the lines join a
+   residue beyond it the status says how many ("… · 3 beyond Within 2.6 Å"), and it names the lines to a
+   ligand or ion apart, since the list never shows those.
 3. **Measurements.** Each one is an ordinary measurement: its row starts with its type ("H-bond",
    "Salt bridge") and the text field says so; colour, dashed, text, Show value and Remove work as for
-   any measurement, and **Default** puts back the type's colour. Clear measurements, undo, scenes,
+   any measurement, and **Default** puts back the type's colour. Its editor has no *Atoms* choice — the
+   two atoms are what makes it a hydrogen bond or salt bridge (*Name the atoms* still works) — and a
+   scene record that claims a type its atoms do not make (under either histidine rule) is read as a
+   plain measurement. A line with an end on a hidden chain, like any measurement, is not drawn on the
+   view or in the PNG (nor are its residues' interaction sticks) and not counted in the legend, the key or
+   the methods text; its row says "not drawn — chain B is hidden". Clear measurements, undo, scenes,
    sessions, share links, the PNG, SVG and PDF exports and the HTML report (which prints the type on
    the line) all carry them. While any is drawn, the figure's legend, the standalone legend key and its
    text name them ("Hydrogen bond (blue, dashed line); Salt bridge (red, dashed line)"), one entry per
    colour if you recolour some, each renamed on its own in *Figure labels*; a comparison or per-model
-   figure's key names the lines drawn in its panels. The figure legend text adds "Dashed lines: … by
-   geometry" and the methods text states the criteria.
+   figure's key names the lines drawn in its panels. The figure legend text adds "Dashed lines: … between
+   chains A and D, by geometry" and the methods text states the criteria and the chain pairs.
 
 Definitions (heavy atoms only — most structures and every prediction carry no hydrogens):
 
 - **Hydrogen bond (by geometry).** A donor N or O and an acceptor N or O in different residues and
-  not covalently bonded to each other, with donor–acceptor distance ≤ 3.5 Å, and both heavy-atom angles
+  not covalently bonded to each other, with donor–acceptor distance 2.2–3.5 Å, and both heavy-atom angles
   ≥ 90°: antecedent–donor···acceptor and donor···acceptor–antecedent (antecedent = a heavy atom
   covalently bonded to the donor / acceptor; if an atom has several, every one must satisfy it; an atom
   with no antecedent, such as a water O, skips its angle test). Roles for the 20 standard amino acids
@@ -776,12 +799,21 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   (acceptors); Cys SG and Met SD take no part. Standard nucleotides: a table for the bases, the ribose
   O2′ (both), O3′/O5′/O4′ (acceptors — but a free end's hydroxyl, an O3′ with no next phosphate bonded
   to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
-  both. Any other residue (ligand, modified residue): every N and O is both donor and acceptor, and the
-  row is marked "by element". The N-terminal N is a donor; it is also a cation for salt bridges.
+  both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
+  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P acceptors. Any other residue (ligand, modified
+  residue): every N and O is both donor and acceptor, and the row is marked "by element". The
+  N-terminal N is a donor; it is also a cation for salt bridges.
 - **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
-  with **Count histidine as charged** on — default off) within 4.0 Å of an anionic O (Asp OD1/OD2; Glu
-  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3). One salt bridge per residue pair,
-  reported at its shortest N–O distance, with those two atoms (Barlow & Thornton 1983 criterion).
+  with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
+  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of phosphoserine,
+  phosphothreonine and phosphotyrosine; in a residue read by element, an O bonded to nothing but one P —
+  a ligand's free phosphate O, such as ATP's O1A–O3G but not its bridging O3A/O3B). One salt bridge per
+  residue pair, reported at its shortest N–O distance, with those two atoms (Barlow & Thornton 1983
+  criterion). So a pThr–Arg pair is a salt bridge.
+- **Closer than 2.2 Å.** Two atoms closer than 2.2 Å are neither a hydrogen bond nor a salt
+  bridge (the shortest real ones are about 2.4 Å); such a pair is a clash or a missing ion between them
+  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, where a Mg was not placed — and is
+  not listed, drawn or written to the CSV.
 - A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
   acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to
   another residue's N (an amide cap, NH2) has an ordinary carbonyl O.
@@ -798,7 +830,7 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
 Limits: with no hydrogens the angles are heavy-atom proxies, so a hydrogen bond here is a geometric
 candidate, not an energy; no water-mediated bridges are counted in this version; histidine is neutral
 unless you say otherwise; ligands and modified residues are taken by element, with no chemistry
-assumed; the termini are the first and last residues the file models, so a crystal structure with a
+assumed beyond a free phosphate O's charge (phosphoserine, -threonine and -tyrosine have a table); the termini are the first and last residues the file models, so a crystal structure with a
 disordered end calls its first modelled residue the N-terminus (a modelled acetyl or amide cap is
 recognised and makes the end uncharged). Validated against an independent
 Biopython implementation and against PDBePISA on barnase–barstar (VALIDATION.md).

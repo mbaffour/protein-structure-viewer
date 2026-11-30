@@ -534,6 +534,21 @@ entities linked through shared sequences merge transitively (W5); comment lines 
 (W6); two hydrogen-bond colours renamed one at a time (W7). `r53Pdb`, `r53Put`, `r53Polar`, `r53Stick`
 and `r53Moved` build the hand-made models and read the results.
 
+Stress round 4's fixes (block `x4`, placed before the `confidence` group; `PSV_ONLY='\[x4'` runs them,
+and each fails on 48808bd): an interaction line's editor has no Atoms picker and a scene record whose
+atoms do not make its type loads plain, while a histidine salt bridge holds with the box off (FA4-1);
+the histidine box re-derives drawn lines in one undo step, names what changed, keeps an edited line's
+text, and leaves drawn counts equal to the table and to a second Polar contacts press (FA4-2); a hand
+measurement over the same atoms is adopted and Hide gives it back (FA4-3); the Interfaces table does not
+scroll sideways at 1400 and 600 px, its actions sit under the pair and inside the window, a real click on
+Show works, and Hide follows what is drawn through undo (FA4-5/11/13); a salt-bridge-only pair is listed
+at a 3.0 Å cutoff (FA4-6); no pair under 2.2 Å, pThr161's and ATP's phosphate salt bridges in the AURKA
+model, and the interactions CSV's `plddt_a, plddt_b, pae_ab` (blank for 1BRS) (FA4-7, I1, I2); Polar
+contacts' "beyond Within" count and Copy's atom-and-distance column (FA4-9, I3); the Dashed and Show value
+statuses and a predicted line's pLDDT/PAE tooltip (FA4-12); a line to a hidden chain is not drawn, not
+keyed, and its row says why (FC4-1). `x4Analyse`, `x4Row`, `x4Press`, `x4Records`, `x4Count`,
+`x4Histidine` and `x4Pdb` are the block's own helpers (the `p53`/`r53` ones are declared later in the file).
+
 ## Continuous integration
 
 `.github/workflows/tests.yml` runs on every push and pull request to `main`. A `playwright` job runs this
