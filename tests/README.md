@@ -548,6 +548,21 @@ contacts' "beyond Within" count and Copy's atom-and-distance column (FA4-9, I3);
 statuses and a predicted line's pLDDT/PAE tooltip (FA4-12); a line to a hidden chain is not drawn, not
 keyed, and its row says why (FC4-1). `x4Analyse`, `x4Row`, `x4Press`, `x4Records`, `x4Count`,
 `x4Histidine` and `x4Pdb` are the block's own helpers (the `p53`/`r53` ones are declared later in the file).
+## Stress round 4: comparing (2.53.0)
+
+Fixer Y1's steps (helpers and names prefixed `y4`, so `PSV_ONLY='\[y4'` runs them; each fails on
+48808bd): 1BRS against each barnase–barstar prediction under `fixtures/published/foldmetrics` pairs the
+prediction with one complex of the crystal (A–D, B–E or C–F) under 2 Å and names the copy, in the table,
+the matrix and with the prediction loaded first as the reference (FB4-1); 2HHB against itself with its
+chains written D, C, B, A, and the ColabFold homodimer against a file holding two copies of it, both at
+0 Å (FB4-1); a renamed model in the position readout, effect table and figure legend (FB4-2/13/14) and
+in the sequence strip (FC4-21); the medoid button cleared with the matrix (FB4-6); a 6 × 6 contact map
+PNG prints its title whole (FB4-10); several fit ranges, and an unreadable or absent region turning
+Align visible off (FB4-20); Go to on a nucleotide lands on its C1′ (FB4-21). `y4Predictions`, `y4Model`,
+`y4Rows`, `y4Reference` and `y4OneComplex` find the published models and read the alignment table.
+Two older steps changed with the rule: *identical chains are re-paired by position* now pairs by chain
+name first (sequence-aware pairing resolves the swapped copies itself, which it also checks), and the
+5CHA–1BRS caution reads *large RMSD* alone at 31 % identity.
 
 ## Continuous integration
 

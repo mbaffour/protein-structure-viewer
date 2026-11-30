@@ -338,6 +338,7 @@
         candidates.push({ referenceChain, targetChain, ...alignment });
       });
     });
+    const inFileOrder = [...candidates];
     candidates.sort((a, b) => (b.identity - a.identity) || (b.pairs.length - a.pairs.length) || (b.score - a.score));
     const usedReference = new Set();
     const usedTarget = new Set();
@@ -349,14 +350,109 @@
         selected.push(candidate);
       }
     });
+    const greedy = chainPairingResult(selected, 'global sequence alignment');
+    return copySetPairing(greedy, selected, candidates, inFileOrder, referenceChains, targetChains) || greedy;
+  }
+
+  function chainPairingResult(selected, method) {
     const pairs = selected.flatMap(candidate => candidate.pairs);
     const matches = selected.reduce((sum, candidate) => sum + Math.round(candidate.identity * candidate.pairs.length), 0);
     return {
       pairs,
-      method: 'global sequence alignment',
+      method,
       identity: pairs.length ? matches / pairs.length : 0,
       chainPairs: selected.map(candidate => (candidate.referenceChain || '—') + '→' + (candidate.targetChain || '—')).join('; ')
     };
+  }
+
+  /* Copies of one complex (2.53.0). A crystal often holds several copies of the complex it solves —
+     1BRS is three barnase–barstar pairs, A–D, B–E and C–F — and every barnase copy scores 100 % against
+     a prediction's barnase, as every barstar copy does against its barstar. Pairing by identity alone
+     then picks a copy for each chain separately (by length, the tie-break below identity), and a
+     prediction's barnase and barstar were compared with B and F, copies from two different complexes:
+     21 Å at 100 % identity. Where one chain has more than one partner of equal identity (within 1 %,
+     either side), each such partner of the first-chosen chain is tried as the anchor: the target is
+     fitted on that one chain pair, and the remaining chains are paired nearest-centroid-first in that
+     frame among their equal-identity partners, each chain used once. Every assignment is scored by
+     the Cα RMSD after a fit on all its pairs, and the lowest is kept (file order breaks a tie); it
+     replaces the identity pairing only when it fits better than that pairing does, so where there is
+     no tie, or the tie was already resolved the right way, the result is exactly what it was.
+     Nothing moves: the fits are evaluated on copies of the coordinates. */
+  function copySetPairing(greedy, selected, ranked, inFileOrder, referenceChains, targetChains) {
+    if (typeof numeric === 'undefined' || typeof numeric.svd !== 'function' || !selected.length) return null;
+    const bestOfReference = new Map(); const bestOfTarget = new Map();
+    ranked.forEach(candidate => {
+      bestOfReference.set(candidate.referenceChain, Math.max(bestOfReference.get(candidate.referenceChain) ?? -1, candidate.identity));
+      bestOfTarget.set(candidate.targetChain, Math.max(bestOfTarget.get(candidate.targetChain) ?? -1, candidate.identity));
+    });
+    const equal = candidate => candidate.pairs.length >= 3 && candidate.identity >= bestOfReference.get(candidate.referenceChain) - 0.01 && candidate.identity >= bestOfTarget.get(candidate.targetChain) - 0.01;
+    const eligible = inFileOrder.filter(equal);
+    const partners = new Map();
+    eligible.forEach(candidate => {
+      const left = 'r|' + candidate.referenceChain; const right = 't|' + candidate.targetChain;
+      partners.set(left, (partners.get(left) || 0) + 1); partners.set(right, (partners.get(right) || 0) + 1);
+    });
+    const tied = candidate => partners.get('r|' + candidate.referenceChain) > 1 || partners.get('t|' + candidate.targetChain) > 1;
+    const first = selected.find(candidate => equal(candidate) && tied(candidate));
+    if (!first) return null;
+    const anchors = eligible.filter(candidate => candidate.targetChain === first.targetChain || candidate.referenceChain === first.referenceChain);
+    const centre = residues => {
+      const total = residues.length || 1;
+      return residues.reduce((sum, residue) => ({ x: sum.x + residue.atom.x / total, y: sum.y + residue.atom.y / total, z: sum.z + residue.atom.z / total }), { x: 0, y: 0, z: 0 });
+    };
+    const referenceCentres = new Map([...referenceChains].map(([chain, residues]) => [chain, centre(residues)]));
+    const targetCentres = new Map([...targetChains].map(([chain, residues]) => [chain, centre(residues)]));
+    const referenceOrder = [...referenceChains.keys()];
+    const scoreOf = chosen => {
+      const pairs = chosen.flatMap(candidate => candidate.pairs);
+      const fit = kabschFit(pairs);
+      return fit ? rmsdUnder(fit, pairs) : Infinity;
+    };
+    const mappingKey = chosen => chosen.map(candidate => candidate.referenceChain + '\u0000' + candidate.targetChain).sort().join('\u0001');
+    const options = [];
+    anchors.forEach(anchor => {
+      const fit = kabschFit(anchor.pairs);
+      if (!fit) return;
+      const chosen = [anchor];
+      const usedLeft = new Set([anchor.referenceChain]); const usedRight = new Set([anchor.targetChain]);
+      const apart = candidate => {
+        const moved = movedBy(fit, targetCentres.get(candidate.targetChain)); const fixed = referenceCentres.get(candidate.referenceChain);
+        return Math.hypot(moved.x - fixed.x, moved.y - fixed.y, moved.z - fixed.z);
+      };
+      eligible.filter(candidate => candidate !== anchor).map(candidate => ({ candidate, distance: apart(candidate) }))
+        .sort((a, b) => a.distance - b.distance)
+        .forEach(({ candidate }) => {
+          if (usedLeft.has(candidate.referenceChain) || usedRight.has(candidate.targetChain)) return;
+          usedLeft.add(candidate.referenceChain); usedRight.add(candidate.targetChain); chosen.push(candidate);
+        });
+      /* Chains with no equal partner left keep the identity order's choice among what is free. */
+      ranked.forEach(candidate => {
+        if (usedLeft.has(candidate.referenceChain) || usedRight.has(candidate.targetChain)) return;
+        usedLeft.add(candidate.referenceChain); usedRight.add(candidate.targetChain); chosen.push(candidate);
+      });
+      chosen.sort((a, b) => referenceOrder.indexOf(a.referenceChain) - referenceOrder.indexOf(b.referenceChain));
+      const key = mappingKey(chosen);
+      if (options.some(option => option.key === key)) return;
+      options.push({ key, chosen, rmsd: scoreOf(chosen) });
+    });
+    if (!options.length) return null;
+    let best = options[0];
+    options.forEach(option => { if (option.rmsd < best.rmsd - 1e-6) best = option; });
+    /* Name each copy set by the side that holds the copies: the reference's chains, or the target's
+       when the reference is the one with a single copy. */
+    const referenceVaries = new Set(options.map(option => option.chosen.map(candidate => candidate.referenceChain).join())).size > 1;
+    const targetOrder = [...targetChains.keys()];
+    const copyLabel = option => (referenceVaries
+      ? option.chosen.filter(equal).sort((a, b) => targetOrder.indexOf(a.targetChain) - targetOrder.indexOf(b.targetChain)).map(candidate => candidate.referenceChain || '—')
+      : option.chosen.filter(equal).map(candidate => candidate.targetChain || '—')).join('–');
+    const labelled = [best, ...options.filter(option => option !== best)].map(option => ({ label: copyLabel(option), rmsd: option.rmsd }))
+      .filter((copy, index, list) => list.findIndex(other => other.label === copy.label) === index);
+    const copies = labelled.length > 1 ? labelled : null;
+    const greedyKey = mappingKey(selected);
+    if (best.key === greedyKey) return copies ? { ...greedy, copies } : null;
+    const greedyRmsd = scoreOf(selected);
+    if (!(best.rmsd < greedyRmsd - 1e-6)) return copies ? { ...greedy, copies } : null;
+    return { ...chainPairingResult(best.chosen, 'global sequence alignment'), copies };
   }
 
   /* Matching identical chains by where they sit.
@@ -398,6 +494,15 @@
     };
   }
 
+  /* Two chain mappings ('A→B; B→A') naming the same pairs in any order. The positional pass re-pairs
+     only to change the mapping: one that finds the pairing already chosen (copies of a complex are
+     resolved before it, 2.53.0) leaves the result, and its method, as it was. */
+  function sameChainMapping(left, right) {
+    if (!left || !right) return false;
+    const pairsOf = text => String(text).split('; ').sort().join('; ');
+    return pairsOf(left) === pairsOf(right);
+  }
+
   function caPairs(reference, target) {
     return root.querySelector('#gpv-alignment-mode').value === 'sequence' ? sequencePairs(reference, target) : identifierPairs(reference, target);
   }
@@ -406,20 +511,48 @@
      chosen region only — a chain, a residue range, or whatever is selected — while the RMSD is
      reported both over that region and over every matched Cα. That difference is the measurement:
      "0.4 Å over the core, 6.8 Å overall" is how a hinge or a domain shift is shown. */
+  /* Several parts are read as Compare these positions reads them (2.53.0): "A:20-60, B:1-30" is two
+     ranges on two chains, a bare range after a chain-qualified one stays on that chain ("A:20-60, 70-80"
+     is chain A twice, as it always was), and a chain alone is the whole chain. A part that cannot be
+     read refuses the whole region, as Selections and Domains do, and says which part — the region is
+     never quietly dropped, which used to fit on everything under a status that did not say so. */
   function parseFitRegion(text) {
     const value = String(text || '').trim();
     if (!value) return null;
-    const parts = value.split(':');
-    const named = parts.length > 1;
-    const chain = named ? parts[0].trim() : (/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(value) ? value : '');
-    const rangeText = named ? parts.slice(1).join(':').trim() : (chain ? '' : value);
-    /* A part that cannot be read refuses the region, as Selections and Domains do, rather than fitting
-       on the parts that could be. */
-    if (rangeText && unreadableRangePart(rangeText) !== null) return null;
-    const residues = rangeText ? new Set(parseResidueRange(rangeText)) : null;
-    if (chain && !rangeText) return { chain, residues: null, label: 'chain ' + chain };
-    if (!residues || !residues.size) return null;
-    return { chain, residues, label: (chain ? 'chain ' + chain + ' ' : '') + 'residues ' + rangeText };
+    const groups = [];
+    for (const piece of value.split(',')) {
+      const item = piece.trim();
+      if (!item) continue;
+      const qualified = item.match(/^([A-Za-z0-9]{1,4})\s*:\s*(.+)$/);
+      const range = /^(-?\d+)(?:\s*-\s*(-?\d+))?$/;
+      if (qualified) {
+        if (!range.test(qualified[2].trim())) return { error: 'Could not read "' + item + '"' };
+        groups.push({ chain: qualified[1], ranges: [qualified[2].trim().replace(/\s+/g, '')] });
+      } else if (range.test(item)) {
+        const last = groups[groups.length - 1];
+        if (last && last.ranges.length) last.ranges.push(item.replace(/\s+/g, ''));
+        else groups.push({ chain: '', ranges: [item.replace(/\s+/g, '')] });
+      } else if (/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(item)) groups.push({ chain: item, ranges: [] });
+      else return { error: 'Could not read "' + item + '"' };
+    }
+    if (!groups.length) return null;
+    const parts = groups.map(group => {
+      const residues = group.ranges.length ? new Set(parseResidueRange(group.ranges.join(','))) : null;
+      const rangeText = group.ranges.join(', ');
+      return {
+        chain: group.chain, residues,
+        label: group.chain && !residues ? 'chain ' + group.chain : (group.chain ? 'chain ' + group.chain + ' ' : '') + 'residues ' + rangeText,
+        named: group.chain && !residues ? 'chain ' + group.chain : (group.chain ? group.chain + ':' : '') + rangeText
+      };
+    });
+    const labels = parts.map(part => part.label);
+    return { parts, label: labels.length === 1 ? labels[0] : labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1] };
+  }
+  /* The parts of a region an entry has no residue in: "chain Z", "A:500-600". */
+  function missingFitParts(entry, matcher) {
+    if (!entry || !entry.atoms || !matcher || !matcher.parts) return [];
+    const alpha = entry.atoms.filter(atom => !atom.hetflag && (atom.atom === 'CA' || atom.atom === "C1'"));
+    return matcher.parts.filter(part => !alpha.some(atom => (!part.chain || (atom.chain || '') === part.chain) && (!part.residues || part.residues.has(atom.resi)))).map(part => part.named);
   }
   function fitMatcher() {
     const scope = root.querySelector('#gpv-fit-scope').value;
@@ -437,25 +570,62 @@
     }
     if (scope !== 'region') return null;
     const region = parseFitRegion(root.querySelector('#gpv-fit-region').value);
-    if (!region) return null;
-    return { label: region.label, test: atom => (!region.chain || (atom.chain || '') === region.chain) && (!region.residues || region.residues.has(atom.resi)) };
+    if (!region || region.error) return null;
+    return { label: region.label, parts: region.parts, test: atom => region.parts.some(part => (!part.chain || (atom.chain || '') === part.chain) && (!part.residues || part.residues.has(atom.resi))) };
+  }
+  /* Why Align visible cannot fit on the region asked for, or ''. A region that cannot be read, a
+     selection that is empty and a region the reference has no residue of all turn Align visible off:
+     each used to fit on every residue under a table that said "all matched" or "too few matched". */
+  function fitRegionProblem() {
+    const scope = root.querySelector('#gpv-fit-scope').value;
+    if (scope === 'all') return '';
+    if (scope === 'selection') return fitMatcher() ? '' : 'No residues are selected — add a selection in Annotate, or fit on all residues.';
+    const text = root.querySelector('#gpv-fit-region').value;
+    const region = parseFitRegion(text);
+    if (!region) return 'Give a chain or a range: A, A:20-140, 20-140, or several: A:20-60, B:1-30.';
+    if (region.error) return region.error + ' — give a chain or a range: A, A:20-140, 20-140, or several: A:20-60, B:1-30. Align visible is off until the region can be read.';
+    const reference = entryById(Number(root.querySelector('#gpv-reference').value));
+    const missing = missingFitParts(reference, fitMatcher());
+    if (reference && reference.atoms && missing.length === region.parts.length) return 'The reference ' + displayName(reference) + ' has no residues in ' + missing.join(', ') + ' · Align visible is off until the region names residues it has.';
+    return '';
+  }
+  function fitRegionBlocked() {
+    return Boolean(fitRegionProblem());
   }
   function renderFitControls() {
     const scope = root.querySelector('#gpv-fit-scope').value;
     const input = root.querySelector('#gpv-fit-region');
     input.disabled = scope !== 'region';
     const state = root.querySelector('#gpv-fit-state');
+    root.querySelector('#gpv-align').disabled = structures.filter(entry => entry.visible).length < 2 || fitRegionBlocked();
     if (scope === 'all') { state.textContent = 'The superposition uses every residue that matches between the models.'; return; }
+    const problem = fitRegionProblem();
+    if (problem) { state.textContent = problem; return; }
     const matcher = fitMatcher();
-    state.textContent = matcher
-      ? 'Fitting on ' + matcher.label + ' · the table reports the RMSD over that region and over everything matched.'
-      : scope === 'selection' ? 'No residues are selected — add a selection in Annotate, or fit on all residues.' : 'Give a chain or a range: A, A:20-140, or 20-140.';
+    const reference = entryById(Number(root.querySelector('#gpv-reference').value));
+    const missing = missingFitParts(reference, matcher);
+    state.textContent = 'Fitting on ' + matcher.label + ' · the table reports the RMSD over that region and over everything matched.'
+      + (missing.length ? ' The reference ' + displayName(reference) + ' has no residues in ' + missing.join(', ') + '.' : '');
   }
+  root.querySelector('#gpv-reference').addEventListener('change', renderFitControls);
 
   function determinant3(matrix) {
     return matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
       - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
       + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]);
+  }
+
+  /* Why a region fit fell back to every pair, by name: the reference lacks the chain or the residues,
+     or has them but this model's pairing does not reach them ("chain A is not paired with this model"
+     when the copy chosen was C–F). */
+  function fitFallbackReason(reference, target, matcher, pairs) {
+    const missing = missingFitParts(reference, matcher);
+    if (missing.length && matcher.parts && missing.length === matcher.parts.length) return 'no ' + missing.join(', ') + ' in ' + displayName(reference);
+    if (matcher.parts) {
+      const paired = matcher.parts.filter(part => pairs.some(pair => (!part.chain || (pair[0].chain || '') === part.chain) && (!part.residues || part.residues.has(pair[0].resi))));
+      if (!paired.length) return (matcher.parts.length === 1 ? matcher.parts[0].named + ' is not' : 'no part of it is') + ' paired with ' + displayName(target);
+    }
+    return 'too few matched';
   }
 
   function alignEntry(reference, target, matcher = null, pairingOverride = null) {
@@ -465,7 +635,7 @@
     /* Fit on the region when enough of it matched; otherwise fall back to every pair and say so. */
     const region = matcher ? pairs.filter(pair => matcher.test(pair[0])) : [];
     const fitPairs = region.length >= 3 ? region : pairs;
-    const fitRegion = matcher ? (region.length >= 3 ? matcher.label : matcher.label + ' (too few matched — fitted on all)') : null;
+    const fitRegion = matcher ? (region.length >= 3 ? matcher.label : matcher.label + ' (' + fitFallbackReason(reference, target, matcher, pairs) + ' — fitted on all)') : null;
     const referencePoints = fitPairs.map(pair => [pair[0].x, pair[0].y, pair[0].z]);
     const targetPoints = fitPairs.map(pair => [pair[1].x, pair[1].y, pair[1].z]);
     const referenceCenter = centroid(referencePoints);
@@ -512,17 +682,38 @@
     return {
       count: pairs.length, rmsd: Math.sqrt(squaredError / pairs.length),
       fitCount: fitPairs.length, fitRmsd: Math.sqrt(fitSquaredError / fitPairs.length), fitRegion,
-      method: pairing.method, identity: pairing.identity, chainPairs: pairing.chainPairs, name: target.name, reference: reference.name,
+      method: pairing.method, identity: pairing.identity, chainPairs: pairing.chainPairs, ...(pairing.copies ? { copies: pairing.copies } : {}), name: target.name, reference: reference.name,
       entryId: target.id, referenceId: reference.id
     };
   }
 
-  /* Unrelated proteins superpose too — 5CHA onto 1BRS gives 34 Å over 368 pairs at 31 % identity — and
+  /* A row's model and reference by the names they have now; the file name when the model is gone. */
+  function alignedModelName(result) {
+    const entry = entryById(result.entryId); return entry ? displayName(entry) : result.name;
+  }
+  function alignedReferenceName(result) {
+    const entry = entryById(result.referenceId); return entry ? displayName(entry) : result.reference;
+  }
+
+  /* Unrelated proteins superpose too — 5CHA onto 1BRS gives about 28 Å at 31 % identity — and
      nothing else on screen says the numbers mean nothing. */
   function alignmentCaution(result) {
     return result.rmsd > 10 || (result.identity !== null && result.identity < 0.3);
   }
-  const alignmentCautionText = 'low identity / large RMSD — these models may not be comparable';
+  /* Says which of the two it is: 1BRS against a prediction of the same complex was "low identity" at
+     100.0 % identity when only the RMSD was out of range. */
+  function alignmentCautionText(results) {
+    const list = Array.isArray(results) ? results : [results];
+    const low = list.some(result => result.identity !== null && result.identity < 0.3);
+    const large = list.some(result => result.rmsd > 10);
+    return (low && large ? 'low identity / large RMSD' : low ? 'low identity' : 'large RMSD') + ' — these models may not be comparable';
+  }
+  /* "copy A–D · 0.30 Å; B–E 0.34; C–F 0.41": which copy of a complex the pairing chose, and the RMSD
+     over all pairs of every copy set it tried (FB4-18). */
+  function copySetText(copies) {
+    if (!Array.isArray(copies) || copies.length < 2) return '';
+    return 'copy ' + copies[0].label + ' · ' + copies[0].rmsd.toFixed(2) + ' Å; ' + copies.slice(1).map(copy => copy.label + ' ' + copy.rmsd.toFixed(2)).join('; ');
+  }
 
   function renderAlignmentResults() {
     const wrap = root.querySelector('#gpv-alignment-wrap');
@@ -538,7 +729,7 @@
          model hidden since is dimmed: the row describes a superposition the view no longer shows. */
       const target = entryById(result.entryId); const reference = entryById(result.referenceId);
       const caution = alignmentCaution(result); const hidden = Boolean(target && !target.visible);
-      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (caution ? ' · ' + alignmentCautionText : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
+      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (copySetText(result.copies) ? ' · ' + copySetText(result.copies) : '') + (caution ? ' · ' + alignmentCautionText(result) : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
       values.forEach((value, index) => {
         const cell = document.createElement(index < 2 ? 'th' : 'td');
         cell.textContent = value;
@@ -553,8 +744,8 @@
 
   function downloadAlignmentCsv() {
     const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
-    const rows = [['model', 'reference', 'ca_pairs', 'sequence_identity', 'rmsd_angstrom', 'fitted_on', 'fit_ca_pairs', 'fit_rmsd_angstrom', 'mapping', 'chain_pairs']];
-    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '']));
+    const rows = [['model', 'reference', 'ca_pairs', 'sequence_identity', 'rmsd_angstrom', 'fitted_on', 'fit_ca_pairs', 'fit_rmsd_angstrom', 'mapping', 'chain_pairs', 'copy_sets']];
+    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '', copySetText(result.copies)]));
     downloadBlob(rows.map(row => row.map(quote).join(',')).join('\n'), 'text/csv', 'protein-alignment-results.csv');
     updateStatus('Alignment CSV downloaded');
   }
@@ -594,7 +785,7 @@
           const repairing = positionalPairs(reference, entry);
           const region = matcher ? repairing.pairs.filter(pair => matcher.test(pair[0])) : [];
           const trial = repairing.pairs.length >= 3 ? kabschFit(region.length >= 3 ? region : repairing.pairs) : null;
-          if (trial && rmsdUnder(trial, repairing.pairs) <= result.rmsd) {
+          if (trial && !sameChainMapping(repairing.chainPairs, result.chainPairs) && rmsdUnder(trial, repairing.pairs) <= result.rmsd) {
             reference.deviationSamples = samplesBefore;
             result = alignEntry(reference, entry, matcher, repairing) || result;
           }
@@ -618,7 +809,7 @@
       const identities = results.map(result => result.identity).filter(value => value !== null);
       const doubtful = results.filter(alignmentCaution);
       announce('Aligned ' + results.length + ' model' + (results.length === 1 ? '' : 's') + (results[0].fitRegion ? ' on ' + results[0].fitRegion + ' · mean fitted RMSD ' + mean(results.map(result => result.fitRmsd)).toFixed(2) + ' Å' : '') + ' · mean Cα RMSD ' + averageRmsd.toFixed(2) + ' Å over all matched pairs' + (identities.length ? ' · mean identity ' + (mean(identities) * 100).toFixed(1) + '%' : '')
-        + (doubtful.length ? ' · caution: ' + alignmentCautionText + ' (' + clipText(doubtful.map(result => { const entry = entryById(result.entryId); return entry ? displayName(entry) : result.name; }).join(', '), 60) + ')' : ''));
+        + (doubtful.length ? ' · caution: ' + alignmentCautionText(doubtful) + ' (' + clipText(doubtful.map(result => { const entry = entryById(result.entryId); return entry ? displayName(entry) : result.name; }).join(', '), 60) + ')' : ''));
     } else announce('No model had at least three matching Cα atoms to align on', 'error');
   }
 
@@ -628,6 +819,9 @@
      The matrix says which models of an ensemble agree and which is the odd one out; the figure
      panel is the small heat map every ensemble paper carries. */
   let rmsdMatrix = null;
+  /* Set when the matrix was dropped because the shown models changed, so its state line says why the
+     table went rather than asking for models that are already shown. */
+  let rmsdMatrixCleared = false;
   function kabschFit(pairs) {
     if (pairs.length < 3) return null;
     const referencePoints = pairs.map(pair => [pair[0].x, pair[0].y, pair[0].z]);
@@ -662,7 +856,7 @@
       /* Re-pair identical chains in the fitted frame, on copies, so nothing on screen moves. */
       const copies = target.atoms.filter(atom => atom.atom === 'CA').map(atom => ({ ...atom, ...movedBy(best.fit, atom) }));
       const again = evaluate(positionalPairs(reference, { atoms: copies }));
-      if (again && again.rmsd <= best.rmsd) best = again;
+      if (again && !sameChainMapping(again.mapping, best.mapping) && again.rmsd <= best.rmsd) best = again;
     }
     return best;
   }
@@ -673,7 +867,7 @@
     if (!rmsdMatrix) return;
     const names = structures.filter(entry => entry.visible && entry.model).map(displayName);
     if (names.join('\n') === rmsdMatrix.names.join('\n')) return;
-    rmsdMatrix = null; renderRmsdMatrix();
+    rmsdMatrix = null; rmsdMatrixCleared = true; renderRmsdMatrix();
     if (typeof renderCompositeControls === 'function') renderCompositeControls();
   }
   function computeRmsdMatrix() {
@@ -713,7 +907,17 @@
   function renderRmsdMatrix() {
     const wrap = root.querySelector('#gpv-rmsd-matrix-wrap'); const state = root.querySelector('#gpv-rmsd-matrix-state');
     ['#gpv-rmsd-matrix-csv', '#gpv-rmsd-matrix-png', '#gpv-rmsd-matrix-svg'].forEach(selector => { root.querySelector(selector).disabled = !rmsdMatrix; });
-    if (!rmsdMatrix) { wrap.hidden = true; state.textContent = 'Show two or more models, then compute. Uses the residue mapping, fit region and chain matching set above.'; return; }
+    /* The medoid button goes with the matrix it names: left enabled it read "Use pred.model_idx_0 as
+       reference" after the matrix was cleared, and pressing it did nothing. */
+    const medoidButton = root.querySelector('#gpv-rmsd-medoid');
+    if (!rmsdMatrix) {
+      wrap.hidden = true; medoidButton.disabled = true; medoidButton.textContent = 'Use medoid as reference';
+      state.textContent = rmsdMatrixCleared
+        ? 'The matrix was cleared because the shown models changed · compute it again for the models shown now.'
+        : 'Show two or more models, then compute. Uses the residue mapping, fit region and chain matching set above.';
+      return;
+    }
+    rmsdMatrixCleared = false;
     wrap.hidden = false;
     const head = root.querySelector('#gpv-rmsd-matrix-head'); const body = root.querySelector('#gpv-rmsd-matrix-body'); head.replaceChildren(); body.replaceChildren();
     const headRow = document.createElement('tr'); headRow.append(document.createElement('th'));

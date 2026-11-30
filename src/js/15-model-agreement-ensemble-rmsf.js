@@ -3,6 +3,12 @@
   let ensembleSpread = null;
   const agreementBands = [[0.5, '#2563eb', '<0.5 Å'], [1, '#22c55e', '0.5–1 Å'], [2, '#eab308', '1–2 Å'], [4, '#f97316', '2–4 Å'], [Infinity, '#dc2626', '≥4 Å']];
 
+  /* The aligned models by the names they have now (a Rename after aligning left the file name). */
+  function ensembleModelNames() {
+    if (!ensembleSpread) return [];
+    return ensembleSpread.models.map((name, index) => { const entry = ensembleSpread.ids ? entryById(ensembleSpread.ids[index]) : null; return entry ? displayName(entry) : name; });
+  }
+
   /* Per-residue root-mean-square fluctuation of Cα positions across the aligned models, in the
      reference's residue numbering. Each model's Cα is taken through the pairing its superposition
      used (alignedPairs), not by matching chain and residue number: models from different sources
@@ -35,7 +41,7 @@
       const rmsf = Math.sqrt(points.reduce((sum, point) => sum + (point[0] - centre[0]) ** 2 + (point[1] - centre[1]) ** 2 + (point[2] - centre[2]) ** 2, 0) / points.length);
       values.set(tag, rmsf); counts.set(tag, points.length); max = Math.max(max, rmsf);
     });
-    return values.size ? { values, counts, byEntry, count: targets.length + 1, models: [reference, ...targets].map(entry => entry.name), max } : null;
+    return values.size ? { values, counts, byEntry, count: targets.length + 1, models: [reference, ...targets].map(entry => entry.name), ids: [reference, ...targets].map(entry => entry.id), max } : null;
   }
 
   /* The RMSF at a model's residue: the reference's own tag, or the reference tag the model's residue was paired with. */
@@ -145,8 +151,9 @@
       .map(([tag, value]) => ({ ...agreementTagParts(tag), value, tag }))
       .sort((a, b) => compareChains(a.chain, b.chain) || a.resi - b.resi || (a.icode < b.icode ? -1 : a.icode > b.icode ? 1 : 0))
       .forEach(row => rows.push([row.chain, row.resi + row.icode, ensembleSpread.counts.get(row.tag), row.value.toFixed(3)]));
-    rows.push([]); rows.push(['# models', ensembleSpread.models.join(' | ')]);
-    rows.push(['# residue numbering', ensembleSpread.models[0] + ' (reference); each model matched through its superposition pairing']);
+    const names = ensembleModelNames();
+    rows.push([]); rows.push(['# models', names.join(' | ')]);
+    rows.push(['# residue numbering', names[0] + ' (reference); each model matched through its superposition pairing']);
     downloadBlob(rows.map(row => row.join(',')).join('\n'), 'text/csv', 'protein-ensemble-rmsf.csv');
     updateStatus('Per-residue RMSF downloaded for ' + ensembleSpread.values.size + ' residues across ' + ensembleSpread.count + ' models');
   }

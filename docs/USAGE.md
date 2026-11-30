@@ -328,7 +328,8 @@ the nearest atom within a few pixels, so a click on a cartoon ribbon lands on th
 Hovering shows the nearest residue in the status bar without clicking.
 
 **Go to.** Type a residue in the *Go to* field — `B:45`, `B45` (as the card and the labels write
-`HIS57 · B`), `45B`, or plain `45` for any chain — and press **Go** or <kbd>Enter</kbd>. An insertion code follows the number: `H:100A`, or `100A` when the
+`HIS57 · B`), `45B`, or plain `45` for any chain — and press **Go** or <kbd>Enter</kbd>. It lands on the
+residue's Cα, or a nucleotide's C1′ — the atom its marker, card and pLDDT read. An insertion code follows the number: `H:100A`, or `100A` when the
 model has a residue 100A and no chain A (otherwise `100A` still means chain A); a plain `100` is the
 residue without one. A chain is matched as typed, ignoring case only when no chain has exactly that
 name. Residues told apart only by an insertion code — 100, 100A, 100B in Kabat-numbered antibodies —
@@ -624,15 +625,25 @@ structural domain assignment, and it says nothing about whether that unit is pla
 
 - *Sequence-aware* runs a global Needleman–Wunsch alignment between every reference chain and every
   target chain, then greedily pairs chains by identity. Use this when chain IDs or numbering differ
-  between predictions.
+  between predictions. When one chain has several partners of equal identity (within 1 %) — a crystal
+  holding three copies of a complex, as 1BRS holds three barnase–barstar pairs A–D, B–E and C–F, or a
+  homodimer — the chains are paired so that they form one physical complex: each equal partner of the
+  first chain is tried as the anchor, the model is fitted on that one pair, the remaining chains are
+  paired with the equal partner whose centre lies nearest in that frame, and the assignment with the
+  lowest Cα RMSD over all its pairs is kept (file order breaks a tie). It replaces the identity pairing
+  only when it fits better, so where no chain has an equal partner the result is what it always was.
+  The row then names the copy used and the RMSD of every copy set tried — *copy A–D · 0.32 Å; B–E 0.75;
+  C–F 0.46* — and the RMSD CSV carries the same in its `copy_sets` column. (Before 2.53.0 the copies
+  were chosen one chain at a time, and a prediction of barnase–barstar was compared with barnase B and
+  barstar F of two different complexes: 21 Å at 100 % identity.)
 - *Chain and residue IDs* pairs Cα atoms with identical chain and residue identifiers. Use this when
   the models genuinely share a numbering scheme, and you want no sequence heuristics involved.
 
 **Align visible** superposes every visible model onto the reference using a Kabsch rotation over the
 paired Cα atoms, and reports per-model Cα pairs, sequence identity, RMSD, and the chain mapping used.
 It needs two shown models, and is off until there are. A pair under 30 % identity or over 10 Å RMSD is
-aligned all the same, but the status line and its row add *low identity / large RMSD — these models
-may not be comparable*. The table names models by their current display names, and a row whose model
+aligned all the same, but the status line and its row add a caution that says which: *low identity*,
+*large RMSD*, or *low identity / large RMSD* — *these models may not be comparable*. The table names models by their current display names, and a row whose model
 has been hidden since is dimmed (*hidden since — Align visible to update*). **Restore coordinates**
 undoes the superposition, and is off while nothing is superposed. **Download RMSD CSV** exports the table.
 
@@ -955,7 +966,8 @@ the values in the cells and a colour bar, and the same panel can be ticked into 
 The **Mean** column gives each model's mean RMSD to the others and ★ marks the **medoid**, the
 model closest to all the rest — usually the one to show, and not necessarily the top-ranked one.
 Hiding, showing, adding, removing or renaming a model drops the matrix, which would otherwise go on
-naming models the view no longer shows; compute it again for the new set.
+naming models the view no longer shows, together with **Use medoid as reference**, and the state line
+says the matrix was cleared because the shown models changed; compute it again for the new set.
 **Use medoid as reference** sets it as the alignment reference, superposes every shown model onto it,
 and draws it solid with the others faded, in one press. The methods text gains a sentence stating
 how the pairs were superposed, the range of values and which model is the medoid. Recompute after
@@ -972,26 +984,34 @@ the per-chain fading in the composition table, it dims the sequence strip as wel
 by scenes, session files, share links and the shared report.
 
 **Assemblies of identical subunits.** When several chains share a sequence, every chain pairs equally
-well with every copy, and the pairing falls back on the order the chains appear in each file. A prediction that puts the same
-subunit in a different position is then measured against the wrong copy, and the RMSD says more about
-the bookkeeping than about the models. **Match identical chains by position** fits once, re-pairs
+well with every copy. Sequence-aware pairing resolves that itself since 2.53.0 (above); with *Chain and
+residue IDs*, a prediction that names the same subunit differently is measured against the wrong copy,
+and the RMSD says more about the bookkeeping than about the models. **Match identical chains by
+position** starts from the pairing above, re-pairs
 chains of identical sequence by the distance between their centroids (nearest first, each chain used
 once), and fits again, keeping the new pairing only when it brings the models closer. The mapping it
 chose — `K→L; L→K` — is printed with each result and in the RMSD CSV, because the matching is greedy:
 where subunits sit closer to each other than to their counterparts it can still choose badly, and you
-should read the mapping before trusting the number. The switch is off by default, so numbers from
-earlier versions are reproduced exactly.
+should read the mapping before trusting the number. The switch is off by default. (Numbers from
+earlier versions are reproduced exactly with *Chain and residue IDs*, and with *Sequence-aware* wherever
+no chain has a partner of equal identity; where one does, 2.53.0 may pick a better-fitting copy.)
 
 **Fitting on a region.** By default **Align visible** computes the superposition from every residue
 that matches between the models. **Fit on** changes that to a chain (`A`), a residue range
-(`A:20-140`, or `20-140` across all chains), or **the selected residues** — whatever you have
-highlighted in the Annotate tab. Only that region drives the rotation; the pairing, and therefore
+(`A:20-140`, or `20-140` across all chains), several of them separated by commas as *Compare these
+positions* takes them (`A:20-60, B:1-30`; a bare range after a chain stays on that chain, so
+`A:20-60, 70-80` is two ranges of chain A), or **the selected residues** — whatever you have
+highlighted in the Annotate tab. A region that cannot be read, an empty selection, or a region in which
+the reference has no residue at all (`Z` when there is no chain Z, `A:500-600` past the chain's end)
+turns **Align visible** off, and the line under the field says why by name. Only that region drives the rotation; the pairing, and therefore
 what is measured, is unchanged. The results table then carries two numbers per model: **RMSD (Å)**
 over every matched Cα, and **Fit RMSD (Å)** over the fitted region, with the region and its residue
 count beside them. A small fitted RMSD next to a large overall one is the signature of a hinge or a
 domain that has moved, and colouring by *Cα deviation* shows which residues they are. The RMSD CSV
 and the methods text carry both numbers and the region. If fewer than three residues of the region
-match between two models, that pair is fitted on everything and the table says so.
+match between two models, that pair is fitted on everything and the table says why — *no chain Z in
+1brs.cif*, *chain A is not paired with …* (when the copy chosen for that model was another), or *too
+few matched*.
 
 **Moving labels.** Every piece of text in the 3D view can be dragged with the mouse: residue labels,
 callout and measurement text, and corner titles. A click on any of them without dragging opens the editor

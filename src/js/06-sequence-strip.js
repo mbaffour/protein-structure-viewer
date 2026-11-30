@@ -235,7 +235,9 @@
     const shownModels = multi ? displayedEntries().filter(entry => entry.model).length : 1;
     const modelsNote = shownModels > entries.length ? 'first ' + entries.length + ' of ' + shownModels + ' models' : entries.length + ' models';
     root.querySelector('#gpv-sequence-title').textContent = (multi ? modelsNote : displayName(entries[0])) + ' · ' + total + ' residues' + colourNote + cutNote + chainNote;
-    const key = shown.map(item => item.entry.id + ':' + item.row.chain + ((item.entry.hiddenChains || []).includes(item.row.chain) ? '!' : '') + ((item.entry.fadedChains || []).includes(item.row.chain) ? '~' : '')).join(',');
+    /* The display name is part of the key: a Rename changes nothing else here, and the rows kept the
+       file name after one (FC4-21). */
+    const key = shown.map(item => item.entry.id + ':' + item.row.chain + ((item.entry.hiddenChains || []).includes(item.row.chain) ? '!' : '') + ((item.entry.fadedChains || []).includes(item.row.chain) ? '~' : '') + '@' + displayName(item.entry)).join(',');
     rows.classList.toggle('is-multi', multi);
     if (rows.dataset.key !== key) {
       rows.replaceChildren(); rows.dataset.key = key;
@@ -267,7 +269,7 @@
     if (!details.open) { host.replaceChildren(); host.dataset.key = ''; return; }
     /* Distance colouring changes with the selected residue, so the letters are redrawn when it does. */
     const mode = root.querySelector('#gpv-color-mode').value;
-    const key = shown.map(item => item.entry.id + ':' + item.row.chain).join(',') + '|' + mode + '|' + hideBelow() + '|' + alignmentResults.length + (mode === 'fromresidue' ? '|' + distanceColourKey() : '');
+    const key = shown.map(item => item.entry.id + ':' + item.row.chain + '@' + displayName(item.entry)).join(',') + '|' + mode + '|' + hideBelow() + '|' + alignmentResults.length + (mode === 'fromresidue' ? '|' + distanceColourKey() : '');
     if (host.dataset.key === key) return;
     host.dataset.key = key; host.replaceChildren();
     shown.forEach(({ entry, row }) => {
