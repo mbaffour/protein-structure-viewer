@@ -309,7 +309,10 @@
         if (!Number.isFinite(resi)) return;
         residues.push(resi); icodes.push(codes ? sceneInsertionCode({ icode: codes[index] }) : '');
       });
-      return { id: nextAnnotationId++, entryId: entry.id, chain: record.chain || '', residues, ...(icodes.some(Boolean) ? { icodes } : {}), action: record.action === 'hide' ? 'hide' : 'highlight', color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316' };
+      /* Colour residues ('paint') and a row's name came in 2.53.0; any other action reads as a highlight,
+         as it always has, and a name is kept only as a short string. */
+      const name = typeof record.name === 'string' ? record.name.trim().slice(0, 60) : '';
+      return { id: nextAnnotationId++, entryId: entry.id, chain: record.chain || '', residues, ...(icodes.some(Boolean) ? { icodes } : {}), action: record.action === 'hide' || record.action === 'paint' ? record.action : 'highlight', color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', ...(name ? { name } : {}) };
     }).filter(Boolean);
     measurementRecords = (scene.measurements || []).map(record => {
       const points = (record.points || []).map(scenePoint).filter(Boolean);
@@ -1052,13 +1055,25 @@
      line in that colour (the hydrogen bonds and salt bridges drawn on the model, 29). They follow the
      colour scheme's entries and make a key of their own when the scheme has none — every figure's
      key lists what is drawn on it, with its colour and line. */
+  /* After the scheme's entries and its lines come the residues the user coloured (Colour residues) and
+     the ones highlighted as sticks (2.53.0), each set under its own heading — an entry whose
+     fourth element is 'heading', drawn as its word alone — or, when nothing comes before it, as the
+     key's title. Their eighth element names the set ('coloured', 'highlighted'), which is what Figure
+     labels renames them by, whatever the colour scheme. */
   function legendItems(kind = 'figure') {
     const scheme = defaultLegendItems(kind); const polar = polarLegendItems(kind); const plain = measurementLegendItems(kind);
     const lines = [...polar, ...plain];
-    if (!scheme && !lines.length) return null;
-    const legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
+    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint')], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight')]].filter(([, , entries]) => entries.length);
+    if (!scheme && !lines.length && !sets.length) return null;
+    let legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
+    sets.forEach(([set, word, entries]) => {
+      if (!legend) { legend = { title: word, items: entries, set }; return; }
+      const heading = [null, word, word, 'heading', undefined, undefined, undefined, set];
+      legend = { ...legend, items: [...legend.items, heading, ...entries], ...(legend.all ? { all: [...legend.all, heading, ...entries] } : {}) };
+    });
     const mode = root.querySelector('#gpv-color-mode').value;
-    const title = figureLabels[mode + '|title'];
+    const titleKey = (legend.set || mode) + '|title';
+    const title = figureLabels[titleKey];
     const renamed = item => {
       const [color, short, long] = item;
       /* An entity renamed by a scene saved before 2.53.0 is keyed by its letter and copy count
@@ -1074,16 +1089,39 @@
     const items = legend.items.map(renamed);
     /* `full`: every entry, renamed, even when the drawn key stopped at '+N more' — the list the
        legend key's text starter writes out. */
-    return { title: title || legend.title, items, full: legend.all ? legend.all.map(renamed) : items, defaults: legend };
+    return { title: title || legend.title, items, full: legend.all ? legend.all.map(renamed) : items, defaults: legend, titleKey };
+  }
+  /* The models a key of this kind describes: the screen's, a comparison's panels, or the export's. */
+  function legendEntryIds(kind) {
+    return kind === 'screen' ? displayedEntries().map(entry => entry.id)
+      : kind === 'comparison' ? (panelLegendIds ? [...panelLegendIds] : comparisonPanes().map(pane => pane.entry.id))
+        : figureEntries().map(entry => entry.id);
+  }
+  /* The key's entries for selection rows (2.53.0): Colour residues and Highlight rows, in every kind of
+     key, as every viewer a model is styled in draws them (03 applyModelStyle). One entry per row on a shown model and a shown chain, named by the row's name or by
+     its residues ("A 20–45", after the model's name when the key covers more than one model); rows of
+     one colour and one name are one entry. The swatch is the colour as drawn — a faded model's or
+     chain's tint. */
+  function selectionLegendItems(kind = 'figure', action = 'paint') {
+    const ids = legendEntryIds(kind); const shown = new Set(ids); const seen = new Map();
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    selectionRecords.forEach(record => {
+      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length) return;
+      const entry = entryById(record.entryId); if (!entry || !entry.model) return;
+      if (record.chain && (entry.hiddenChains || []).includes(record.chain)) return;
+      const faded = entry.faded || (record.chain && (entry.fadedChains || []).includes(record.chain));
+      const color = String(faded ? mixHex(record.color, paper, 0.72) : record.color).toLowerCase();
+      const name = record.name || selectionDefaultName(record, ids.length > 1);
+      const key = color + '|' + name;
+      if (!seen.has(key)) seen.set(key, [color, clipText(name, 40), name, undefined, undefined, name, undefined, action === 'paint' ? 'coloured' : 'highlighted']);
+    });
+    return [...seen.values()];
   }
   /* Plain distances and angles drawn on the figure, keyed as interactions are — "Distance (crimson,
      dashed line)" — one entry per colour and dash (FC4-24). A measurement with an end on a hidden chain
      or in a model the figure does not draw is not drawn, so it is not keyed. */
   function measurementLegendItems(kind = 'figure') {
-    const ids = kind === 'screen' ? displayedEntries().map(entry => entry.id)
-      : kind === 'comparison' ? (panelLegendIds ? [...panelLegendIds] : comparisonPanes().map(pane => pane.entry.id))
-        : figureEntries().map(entry => entry.id);
-    const shown = new Set(ids); const seen = new Map();
+    const shown = new Set(legendEntryIds(kind)); const seen = new Map();
     measurementRecords.forEach(record => {
       if (record.interaction || !measurementDrawnIn(record, shown)) return;
       if (record.points.some(point => !resolvePoint(point))) return;
@@ -1100,6 +1138,8 @@
      entries of one type in two colours are renamed one at a time. */
   function legendLabelKey(mode, item) {
     const [color, short, , line] = item;
+    /* A coloured or highlighted set's entries and heading are renamed whatever the scheme (2.53.0). */
+    if (item[7]) return item[7] + '|' + (line === 'heading' ? 'title' : short);
     if (!line) return mode + '|' + short;
     const type = short === polarTypeName('hbond') ? 'hbond' : short === polarTypeName('salt') ? 'salt' : null;
     const own = String(color || '').toLowerCase();
@@ -1161,7 +1201,7 @@
       input.addEventListener('change', () => { setTimeout(renderFigureLabels, 0); });
       td.append(input); tr.append(td); body.append(tr);
     };
-    row(mode + '|title', legend.defaults.title, null);
+    row(legend.titleKey, legend.defaults.title, null);
     legend.defaults.items.forEach(item => {
       const key = legendLabelKey(mode, item);
       /* An entity rename from a scene saved before 2.53.0 ('entity|α ×3') moves to the entity's key now,
@@ -1172,9 +1212,14 @@
     });
     renderFigureLabelsState();
   }
+  /* The renames Reset takes back and the count names: this scheme's, and the coloured and highlighted
+     sets', which follow every scheme. */
+  function figureLabelOwned(key, mode) {
+    return key.startsWith(mode + '|') || key.startsWith('coloured|') || key.startsWith('highlighted|');
+  }
   function renderFigureLabelsState() {
     const mode = root.querySelector('#gpv-color-mode').value;
-    const count = Object.keys(figureLabels).filter(key => key.startsWith(mode + '|')).length;
+    const count = Object.keys(figureLabels).filter(key => figureLabelOwned(key, mode)).length;
     const base = count ? count + ' custom label' + (count === 1 ? '' : 's') + ' for this colour scheme · they appear on screen, on every export and in the figure legend text' : 'Blank keeps the default. Names change only what the legend says, never the data.';
     root.querySelector('#gpv-labels-state').textContent = base + (mode === 'chain' ? ' · click a chain’s swatch to recolour it, double-click to reset' : '');
     root.querySelector('#gpv-labels-reset').disabled = !count;
@@ -1191,7 +1236,7 @@
   root.querySelector('#gpv-labels-edit').addEventListener('click', () => { const wrap = root.querySelector('#gpv-labels-wrap'); wrap.hidden = !wrap.hidden; if (!wrap.hidden) renderFigureLabels(); });
   root.querySelector('#gpv-labels-reset').addEventListener('click', () => {
     const mode = root.querySelector('#gpv-color-mode').value; remember('figure labels');
-    Object.keys(figureLabels).filter(key => key.startsWith(mode + '|')).forEach(key => delete figureLabels[key]);
+    Object.keys(figureLabels).filter(key => figureLabelOwned(key, mode)).forEach(key => delete figureLabels[key]);
     applyFigureLabels(); announce('Legend labels reset to their defaults for this colour scheme');
   });
   /* What a colour legend should list for the current colour scheme, or null when
@@ -1353,6 +1398,7 @@
     host.setAttribute('aria-label', legend.title + ' colour legend');
     const title = document.createElement('strong'); title.textContent = legend.title; host.append(title);
     legend.items.forEach(([color, short, long, line]) => {
+      if (line === 'heading') { const heading = document.createElement('strong'); heading.className = 'gpv-legend-heading'; heading.textContent = short; host.append(heading); return; }
       const item = document.createElement('span');
       item.append(legendSwatchElement(color, line), long || short); host.append(item);
     });
@@ -1386,7 +1432,9 @@
   function legendMetrics(context, scale, kind, vertical, available = Infinity) {
     const legend = kind && typeof kind === 'object' ? kind : legendItems(kind); if (!legend) return null;
     const swatch = Math.round(14 * scale); const gap = Math.round(6 * scale); const font = figureBodyPx(scale);
-    const swatchWidth = item => (item[3] === 'ramp' ? swatch * 3 : swatch);
+    const swatchWidth = item => (item[3] === 'ramp' ? swatch * 3 : item[3] === 'heading' ? 0 : swatch);
+    /* From an entry's left edge to its text: its swatch and a gap, or nothing for a heading (2.53.0). */
+    const lead = item => (item[3] === 'heading' ? 0 : swatchWidth(item) + gap);
     context.font = '500 ' + font + 'px ' + figureFont();
     let cut = false;
     const fit = (text, room) => { const out = truncateToWidth(context, text, room); if (out !== String(text || '')) cut = true; return out; };
@@ -1396,9 +1444,9 @@
     const titleWidth = context.measureText(title).width;
     if (vertical) {
       const step = Math.round(swatch * 1.7);
-      const labels = legend.items.map(item => fit(item[1], roomFor(available - gap * 3 - swatchWidth(item))));
-      const width = Math.max(titleWidth, ...labels.map((label, index) => swatchWidth(legend.items[index]) + gap + context.measureText(label).width)) + gap * 2;
-      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, swatchWidth: swatchWidth(legend.items[index]), textX: swatchWidth(legend.items[index]) + gap, text: label }])]
+      const labels = legend.items.map(item => fit(item[1], roomFor(available - gap * 2 - lead(item))));
+      const width = Math.max(titleWidth, ...labels.map((label, index) => lead(legend.items[index]) + context.measureText(label).width)) + gap * 2;
+      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, swatchWidth: swatchWidth(legend.items[index]), textX: lead(legend.items[index]), text: label }])]
         .map((cells, index) => ({ dy: gap + step * index + step / 2, cells }));
       return { legend, swatch, gap, font, vertical: true, rows, top: 0, boxWidth: width, width, height: step * (legend.items.length + 1) + gap * 2, cut };
     }
@@ -1406,15 +1454,16 @@
     const rows = [{ cells: [{ textX: 0, text: title }] }];
     let cursor = titleWidth + gap * 2; let width = cursor;
     legend.items.forEach(item => {
-      const wide = swatchWidth(item);
-      let label = item[1]; let itemWidth = wide + gap + context.measureText(label).width + gap * 2;
-      /* Wrap first — a shorter legend in more rows reads better than a shrunken one. */
-      if (cursor > 0 && cursor + itemWidth > available) { rows.push({ cells: [] }); cursor = 0; }
+      const wide = swatchWidth(item); const before = lead(item);
+      let label = item[1]; let itemWidth = before + context.measureText(label).width + gap * 2;
+      /* Wrap first — a shorter legend in more rows reads better than a shrunken one. A heading (the
+         coloured residues, 2.53.0) starts a row of its own, so its entries never read as the scheme's. */
+      if (cursor > 0 && (cursor + itemWidth > available || item[3] === 'heading')) { rows.push({ cells: [] }); cursor = 0; }
       if (cursor + itemWidth > available) {
-        label = fit(label, roomFor(available - cursor - wide - gap * 3));
-        itemWidth = wide + gap + context.measureText(label).width + gap * 2;
+        label = fit(label, roomFor(available - cursor - before - gap * 2));
+        itemWidth = before + context.measureText(label).width + gap * 2;
       }
-      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, swatchWidth: wide, textX: cursor + wide + gap, text: label });
+      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, swatchWidth: wide, textX: cursor + before, text: label });
       cursor += itemWidth; width = Math.max(width, cursor);
     });
     /* The last row keeps the centre line the caller asked for; earlier rows stack above it. */

@@ -518,8 +518,38 @@ ligands and ions — a calcium ion's atom is also called CA — are left out. Us
 unreadable for large ones.
 
 **Selections.** Pick a model, optionally a chain, and a residue range (`20-45`, or `20,24,31`, or a
-mix), then **Highlight** it in a chosen colour or **Hide** it. Leaving the chain blank applies the
-range to every chain. A range takes residue numbers only: one with a part that cannot be read
+mix), choose an **Action** and press **Add selection**. Leaving the chain blank applies the range to
+every chain. The three actions:
+
+- **Highlight (sticks)** draws the residues' atoms as sticks and small spheres in the *Highlight
+  colour*, on top of whatever the model is drawn as (and of any compared-position or interaction
+  sticks); the ribbon keeps the colour scheme's colour. The sticks are drawn wherever the model is —
+  the view, every export, comparison and per-model panels, built and composite figures, the views ZIP
+  and the HTML report — except on a hidden chain or under *Hide pLDDT below*.
+- **Colour residues** draws the residues themselves in the *Highlight colour* — cartoon, sticks,
+  spheres, lines and the surface alike — over any colour scheme (per model, chain, entity, pLDDT,
+  per-residue data …); no sticks are added. Where two rows overlap, the later one wins. It is part of
+  the colouring, so it is in every export (PNG, SVG, the built and composite figures, comparison
+  panels, the views ZIP and the HTML report) and in the sequence strip's cells. A faded model or chain
+  fades its coloured residues with it; a hidden chain and *Hide pLDDT below* still hide them.
+- **Hide** removes the residues from the view and from every export, panel and the report (and from
+  the surface); it is applied after everything else, so it hides a highlight's sticks too.
+
+The Action is remembered, and every tool that makes a highlight — *Drag to select* (and Shift-drag),
+*Highlight nearby residues*, *Highlight motif*, *Highlight neighbourhood*, the Interfaces table's and
+a ligand site's *Highlight*, the contact map's *Highlight interface* and the residue card's contacts
+*Highlight* — makes what it says when it says Highlight or Colour residues: under Colour residues their
+buttons read *Colour …* and the status line says what was coloured, and in which colour. The residue
+card also has **Colour**, which colours that one residue in the *Highlight colour*.
+
+Each row of the list can be changed in place, one undo step each: its action (Highlight, Colour
+residues, Hide), its colour (the colour well), and — for a row that is drawn — a **name** for the key.
+Coloured rows are listed in the colour key (on screen, on every export, in the standalone legend key
+and its text starter) after the colour scheme's entries, under **Coloured** — one entry per row, named
+by the row's name or by its residues ("A 20–45", after the model's name when more than one model is
+shown), rows of the same colour and name as one entry — and the figure legend text says "Residues A
+20–45 are coloured orange." Highlight rows are listed the same way under **Highlighted**, in every
+key. *Figure labels* can rename either heading and its entries, whatever the colour scheme. A row's action and name are kept in scenes, sessions and share links. A range takes residue numbers only: one with a part that cannot be read
 (`100A-100C, 105`, or a typed `2O`) is refused and the part named, rather than kept in part; a residue
 with an insertion code, such as 100A, is selected with Shift-drag (below). Domains and the fit region
 read ranges the same way.

@@ -21,10 +21,10 @@
     });
     if (!hits.length) { state.textContent = 'No match for ' + pattern + ' in ' + displayName(entry) + '.'; return; }
     remember('motif highlight');
-    const color = root.querySelector('#gpv-selection-color').value;
-    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()]), action: 'highlight', color }));
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
+    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()]), action, color }));
     renderSelectionList(); applyStyle();
     state.textContent = hits.length + ' match' + (hits.length === 1 ? '' : 'es') + ': ' + clipText(hits.map(hit => (hit.chain ? hit.chain + ':' : '') + hit.start + ' ' + hit.text).join(', '), 160);
-    updateStatus(hits.length + ' motif match' + (hits.length === 1 ? '' : 'es') + ' highlighted on ' + displayName(entry));
+    updateStatus(hits.length + ' motif match' + (hits.length === 1 ? '' : 'es') + ' ' + highlightVerb(action, color) + ' on ' + displayName(entry));
   }
 

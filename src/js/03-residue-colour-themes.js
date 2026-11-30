@@ -94,7 +94,48 @@
   }
 
   function colorOptions(entry) {
-    return fadeOptions(entry, baseColorOptions(entry));
+    return fadeOptions(entry, paintOptions(entry, baseColorOptions(entry)));
+  }
+
+  /* Colour residues (2.53.0): a selection whose action is 'paint' draws its residues in its own colour
+     over whatever the colour scheme gives them — a colour override in this layer, not a style added
+     on top, so the cartoon, sticks, spheres, lines and the surface, the export viewer, comparison
+     panels, built and composite figures all take it from the one function they take colour from. A
+     fade still tints it (fadeOptions wraps this), and a hidden chain or Hide pLDDT below still hides
+     it (those clear the style afterwards). The lookup matches exactly what selectionSpec selects: no
+     chain is every chain, a record without codes every insertion code at its number, one with codes
+     those residues alone; where two records overlap the later one wins. It is built once per call —
+     one Map for the model, as the entity map is — so a restyle asks a Map per atom, not every record. */
+  function paintLookup(entry) {
+    return selectionLookup(entry, 'paint');
+  }
+  /* The same lookup for any action: the record's colour for a residue it takes in, the later record winning. */
+  function selectionLookup(entry, action) {
+    const records = selectionRecords.filter(record => record.action === action && record.entryId === entry.id && record.residues.length);
+    if (!records.length) return null;
+    const map = new Map();
+    records.forEach((record, order) => {
+      const chain = record.chain || '*'; const codes = Array.isArray(record.icodes) ? record.icodes : null;
+      const hit = [order, record.color];
+      record.residues.forEach((resi, index) => map.set(codes ? chain + '|' + resi + '|' + (codes[index] || '') : chain + '|' + resi, hit));
+    });
+    return atom => {
+      const chain = atom.chain || ''; const resi = atom.resi; const code = insertionCodeOf(atom);
+      let best = map.get(chain + '|' + resi);
+      const consider = key => { const hit = map.get(key); if (hit && (!best || hit[0] > best[0])) best = hit; };
+      consider('*|' + resi); consider(chain + '|' + resi + '|' + code); consider('*|' + resi + '|' + code);
+      return best ? best[1] : undefined;
+    };
+  }
+  /* An element-coloured atom's own colour, for the atoms a painted model leaves alone: 3Dmol's number,
+     not a hex string, so a fade (mixHex) leaves it as element colouring always has. */
+  const elementColorOf = atom => $3Dmol.getColorFromStyle(atom, { colorscheme: 'default' }).getHex();
+  function paintOptions(entry, options, paint = paintLookup(entry)) {
+    if (!paint) return options;
+    const { colorfunc, color, colorscheme, ...rest } = options;
+    const colorOf = colorfunc || (color !== undefined ? () => color : colorscheme ? elementColorOf : null);
+    if (!colorOf) return options;
+    return { ...rest, colorfunc: atom => paint(atom) || colorOf(atom) };
   }
 
   function baseColorOptions(entry) {
@@ -170,6 +211,11 @@
     }
     /* The residues a drawn hydrogen bond or salt bridge joins, as sticks too (29). */
     polarStyleSticks(model, entry);
+    /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
+       main view, the export viewer, comparison and per-model panels, built and composite figures, the
+       views ZIP — draws them, not the main view alone. */
+    applySelections(model, entry);
+    const hidden = selectionLookup(entry, 'hide');
     const surface = root.querySelector('#gpv-surface').value;
     if (surface === 'none' || !host || typeof host.addSurface !== 'function') return Promise.resolve();
     if (entry.atoms.length > surfaceAtomLimit) {
@@ -177,7 +223,7 @@
       return Promise.resolve();
     }
     const hiddenChains = entry.hiddenChains || [];
-    const selection = { model, hetflag: false, predicate: atom => !isWater(atom) && !hiddenChains.includes(atom.chain || '') && !(threshold && entry.scores.length && Number(atom.b) < threshold) };
+    const selection = { model, hetflag: false, predicate: atom => !isWater(atom) && !hiddenChains.includes(atom.chain || '') && !(threshold && entry.scores.length && Number(atom.b) < threshold) && !(hidden && hidden(atom)) };
     const style = { ...colorOptions(entry), opacity: surface === 'translucent' ? 0.6 : 1 };
     try {
       return Promise.resolve(host.addSurface($3Dmol.SurfaceType.MS, style, selection)).then(() => { if (typeof host.render === 'function') host.render(); }).catch(() => {});
@@ -356,7 +402,6 @@
       showImportErrors(broken);
     }
     releaseHiddenModels(shown);
-    applySelections(shown);
     /* Colour by distance (03a) is drawn now for the residue selected now. */
     distanceColourStyled();
     renderScreenLegend();
@@ -1042,8 +1087,8 @@
   /* Of the highlight records a press would add ({ chain, residues, icodes? }), the ones not already
      on the list for this model in this colour: a second press with nothing changed is refused rather
      than stacking identical rows and undo steps (as Near's highlight does, 10). */
-  function newHighlightRecords(entryId, records, color) {
-    const same = (record, made) => record.entryId === entryId && record.action === 'highlight' && (record.chain || '') === (made.chain || '') && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
+  function newHighlightRecords(entryId, records, color, action = highlightAction()) {
+    const same = (record, made) => record.entryId === entryId && record.action === action && (record.chain || '') === (made.chain || '') && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
     return records.filter(made => !selectionRecords.some(record => same(record, made)));
   }
 
@@ -1058,18 +1103,57 @@
     return selection;
   }
 
-  function applySelections(shown = new Set(displayedEntries())) {
-    const byId = entriesById();
-    selectionRecords.forEach(record => {
-      const entry = byId.get(record.entryId);
-      /* A record can outlive its model: the entry may have been released to save
-         memory, or its coordinates may have failed to parse. */
-      if (!entry || !entry.model || !shown.has(entry)) return;
-      const selection = selectionSpec(record);
-      if (record.action === 'hide') entry.model.setStyle(selection, {});
-      else if (typeof entry.model.addStyle === 'function') entry.model.addStyle(selection, { stick: { color: record.color, radius: 0.25 }, sphere: { color: record.color, scale: 0.3 } });
+  /* A model's selection rows, in the style of whichever viewer it is drawn in (applyModelStyle).
+     Highlight rows add sticks and small spheres in their colour on top of everything drawn so far — the
+     representation, the compared positions' and the interactions' sticks — so all of them show together;
+     Hide rows come after every highlight and clear their residues, whatever drew them. Colour residues
+     rows are drawn by the colour layer (paintOptions) and add nothing here. Until 2.53.0 the highlight
+     asked a 3Dmol model for addStyle, which only the viewer has, so it drew nothing in 3D (only its mark
+     on the sequence strip), and both kinds were applied to the main view alone, never to an export. A
+     highlight's sticks stay off a hidden chain and off residues under Hide pLDDT below, and take a faded
+     model's or chain's tint, as the key's swatch does. */
+  function applySelections(model, entry) {
+    const records = selectionRecords.filter(record => record.entryId === entry.id && record.residues.length);
+    if (!records.length) return;
+    const threshold = entry.scores.length ? hideBelow() : 0;
+    const hiddenChains = entry.hiddenChains || []; const fadedChains = entry.fadedChains || [];
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    const drawn = atom => !hiddenChains.includes(atom.chain || '') && !(threshold && Number(atom.b) < threshold);
+    const within = (record, test) => { const selection = selectionSpec(record); const own = selection.predicate; selection.predicate = own ? atom => own(atom) && test(atom) : test; return selection; };
+    records.filter(record => record.action === 'highlight').forEach(record => {
+      const tint = atom => (entry.faded || fadedChains.includes(atom.chain || '') ? mixHex(record.color, paper, 0.72) : record.color);
+      model.setStyle(within(record, drawn), { stick: { colorfunc: tint, radius: 0.25 }, sphere: { colorfunc: tint, scale: 0.3 } }, true);
     });
+    records.filter(record => record.action === 'hide').forEach(record => model.setStyle(selectionSpec(record), {}));
   }
+
+  /* Colour residues (2.53.0). Every tool that makes a highlight — Add selection, Drag to select, Near,
+     Motif, the neighbourhood, Interfaces, Ligand sites, the contact map, the card — makes what the
+     Action select says when it says Highlight or Colour residues; Hide is for Add selection alone. */
+  function highlightAction() {
+    return root.querySelector('#gpv-selection-action').value === 'paint' ? 'paint' : 'highlight';
+  }
+  /* "highlighted" or "coloured orange", for the status a tool writes. */
+  function highlightVerb(action = highlightAction(), color = null) {
+    return action === 'paint' ? 'coloured' + (color ? ' ' + colourName(color) : '') : 'highlighted';
+  }
+  /* A tool's button names what it makes: "Highlight motif" reads "Colour motif" under Colour residues.
+     The button keeps its own words in data-gpv-highlight. */
+  function highlightButtonText(text, action = highlightAction()) {
+    return action === 'paint' ? String(text).replace(/^Highlight\b/, 'Colour') : text;
+  }
+  function relabelHighlightButtons() {
+    root.querySelectorAll('[data-gpv-highlight]').forEach(button => { button.textContent = highlightButtonText(button.dataset.gpvHighlight); });
+  }
+  /* What a selection row is called in the key and the legend text when it has no name: its residues,
+     "A 20–45", after its model's name when more than one model is shown. */
+  function selectionDefaultName(record, several = false) {
+    const entry = entryById(record.entryId);
+    const range = Array.isArray(record.icodes) ? compactRange(record.residues, record.icodes) : compactRange(record.residues);
+    return (several && entry ? displayName(entry) + ' ' : '') + (record.chain ? record.chain + ' ' : '') + range;
+  }
+  const selectionActionWords = { highlight: 'highlight', paint: 'colour', hide: 'hide' };
+  const selectionActionOptions = [['highlight', 'Highlight (sticks)'], ['paint', 'Colour residues'], ['hide', 'Hide']];
 
   function renderSelectionList() {
     const list = root.querySelector('#gpv-selection-list');
@@ -1085,16 +1169,52 @@
          "10, 11, 12, 13 … 20" — the same way the figure legend and domain ranges already read. A
          selection with insertion codes goes through it too, now that it keeps a coded residue out of
          every run, so this row and the figure legend's caption read alike: "9, 10A, 10B, 11–13". */
-      name.textContent = displayName(entry) + ' · ' + (record.chain ? 'chain ' + record.chain : 'all chains') + ' · ' + (Array.isArray(record.icodes) ? clipText(compactRange(record.residues, record.icodes), 60) : compactRange(record.residues)) + ' · ' + record.action;
+      name.textContent = displayName(entry) + ' · ' + (record.chain ? 'chain ' + record.chain : 'all chains') + ' · ' + (Array.isArray(record.icodes) ? clipText(compactRange(record.residues, record.icodes), 60) : compactRange(record.residues)) + ' · ' + (selectionActionWords[record.action] || record.action);
       const remove = document.createElement('button');
       remove.className = 'btn btn-ghost'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.setAttribute('aria-label', 'Remove the selection ' + name.textContent);
       remove.addEventListener('click', () => { remember('selection removal'); selectionRecords = selectionRecords.filter(item => item.id !== record.id); renderSelectionList(); applyStyle(); });
       /* A highlight is a set of residues worth naming; a hidden range has nothing on screen to label. */
-      row.append(name);
-      if (record.action === 'highlight') row.append(selectionLabelButton(record));
+      row.append(name, selectionRowTools(record, name.textContent));
+      if (record.action !== 'hide') row.append(selectionLabelButton(record));
       row.append(remove); list.append(row);
     });
+  }
+
+  /* A row's own controls (2.53.0): what it draws (Highlight as sticks, Colour residues, Hide), its
+     colour, and — for a row that is drawn — the name the key and the legend text give it. Each change
+     is one undo step: the action on change, the colour and the name on their first input. */
+  function selectionRowTools(record, words) {
+    const tools = document.createElement('span'); tools.className = 'gpv-edit-tools gpv-selection-tools';
+    const action = document.createElement('select'); action.className = 'form-select gpv-selection-row-action';
+    selectionActionOptions.forEach(([value, text]) => action.append(new Option(text, value)));
+    action.value = selectionActionWords[record.action] ? record.action : 'highlight';
+    action.setAttribute('aria-label', 'What the selection ' + words + ' draws');
+    action.addEventListener('change', () => {
+      remember('selection action'); record.action = action.value;
+      renderSelectionList(); applyStyle();
+      updateStatus('Selection ' + selectionDefaultName(record) + (record.action === 'paint' ? ' is coloured ' + colourName(record.color) : record.action === 'hide' ? ' is hidden' : ' is highlighted as sticks'));
+    });
+    const color = document.createElement('input'); color.className = 'form-control form-control-color'; color.type = 'color'; color.value = record.color;
+    color.setAttribute('aria-label', 'Colour of the selection ' + words);
+    color.addEventListener('input', () => { if (!color.dataset.remembered) { remember('selection colour'); color.dataset.remembered = '1'; } record.color = color.value; applyStyle(); });
+    color.addEventListener('change', () => { delete color.dataset.remembered; renderSelectionList(); });
+    tools.append(action, color);
+    if (record.action === 'hide') return tools;
+    const label = document.createElement('input'); label.className = 'form-control gpv-selection-row-name'; label.type = 'text'; label.maxLength = 60;
+    label.value = record.name || ''; label.placeholder = selectionDefaultName(record);
+    label.setAttribute('aria-label', 'Name in the key for the selection ' + words);
+    label.title = 'What the key and the legend text call these residues — blank names them by their residues';
+    let remembered = false;
+    label.addEventListener('focus', () => { remembered = false; });
+    label.addEventListener('input', () => {
+      if (!remembered) { remember('selection name'); remembered = true; }
+      const text = label.value.trim().slice(0, 60); if (text) record.name = text; else delete record.name;
+      renderScreenLegend(); scheduleSessionSave();
+    });
+    label.addEventListener('change', () => { setTimeout(renderSelectionList, 0); });
+    tools.append(label);
+    return tools;
   }
 
   function addSelection() {
@@ -1105,8 +1225,13 @@
     const residues = parseResidueRange(root.querySelector('#gpv-selection-range').value);
     if (!entryId || !residues.length) { updateStatus('Enter a valid residue number or range'); return; }
     remember('selection');
-    selectionRecords.push({ id: nextAnnotationId++, entryId, chain, residues, action: root.querySelector('#gpv-selection-action').value, color: root.querySelector('#gpv-selection-color').value });
-    renderSelectionList(); applyStyle(); updateStatus('Selection added');
+    const action = root.querySelector('#gpv-selection-action').value; const color = root.querySelector('#gpv-selection-color').value;
+    const record = { id: nextAnnotationId++, entryId, chain, residues, action: selectionActionWords[action] ? action : 'highlight', color };
+    selectionRecords.push(record);
+    renderSelectionList(); applyStyle();
+    /* "Coloured 12 residues of chain A orange" — what was made, in the Action's words. */
+    const count = plural(residues.length, 'residue') + (chain ? ' of chain ' + chain : '');
+    updateStatus(record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted');
   }
 
   function atomReference(entry, atom) {

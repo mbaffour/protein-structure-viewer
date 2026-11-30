@@ -7201,6 +7201,422 @@ await step('[n4 C7] a multi-model file inside a ZIP, and a multi-model mmCIF who
 await page.bringToFront();
 /* n4-block end */
 
+/* p4-block begin — 2.53.0 Colour residues: a selection drawn in its own colour over any colour scheme
+   (Annotate → Action → Colour residues), done in the colour layer so the screen, the exports, the strip
+   and the report all take it; its row switches and recolours in place; the key and the legend text
+   name it. Each step opens its own page and fails on df07cf2. PSV_ONLY='\[p4' runs them all;
+   PSV_P4_OUT names a folder for the figures the steps export (default: the run's temporary folder). */
+const p4Out = process.env.PSV_P4_OUT || work;
+const p4Hb = join(here, 'fixtures', 'alphafold-db', 'AF-P69905-F1-model_v6.cif');
+/* A row made by Add selection with the Action given. */
+const p4Add = async (fresh, { chain = 'A', range = '20-36', color = '#ff00ff', action = 'paint' } = {}) => {
+  await fresh.click('[data-gpv-tab="annotate"]');
+  await fresh.selectOption('#gpv-selection-action', action);
+  await fresh.fill('#gpv-selection-chain', chain); await fresh.fill('#gpv-selection-range', range);
+  await z4Set(fresh, '#gpv-selection-color', color);
+  await fresh.click('#gpv-add-selection'); await fresh.waitForTimeout(600);
+};
+/* What the colour function the styles take their colour from returns for a Cα inside and outside the
+   range, and which styles the atoms inside carry. */
+const p4Colours = (fresh, inside = 28, outside = 60, chain = 'A') => fresh.evaluate(([inside, outside, chain]) => {
+  const d = window.__viewerDebug; const entry = d.displayedEntries()[0]; const options = d.colorOptions(entry);
+  const colourOf = options.colorfunc || (() => options.color);
+  const hex = value => (typeof value === 'number' ? '#' + value.toString(16).padStart(6, '0') : String(value).toLowerCase());
+  const at = resi => entry.atoms.find(atom => atom.resi === resi && atom.atom === 'CA' && (atom.chain || '') === chain);
+  const styles = [...new Set(entry.model.selectedAtoms({ resi: inside, chain }).flatMap(atom => Object.keys(atom.style || {})))].sort().join(',');
+  return { inside: hex(colourOf(at(inside))), outside: hex(colourOf(at(outside))), styles };
+}, [inside, outside, chain]);
+/* Magenta, however it is lit: red and blue well above green. Nothing in the pLDDT, entity or model
+   palettes reads as it. */
+const p4IsMagenta = '(r, g, b) => r > 120 && b > 120 && g < 0.6 * Math.min(r, b)';
+/* The Cα of each residue projected onto the stage, at whole pixels inside it, and whether a screenshot
+   of the stage is magenta within a pixel of each: for the residues in [from, to] and for the rest. */
+const p4StageHits = async (fresh, from, to) => {
+  const points = await fresh.evaluate(() => {
+    const d = window.__viewerDebug; const entry = d.displayedEntries()[0]; const stage = document.querySelector('#gpv-stage').getBoundingClientRect();
+    return entry.atoms.filter(atom => atom.atom === 'CA').map(atom => { const p = d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z }); return { resi: atom.resi, x: Math.round(p.x - scrollX - stage.left), y: Math.round(p.y - scrollY - stage.top) }; });
+  });
+  const shot = await fresh.locator('#gpv-stage').screenshot();
+  return fresh.evaluate(async ([base64, points, test, from, to]) => {
+    const isMagenta = eval(test);
+    const image = new Image(); image.src = 'data:image/png;base64,' + base64; await image.decode();
+    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+    const hit = point => { if (point.x < 1 || point.y < 1 || point.x >= image.width - 1 || point.y >= image.height - 1) return null; const data = context.getImageData(point.x - 1, point.y - 1, 3, 3).data; for (let i = 0; i < data.length; i += 4) if (isMagenta(data[i], data[i + 1], data[i + 2])) return true; return false; };
+    const count = list => { const seen = list.map(hit).filter(value => value !== null); return { hits: seen.filter(Boolean).length, of: seen.length }; };
+    return { inside: count(points.filter(p => p.resi >= from && p.resi <= to)), outside: count(points.filter(p => p.resi < from - 5 || p.resi > to + 5)) };
+  }, [shot.toString('base64'), points, p4IsMagenta, from, to]);
+};
+/* The magenta pixels of a PNG the page downloaded, and its size. */
+const p4PngMagenta = (fresh, bytes) => fresh.evaluate(async ([base64, test]) => {
+  const isMagenta = eval(test);
+  const image = new Image(); image.src = 'data:image/png;base64,' + base64; await image.decode();
+  const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+  const data = context.getImageData(0, 0, image.width, image.height).data; let magenta = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && isMagenta(data[i], data[i + 1], data[i + 2])) magenta += 1;
+  return { magenta, width: image.width, height: image.height };
+}, [bytes.toString('base64'), p4IsMagenta]);
+/* The swatch colour drawn before each legend text in an SVG's legend group(s). */
+const p4SvgSwatches = svg => Object.fromEntries([...(svg.match(/<g (?:id="legend"|class="legend"[^>]*)>[\s\S]*?<\/g>/g) || []).join('').matchAll(/<rect[^>]*fill="(#[0-9a-f]{6})"\/><text[^>]*>([^<]*)<\/text>/gi)].map(match => [match[2], match[1].toLowerCase()]));
+const p4Records = fresh => fresh.evaluate(() => JSON.parse(JSON.stringify(window.__viewerDebug.selectionRecords())));
+const p4Undo = async fresh => { await fresh.evaluate(() => document.querySelector('#gpv-undo').click()); await fresh.waitForTimeout(500); };
+group('p4: colour residues in the chosen colour (2.53.0)');
+
+await step('[p4 A] Colour residues draws the range in the chosen colour over per-structure, pLDDT and entity colouring — the colour function, the stage and the 85 mm PNG — and adds no sticks', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    const schemes = ['structure', 'plddt', 'entity'];
+    const before = {};
+    for (const scheme of schemes) { await z4Set(fresh, '#gpv-color-mode', scheme); await fresh.waitForTimeout(400); before[scheme] = await p4Colours(fresh); }
+    await p4Add(fresh);
+    const records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].action !== 'paint' || records[0].color !== '#ff00ff') throw new Error('Add selection under Colour residues made ' + JSON.stringify(records));
+    const said = await freshStatus(fresh);
+    if (said !== 'Coloured 17 residues of chain A ' + await fresh.evaluate(() => window.__viewerDebug.colourName('#ff00ff'))) throw new Error('status: ' + said);
+    for (const scheme of schemes) {
+      await z4Set(fresh, '#gpv-color-mode', scheme); await fresh.waitForTimeout(500);
+      const now = await p4Colours(fresh);
+      if (now.inside !== '#ff00ff') throw new Error(scheme + ': residue 28 is ' + now.inside + ', not the chosen #ff00ff');
+      if (now.outside !== before[scheme].outside) throw new Error(scheme + ': residue 60 changed from ' + before[scheme].outside + ' to ' + now.outside);
+      if (before[scheme].inside === '#ff00ff') throw new Error(scheme + ': residue 28 was magenta before painting');
+      if (now.styles !== 'cartoon') throw new Error(scheme + ': the painted residue is drawn as ' + now.styles + ', not as the cartoon alone (no sticks)');
+    }
+    /* pLDDT, the scheme figures most often use: the stage, then a printed PNG with its key. */
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(600);
+    const stage = await p4StageHits(fresh, 20, 36);
+    if (stage.inside.of < 5 || stage.inside.hits < stage.inside.of * 0.5) throw new Error('the stage is magenta at ' + stage.inside.hits + ' of ' + stage.inside.of + ' painted Cα positions');
+    if (stage.outside.hits > stage.outside.of * 0.05) throw new Error('the stage is magenta at ' + stage.outside.hits + ' of ' + stage.outside.of + ' unpainted Cα positions');
+    await fresh.screenshot({ path: join(p4Out, 'p4-painted-helix-plddt-screen.png') });
+    await printPlan(fresh, '85', '300');
+    const png = await freshDownload(fresh, '#gpv-image');
+    await writeFile(join(p4Out, 'p4-painted-helix-plddt-85mm.png'), png);
+    const painted = await p4PngMagenta(fresh, png);
+    if (painted.width !== pngSize(png).width || pngSize(png).dpi !== 300) throw new Error('the PNG is ' + JSON.stringify(pngSize(png)));
+    if (painted.magenta < 2000) throw new Error('the 85 mm PNG has ' + painted.magenta + ' magenta pixels — the painted helix is not in the export');
+    await p4Undo(fresh);
+    if ((await p4Records(fresh)).length) throw new Error('Undo left the row');
+    const plain = await p4PngMagenta(fresh, await freshDownload(fresh, '#gpv-image'));
+    if (plain.magenta > 50) throw new Error('without the row the PNG still has ' + plain.magenta + ' magenta pixels');
+    console.log('       residue 28 #ff00ff under ' + schemes.join(', ') + ' · stage ' + stage.inside.hits + '/' + stage.inside.of + ' painted, ' + stage.outside.hits + '/' + stage.outside.of + ' other · PNG ' + painted.magenta + ' magenta px, ' + plain.magenta + ' after Undo');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 B] a row switches between Highlight and Colour residues and takes a new colour in place, one undo step each; a highlight row draws sticks', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh);
+    const steps = () => fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+    const row = fresh.locator('#gpv-selection-list .gpv-entry').first();
+    let start = await steps();
+    await row.locator('select').selectOption('highlight'); await fresh.waitForTimeout(500);
+    if ((await steps()) - start !== 1) throw new Error('switching to Highlight took ' + ((await steps()) - start) + ' undo steps');
+    let now = await p4Colours(fresh);
+    if ((await p4Records(fresh))[0].action !== 'highlight') throw new Error('the row is not a highlight now');
+    if (now.inside === '#ff00ff' || !/stick/.test(now.styles)) throw new Error('as a highlight residue 28 is ' + now.inside + ' drawn as ' + now.styles + ' (sticks over the scheme colour expected)');
+    await p4Undo(fresh);
+    now = await p4Colours(fresh);
+    if ((await p4Records(fresh))[0].action !== 'paint' || now.inside !== '#ff00ff' || now.styles !== 'cartoon') throw new Error('Undo did not bring the colour back: ' + JSON.stringify(now));
+    start = await steps();
+    await fresh.locator('#gpv-selection-list .gpv-entry').first().locator('input[type="color"]').evaluate(input => {
+      ['#22c55e', '#00b4d8'].forEach(value => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await fresh.waitForTimeout(500);
+    if ((await steps()) - start !== 1) throw new Error('recolouring took ' + ((await steps()) - start) + ' undo steps');
+    now = await p4Colours(fresh);
+    if (now.inside !== '#00b4d8') throw new Error('after recolouring residue 28 is ' + now.inside);
+    await p4Undo(fresh);
+    now = await p4Colours(fresh);
+    if (now.inside !== '#ff00ff') throw new Error('Undo of the recolour left ' + now.inside);
+    const label = fresh.locator('#gpv-selection-list .gpv-entry').first().locator('button:has-text("Label residues")');
+    if (!(await label.count())) throw new Error('a painted row has no Label residues');
+    console.log('       paint → highlight (sticks) → undo → recolour → undo, one step each');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 C] Drag to select, Highlight nearby residues and the Interfaces Highlight make Colour residues rows when the Action says so, and say so', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.selectOption('#gpv-selection-action', 'paint'); await z4Set(fresh, '#gpv-selection-color', '#ff00ff');
+    const near = (await freshText(fresh, '#gpv-near-run')).trim();
+    if (near !== 'Colour nearby residues') throw new Error('the Near button reads ' + near);
+    /* Drag to select over the whole stage. */
+    await fresh.click('#gpv-box-select'); await fresh.waitForTimeout(200);
+    const box = await fresh.locator('#gpv-stage').boundingBox();
+    await fresh.mouse.move(box.x + 8, box.y + 8); await fresh.mouse.down();
+    await fresh.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 }); await fresh.mouse.move(box.x + box.width - 8, box.y + box.height - 8, { steps: 4 }); await fresh.mouse.up();
+    await fresh.waitForTimeout(800);
+    let records = await p4Records(fresh);
+    if (!records.length || records.some(record => record.action !== 'paint')) throw new Error('Drag to select made ' + JSON.stringify(records.map(record => record.action)));
+    if (!/^Coloured /.test(await freshStatus(fresh))) throw new Error('Drag to select said: ' + await freshStatus(fresh));
+    await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(200);
+    if (await fresh.evaluate(() => window.__viewerDebug.boxSelectMode())) await fresh.click('#gpv-box-select');
+    await fresh.click('#gpv-clear-selections'); await fresh.waitForTimeout(300);
+    await fresh.selectOption('#gpv-near-target', 'chain'); await fresh.fill('#gpv-near-chain', 'D'); await fresh.click('#gpv-near-run'); await fresh.waitForTimeout(800);
+    records = await p4Records(fresh);
+    if (!records.length || records.some(record => record.action !== 'paint')) throw new Error('Near made ' + JSON.stringify(records.map(record => record.action)));
+    if (!/ coloured .* on /.test(await freshStatus(fresh))) throw new Error('Near said: ' + await freshStatus(fresh));
+    await fresh.click('#gpv-clear-selections'); await fresh.waitForTimeout(300);
+    await fresh.click('[data-gpv-tab="confidence"]'); await x4Analyse(fresh);
+    const pressed = await fresh.evaluate(() => { const button = [...document.querySelectorAll('#gpv-contacts-rows button')].find(item => item.textContent.trim() === 'Colour'); if (button) button.click(); return Boolean(button); });
+    if (!pressed) throw new Error('no Colour button on an interface row: ' + await fresh.evaluate(() => [...document.querySelectorAll('#gpv-contacts-rows tr:first-child button')].map(button => button.textContent.trim()).join(', ')));
+    await fresh.waitForTimeout(800);
+    records = await p4Records(fresh);
+    if (records.length !== 2 || records.some(record => record.action !== 'paint')) throw new Error('the interface made ' + JSON.stringify(records.map(record => record.action)));
+    if (!/^Interface .* coloured /.test(await freshStatus(fresh))) throw new Error('the interface said: ' + await freshStatus(fresh));
+    console.log('       drag, Near and the interface row each made Colour residues rows');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 D] the key, its text starter, the figure SVG and the standalone key name the coloured residues in their colour, and follow a rename (row or Figure labels) and a recolour', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh);
+    const word = colour => fresh.evaluate(colour => window.__viewerDebug.colourName(colour), colour);
+    await fresh.click('[data-gpv-tab="publish"]');
+    let text = await fresh.inputValue('#gpv-legend-key-text');
+    if (!text.startsWith('pLDDT: ') || !text.endsWith(' Coloured: A 20–36 (' + await word('#ff00ff') + ').')) throw new Error('key text: ' + text);
+    let svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    let swatches = p4SvgSwatches(svg);
+    if (swatches['A 20–36'] !== '#ff00ff' || !/>Coloured</.test(svg)) throw new Error('figure SVG legend: ' + JSON.stringify(swatches));
+    const key = (await freshDownload(fresh, '#gpv-legend-key-svg')).toString();
+    if (JSON.stringify(p4SvgSwatches(key)) !== JSON.stringify(swatches)) throw new Error('the standalone key differs from the figure\'s: ' + JSON.stringify(p4SvgSwatches(key)) + ' vs ' + JSON.stringify(swatches));
+    /* Renamed on the row. */
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.locator('#gpv-selection-list .gpv-entry').first().locator('input[type="text"]').fill('Helix B'); await fresh.waitForTimeout(300);
+    await fresh.click('[data-gpv-tab="publish"]');
+    text = await fresh.inputValue('#gpv-legend-key-text');
+    if (!text.endsWith(' Coloured: Helix B (' + await word('#ff00ff') + ').')) throw new Error('renamed on the row, key text: ' + text);
+    /* Recoloured on the row. */
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.locator('#gpv-selection-list .gpv-entry').first().locator('input[type="color"]').evaluate(input => { input.value = '#16a34a'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await fresh.waitForTimeout(400);
+    await fresh.click('[data-gpv-tab="publish"]');
+    text = await fresh.inputValue('#gpv-legend-key-text');
+    if (!text.endsWith(' Coloured: Helix B (' + await word('#16a34a') + ').')) throw new Error('recoloured, key text: ' + text);
+    /* Renamed in Figure labels, whatever the scheme. */
+    await fresh.click('#gpv-labels-edit'); await fresh.waitForTimeout(200);
+    const box = fresh.locator('#gpv-labels-rows input[data-gpv-label-key="coloured|Helix B"]');
+    if (!(await box.count())) throw new Error('Figure labels has no row for the coloured entry: ' + await fresh.evaluate(() => [...document.querySelectorAll('#gpv-labels-rows input')].map(input => input.dataset.gpvLabelKey).join(', ')));
+    await box.fill('Helix B (C-terminal)'); await fresh.waitForTimeout(300);
+    text = await fresh.inputValue('#gpv-legend-key-text');
+    if (!text.endsWith(' Coloured: Helix B (C-terminal) (' + await word('#16a34a') + ').')) throw new Error('Figure labels rename, key text: ' + text);
+    svg = (await freshDownload(fresh, '#gpv-svg')).toString(); swatches = p4SvgSwatches(svg);
+    if (swatches['Helix B (C-terminal)'] !== '#16a34a') throw new Error('figure SVG after rename and recolour: ' + JSON.stringify(swatches));
+    const screen = ((await freshText(fresh, '#gpv-plddt-legend')) || '').replace(/\s+/g, ' ');
+    if (!/Coloured ?Helix B \(C-terminal\)/.test(screen)) throw new Error('screen legend: ' + screen);
+    await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(300);
+    const sentence = await fresh.inputValue('#gpv-legend-text');
+    if (!sentence.includes('Residues A 20–36 (Helix B) are coloured ' + await word('#16a34a') + '.')) throw new Error('figure legend: ' + sentence);
+    console.log('       ' + text);
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 E] a scene keeps a Colour residues row and its name; an older scene\'s highlight loads unchanged and an unknown action loads as a highlight', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh);
+    await fresh.locator('#gpv-selection-list .gpv-entry').first().locator('input[type="text"]').fill('Helix B'); await fresh.waitForTimeout(300);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString());
+    const saved = scene.selections || [];
+    if (saved.length !== 1 || saved[0].action !== 'paint' || saved[0].name !== 'Helix B') throw new Error('the scene wrote ' + JSON.stringify(saved));
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-clear-selections'); await fresh.waitForTimeout(300);
+    await x4Scene(fresh, scene); await fresh.waitForTimeout(2000);
+    let records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].action !== 'paint' || records[0].name !== 'Helix B' || records[0].color !== '#ff00ff') throw new Error('the scene read back ' + JSON.stringify(records));
+    if ((await p4Colours(fresh)).inside !== '#ff00ff') throw new Error('the reopened scene does not paint residue 28');
+    const old = { ...scene, selections: [{ ...saved[0], action: 'highlight' }, { ...saved[0], residues: [60, 61], action: 'glow' }].map(record => { const copy = { ...record }; delete copy.name; return copy; }) };
+    await x4Scene(fresh, old); await fresh.waitForTimeout(2000);
+    records = await p4Records(fresh);
+    if (records.length !== 2 || records.some(record => record.action !== 'highlight' || 'name' in record)) throw new Error('an older scene read back ' + JSON.stringify(records));
+    const colours = await p4Colours(fresh);
+    if (colours.inside === '#ff00ff' || !/stick/.test(colours.styles)) throw new Error('an older highlight is drawn ' + JSON.stringify(colours));
+    console.log('       paint + name round-trip; highlight and an unknown action load as highlights');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 F] the HTML report paints the coloured residues and its key lists them under pLDDT', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  let report = null;
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'p4-report.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('P4 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/p4-report.html'); await report.waitForTimeout(2500);
+    const state = await report.evaluate(() => {
+      el('colors').value = 'plddt'; el('colors').dispatchEvent(new Event('change', { bubbles: true }));
+      const s = structures[panes[0].index]; const spec = styleSpec(s); const f = spec[Object.keys(spec)[0]].colorfunc;
+      const atoms = panes[0].viewer.getModel().selectedAtoms({ atom: 'CA' });
+      const at = resi => atoms.find(atom => atom.resi === resi);
+      return { inside: f(at(28)), outside: f(at(60)), strip: stripColor(s, at(28)), key: el('figure-key').textContent, text: el('figure-key-text').textContent };
+    });
+    if (state.inside !== '#ff00ff' || state.strip !== '#ff00ff' || state.outside === '#ff00ff') throw new Error('the report colours residue 28 ' + state.inside + ' (strip ' + state.strip + ') and residue 60 ' + state.outside);
+    if (!/Coloured.*A 20–36/.test(state.key) || !/Coloured: A 20–36 \(/.test(state.text)) throw new Error('the report key: ' + state.key + ' · ' + state.text);
+    console.log('       report: residue 28 ' + state.inside + ' · key "' + state.key.replace(/\s+/g, ' ') + '"');
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
+
+await step('[p4 G] a faded model tints its coloured residues and their swatch; a hidden chain hides them and drops them from the key and the legend text', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await p4Add(fresh, { chain: 'A', range: '20-36' });
+    const name = await fresh.evaluate(() => window.__viewerDebug.entries()[0].name);
+    await fresh.click('[data-gpv-tab="models"]');
+    await fresh.check('input[aria-label="Fade ' + name + '"]'); await fresh.waitForTimeout(600);
+    const tint = await fresh.evaluate(() => { const background = window.__viewerDebug.backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color; const p = [1, 3, 5].map(i => parseInt(paper.slice(i, i + 2), 16)); const m = [255, 0, 255]; return '#' + m.map((c, i) => Math.round(c + (p[i] - c) * 0.72).toString(16).padStart(2, '0')).join(''); });
+    const faded = await p4Colours(fresh);
+    if (faded.inside !== tint) throw new Error('faded, residue 28 is ' + faded.inside + ', not the tint ' + tint);
+    await fresh.click('[data-gpv-tab="publish"]');
+    let text = await fresh.inputValue('#gpv-legend-key-text');
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    if (p4SvgSwatches(svg)['A 20–36'] !== tint) throw new Error('the faded swatch is ' + p4SvgSwatches(svg)['A 20–36'] + ', not ' + tint + ' · ' + text);
+    await fresh.click('[data-gpv-tab="models"]');
+    await fresh.uncheck('input[aria-label="Fade ' + name + '"]'); await fresh.waitForTimeout(400);
+    await fresh.uncheck('input[aria-label="Show chain A"]'); await fresh.waitForTimeout(800);
+    const hidden = await fresh.evaluate(() => { const entry = window.__viewerDebug.displayedEntries()[0]; return entry.model.selectedAtoms({ chain: 'A', resi: 28 }).filter(atom => Object.keys(atom.style || {}).length).length; });
+    if (hidden) throw new Error(hidden + ' atoms of the coloured A28 are still drawn with chain A hidden');
+    await fresh.click('[data-gpv-tab="publish"]');
+    text = await fresh.inputValue('#gpv-legend-key-text');
+    if (/Coloured/.test(text)) throw new Error('the key still lists the coloured residues of hidden chain A: ' + text);
+    await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(300);
+    if (/are coloured/.test(await fresh.inputValue('#gpv-legend-text'))) throw new Error('the legend text still describes them');
+    console.log('       faded ' + tint + ' on the model and the swatch · chain A hidden: not drawn, not keyed');
+  } finally { await fresh.close(); }
+});
+await step('[p4 H] the motif tool, the residue card\'s Colour and an overlapping later row all colour; the Action survives a reload; a per-model figure key gives each panel its own coloured rows', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh);
+    await p4Add(fresh, { range: '30-32', color: '#00ff00' });
+    const overlap = await p4Colours(fresh, 31, 25);
+    if (overlap.inside !== '#00ff00' || overlap.outside !== '#ff00ff') throw new Error('the later row should win at 31 and the first keep 25: ' + JSON.stringify(overlap));
+    await fresh.click('#gpv-clear-selections'); await fresh.waitForTimeout(300);
+    if ((await freshText(fresh, '#gpv-motif-run')).trim() !== 'Colour motif') throw new Error('the motif button reads ' + await freshText(fresh, '#gpv-motif-run'));
+    await fresh.fill('#gpv-motif', 'VLS'); await fresh.click('#gpv-motif-run'); await fresh.waitForTimeout(600);
+    let records = await p4Records(fresh);
+    if (!records.length || records.some(record => record.action !== 'paint')) throw new Error('the motif made ' + JSON.stringify(records));
+    await fresh.click('#gpv-clear-selections'); await fresh.waitForTimeout(300);
+    /* The card, opened from the sequence strip at residue 50. */
+    const cell = await fresh.evaluate(() => { const canvas = document.querySelector('#gpv-sequence canvas, .gpv-sequence-row canvas, canvas.gpv-seq-canvas') || [...document.querySelectorAll('canvas')].find(item => item.closest('[id*="sequence"]')); const box = canvas.getBoundingClientRect(); return { x: box.left + box.width * (49.5 / 142), y: box.top + 10 }; });
+    await fresh.mouse.click(cell.x, cell.y); await fresh.waitForTimeout(600);
+    if (!(await fresh.locator('#gpv-label-editor-paint').isVisible())) throw new Error('the residue card shows no Colour button');
+    await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(500);
+    records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].action !== 'paint' || records[0].residues.length !== 1) throw new Error('the card\'s Colour made ' + JSON.stringify(records));
+    if (!/^Coloured /.test(await freshStatus(fresh))) throw new Error('the card said: ' + await freshStatus(fresh));
+    await fresh.reload(); await fresh.waitForTimeout(2500);
+    if ((await fresh.inputValue('#gpv-selection-action')) !== 'paint') throw new Error('the Action came back as ' + await fresh.inputValue('#gpv-selection-action'));
+  } finally { await fresh.close(); }
+  const two = await freshViewer([models[0], models[1]]);
+  try {
+    await z4Set(two, '#gpv-color-mode', 'structure'); await two.waitForTimeout(400);
+    const first = await two.evaluate(() => String(window.__viewerDebug.entries()[0].id));
+    await two.click('[data-gpv-tab="annotate"]'); await two.selectOption('#gpv-selection-model', first);
+    await p4Add(two, { chain: 'A', range: '5-10' });
+    await two.click('[data-gpv-tab="publish"]');
+    const zip = await z4Zip(two, await freshDownload(two, '#gpv-model-panels-key'));
+    const text = Object.entries(zip.text).find(([name]) => name.endsWith('.txt'))[1];
+    const lines = text.trim().split('\n');
+    if (lines.length !== 2 || !/^Panel A — Model: .* Coloured: A 5–10 \(/.test(lines[0]) || !/^Panel B — Model: .+ \([^)]*\)\.$/.test(lines[1]) || /Coloured/.test(lines[1])) throw new Error('per-model key text: ' + JSON.stringify(text));
+    console.log('       ' + lines.join(' | '));
+  } finally { await two.close(); }
+});
+/* Highlight and Hide rows in every viewer a model is styled in (2.53.0, the supervisor's decision): the
+   steps below fail on df07cf2, where neither reached an export, a panel or the report. */
+/* The pixels of a PNG the page downloaded that are not paper (nor transparent). */
+const p4PngInk = (fresh, bytes) => fresh.evaluate(async base64 => {
+  const image = new Image(); image.src = 'data:image/png;base64,' + base64; await image.decode();
+  const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+  const data = context.getImageData(0, 0, image.width, image.height).data; let ink = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235)) ink += 1;
+  return ink;
+}, bytes.toString('base64'));
+
+await step('[p4 I] a Highlight row draws its sticks in the exported PNG and its key names it; Undo takes them out of the next export', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(400);
+    await p4Add(fresh, { action: 'highlight', range: '58-62' });
+    await printPlan(fresh, '85', '300');
+    /* The sticks counted without the legend, whose swatch is magenta too; the legend is checked after. */
+    await z4Set(fresh, '#gpv-export-legend', false); await fresh.waitForTimeout(200);
+    const png = await freshDownload(fresh, '#gpv-image');
+    await writeFile(join(p4Out, 'p4-highlight-85mm.png'), png);
+    const drawn = await p4PngMagenta(fresh, png);
+    if (drawn.magenta < 400) throw new Error('the 85 mm PNG has ' + drawn.magenta + ' magenta pixels — the highlight sticks are not in the export');
+    await z4Set(fresh, '#gpv-export-legend', true); await fresh.waitForTimeout(200);
+    const text = await fresh.inputValue('#gpv-legend-key-text');
+    if (!/ Highlighted: A 58–62 \(/.test(text)) throw new Error('key text: ' + text);
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    if (p4SvgSwatches(svg)['A 58–62'] !== '#ff00ff') throw new Error('figure SVG legend: ' + JSON.stringify(p4SvgSwatches(svg)));
+    await p4Undo(fresh);
+    const after = await p4PngMagenta(fresh, await freshDownload(fresh, '#gpv-image'));
+    if (after.magenta > 50) throw new Error('after Undo the PNG still has ' + after.magenta + ' magenta pixels');
+    console.log('       highlight: ' + drawn.magenta + ' magenta px in the PNG without its legend, ' + after.magenta + ' after Undo · ' + text.slice(text.indexOf('Highlighted')));
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 J] a Hide row takes its residues out of the exported PNG', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  try {
+    await printPlan(fresh, '85', '300');
+    const before = await p4PngInk(fresh, await freshDownload(fresh, '#gpv-image'));
+    await p4Add(fresh, { action: 'hide', range: '50-141' });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const png = await freshDownload(fresh, '#gpv-image');
+    await writeFile(join(p4Out, 'p4-hide-85mm.png'), png);
+    const after = await p4PngInk(fresh, png);
+    if (!(after < before * 0.75)) throw new Error('hiding residues 50–141 left ' + after + ' of ' + before + ' drawn pixels in the PNG');
+    console.log('       drawn pixels ' + before + ' → ' + after + ' with A 50–141 hidden');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 K] a per-model panel figure draws a Highlight row\'s sticks in its model\'s panel', async () => {
+  const fresh = await freshViewer([models[0], models[1]]);
+  try {
+    const first = await fresh.evaluate(() => String(window.__viewerDebug.entries()[0].id));
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.selectOption('#gpv-selection-model', first);
+    await p4Add(fresh, { action: 'highlight', range: '5-25' });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const png = await freshDownload(fresh, '#gpv-model-panels');
+    await writeFile(join(p4Out, 'p4-highlight-model-panels.png'), png);
+    const drawn = await p4PngMagenta(fresh, png);
+    if (drawn.magenta < 300) throw new Error('the per-model figure has ' + drawn.magenta + ' magenta pixels — no highlight sticks in the panel');
+    console.log('       per-model figure: ' + drawn.magenta + ' magenta px');
+  } finally { await fresh.close(); }
+});
+
+await step('[p4 L] the HTML report draws a Highlight row\'s sticks and hides a Hide row\'s residues', async () => {
+  const fresh = await freshViewer([p4Hb]);
+  let report = null;
+  try {
+    await p4Add(fresh, { action: 'highlight', range: '58-62' });
+    await p4Add(fresh, { action: 'hide', range: '100-110' });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'p4-report-2.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('P4 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/p4-report-2.html'); await report.waitForTimeout(2500);
+    const state = await report.evaluate(() => {
+      const model = panes[0].viewer.getModel(); const keys = resi => [...new Set(model.selectedAtoms({ resi }).flatMap(atom => Object.keys(atom.style || {})))].sort().join(',');
+      return { highlighted: keys(60), hidden: keys(105), plain: keys(80) };
+    });
+    if (!/stick/.test(state.highlighted) || state.hidden !== '' || /stick/.test(state.plain)) throw new Error('report styles: ' + JSON.stringify(state));
+    console.log('       report: A60 ' + state.highlighted + ' · A105 hidden · A80 ' + state.plain);
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
+await page.bringToFront();
+/* p4-block end */
+
 group('confidence');
 await tab('confidence');
 await step('the metrics table has a row per model', async () => {

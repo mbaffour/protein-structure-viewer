@@ -145,7 +145,7 @@
   renderTip();
   watchStageClicks();
   watchBoxSelection();
-  restorePreferences();
+  restorePreferences(); relabelHighlightButtons();
   root.querySelector('#gpv-cite-version').textContent = viewerVersion;
   figureFont(); updateExportEstimate();
   if (Number(root.querySelector('#gpv-scale-bar').value)) ensureScaleBarLoop();

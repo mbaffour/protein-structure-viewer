@@ -33,9 +33,11 @@
      alike. A key that stopped at '+N more' is written out in full here — the text has the room. */
   /* A line entry (a hydrogen bond or salt bridge drawn on the model) names its line as well:
      "Hydrogen bond (blue, dashed line)". */
+  /* A heading (the coloured and highlighted residues, 2.53.0) starts a sentence of its own:
+     "pLDDT: … (dark blue). Coloured: A 20–45 (orange)." */
   function legendKeyText(legend = legendItems('figure')) {
     if (!legend) return '';
-    const entries = legend.full.filter(([, label]) => String(label || '').trim());
+    const entries = legend.full.filter(([, label, , line]) => line !== 'heading' && String(label || '').trim());
     /* A ramp is named by its ends: "N → C (blue to red ramp)". */
     /* A chart's shaded band is named by the colour it is a tint of: "<50 (orange shading)". */
     const words = entries.map(([color, , , line, base]) => (line === 'ramp' && Array.isArray(color) ? colourName(color[0]) + ' to ' + colourName(color[color.length - 1]) + ' ramp' : line === 'band' && base ? colourName(base) + ' shading' : colourName(color)));
@@ -44,7 +46,13 @@
     const line = item => (item[3] === 'solid' || item[3] === 'dashed' ? ', ' + item[3] + ' line' : '');
     /* A sentence names a model by its full display name (an entry's sixth element), not the cut-down
        form the drawn key uses to fit ("pdb", "barnase_barstar"); a Figure-labels rename still wins. */
-    return legend.title + ': ' + entries.map((item, index) => (item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
+    const clauses = [{ title: legend.title, parts: [] }];
+    legend.full.forEach(item => {
+      if (item[3] === 'heading') { clauses.push({ title: item[1], parts: [] }); return; }
+      const index = entries.indexOf(item); if (index < 0) return;
+      clauses[clauses.length - 1].parts.push((item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')');
+    });
+    return clauses.filter(clause => clause.parts.length).map(clause => clause.title + ': ' + clause.parts.join('; ') + '.').join(' ');
   }
 
   /* The key exactly as the figure's own legend is laid out: the same text scale, the same width to
@@ -114,7 +122,7 @@
     const button = root.querySelector(vector ? '#gpv-legend-key-svg' : '#gpv-legend-key');
     button.disabled = true;
     try {
-      const entries = legendItems('figure').items.length; const count = entries + ' entr' + (entries === 1 ? 'y' : 'ies');
+      const entries = legendItems('figure').items.filter(item => item[3] !== 'heading').length; const count = entries + ' entr' + (entries === 1 ? 'y' : 'ies');
       if (vector) {
         const made = legendKeySvg();
         downloadBlob(made.svg, 'image/svg+xml', legendKeyFileName('svg'));
@@ -240,7 +248,19 @@
        its block keys that colour, so the key still says what every colour on the figure is. */
     const paper = backgroundSpec().alpha === 0 ? '#ffffff' : backgroundSpec().color;
     const own = pane => (root.querySelector('#gpv-color-mode').value === 'structure' ? figureKeyCopy({ title: 'Model', items: [[pane.entry.faded ? mixHex(pane.entry.color, paper, 0.72) : pane.entry.color, displayName(pane.entry)]] }) : null);
-    return figureKeyGroup(panes.map((pane, index) => ({ panel: letter(index), legend: legend || own(pane), available: layout.width - layout.inset * 2 })));
+    /* Coloured and highlighted residues (2.53.0) under model colours: each panel's block keys its model's
+       colour and the residues coloured or highlighted in that panel alone, so one painted model does not take the other panels' model
+       entries away, nor list its rows under them. */
+    const coloured = (legendItems('comparison') || { items: [] }).items.some(item => item[7] === 'coloured' || item[7] === 'highlighted');
+    const paneLegend = pane => {
+      const mine = own(pane); if (!mine || !coloured) return legend || mine;
+      const saved = panelLegendIds; let theirs = null;
+      try { panelLegendIds = new Set([pane.entry.id]); theirs = legendItems('comparison'); } finally { panelLegendIds = saved; }
+      if (!theirs) return mine;
+      const heading = [null, theirs.title, theirs.title, 'heading', undefined, undefined, undefined, theirs.defaults && theirs.defaults.set];
+      return figureKeyCopy({ title: mine.title, items: [...mine.items, heading, ...theirs.items], full: [...mine.full, heading, ...theirs.full] });
+    };
+    return figureKeyGroup(panes.map((pane, index) => ({ panel: letter(index), legend: paneLegend(pane), available: layout.width - layout.inset * 2 })));
   }
   /* The RMSD matrix's key: its colour ramp and which model is the medoid. */
   function rmsdMatrixKey() {

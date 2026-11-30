@@ -107,6 +107,12 @@
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
     polar.title = 'Draw this residue’s hydrogen bonds (blue) and salt bridges (red) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
+    /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
+       Colour residues row of one residue, one undo step. */
+    const paint = document.createElement('button');
+    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
+    paint.title = 'Draw this residue in the Annotate tab’s Highlight colour, over the colour scheme (a Colour residues selection)';
+    paint.addEventListener('click', colourResidueFromCard);
     const atoms = document.createElement('label');
     atoms.className = 'gpv-residue-card-atoms text-small'; atoms.id = 'gpv-label-editor-measure-atoms-wrap';
     atoms.title = 'What Measure to…, M, a click on a contact and Measure all join: the two residues’ Cα atoms, or their closest pair of heavy atoms. Remembered for next time; the contact and distance map always measures Cα–Cα';
@@ -117,7 +123,7 @@
     select.addEventListener('change', () => setMeasureAtoms(select.value));
     atoms.append('Measure ', select);
     const list = residueContactsElement();
-    return { facts, measure, contacts, distances, polar, atoms, list };
+    return { facts, measure, contacts, distances, polar, paint, atoms, list };
   }
 
   /* The contacts list: three actions over a scrolling list of rows, each row a button so the list
@@ -129,6 +135,8 @@
     const button = (id, text, title, action) => {
       const item = document.createElement('button');
       item.type = 'button'; item.className = 'btn btn-ghost'; item.id = id; item.textContent = text; item.title = title;
+      /* Highlight follows the Action: it reads Colour under Colour residues (03 relabelHighlightButtons). */
+      if (text === 'Highlight') { item.dataset.gpvHighlight = text; item.textContent = highlightButtonText(text); }
       item.addEventListener('click', action);
       return item;
     };
@@ -150,7 +158,7 @@
   function fillResidueCard(host, target, residueLine) {
     resetResidueContacts(true);
     const facts = host.querySelector('#gpv-residue-card-facts');
-    const own = ['#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
+    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
     const entry = residueLine && !textWithoutResidue(target) ? entryById(target.entryId) : null;
     if (!entry || !target.atom) { facts.hidden = true; facts.textContent = ''; own.forEach(item => { item.hidden = true; }); return; }
     const chain = target.atom.chain || '';
@@ -202,6 +210,21 @@
     const title = blocker || 'Measure the ' + (measureAtoms === 'closest' ? 'closest heavy-atom' : 'Cα–Cα') + ' distance from this residue to the next residue you click (M)';
     if (button.disabled !== Boolean(blocker)) button.disabled = Boolean(blocker);
     if (button.title !== title) button.title = title;
+  }
+
+  function colourResidueFromCard() {
+    const editor = labelEditor;
+    if (!editor || textWithoutResidue(editor) || !editor.atom) return;
+    const entry = entryById(editor.entryId);
+    if (!entry) { updateStatus('That residue’s model is no longer loaded'); return; }
+    const atom = editor.atom; const color = root.querySelector('#gpv-selection-color').value;
+    const made = { chain: atom.chain || '', ...selectionResidues([atom]) };
+    const words = residueName(atom, 'prose');
+    if (!newHighlightRecords(entry.id, [made], color, 'paint').length) { updateStatus(words + ' is already coloured ' + colourName(color)); return; }
+    remember('colour residue');
+    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'paint', color });
+    renderSelectionList(); applyStyle();
+    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Annotate → Selections to rename, recolour or remove it');
   }
 
   function measureToFromCard() {

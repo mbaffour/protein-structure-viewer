@@ -966,7 +966,7 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-position-set-run" data-tooltip="Compare every position in the list across the shown models in one press — a binding site or an interface is several residues — and measure one neighbourhood table covering all of them">Compare these positions</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-sticks" type="checkbox" checked><span class="form-check-label">Side chains at compared positions</span></label>
       <label class="form-label">Neighbourhood (Å)<input class="form-control" id="gpv-position-cutoff" type="number" min="3" max="12" step="0.5" value="5" data-tooltip="Residues of the reference model with any heavy atom this close to the compared residue are the neighbourhood whose movement is measured"></label>
-      <button class="btn" type="button" id="gpv-position-highlight" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
+      <button class="btn" type="button" id="gpv-position-highlight" data-gpv-highlight="Highlight neighbourhood" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
       <button class="btn btn-ghost" type="button" id="gpv-position-csv" disabled data-tooltip="Cα deviation of the site and of every neighbour, one column per model">Download effect CSV</button>
       <button class="btn" type="button" id="gpv-position-figure" disabled data-tooltip="Build a figure around the compared position: an overview of the superposed models with the site marked, and a close-up with the side chains, one label per model, and the reference drawn solid against the others faded — saved as figure panels in Publish">Make site figure</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-figure-deviation" type="checkbox" checked><span class="form-check-label" data-tooltip="Add a third panel to the site figure: the same close-up, every model solid and coloured by how far each residue moved from the reference (blue under 1 Å to red 8 Å and over), with the band scale as its legend. Needs a superposition — align the models first, or the figure comes back as the usual two panels">Deviation panel</span></label>
@@ -979,7 +979,7 @@ html>body{padding:0}</style>
       <label class="form-label gpv-current-label">Selection model<select class="form-select" id="gpv-selection-model" disabled><option>No models loaded</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-selection-chain" type="text" placeholder="A"></label>
       <label class="form-label">Residues<input class="form-control" id="gpv-selection-range" type="text" placeholder="20-45 or 20,24,31"></label>
-      <label class="form-label">Action<select class="form-select" id="gpv-selection-action"><option value="highlight">Highlight</option><option value="hide">Hide</option></select></label>
+      <label class="form-label">Action<select class="form-select" id="gpv-selection-action" data-tooltip="What Add selection, Drag to select and every Highlight button make: sticks in the colour below over the colour scheme, the residues themselves drawn in that colour (cartoon, sticks, surface and all), or — for Add selection — the residues hidden"><option value="highlight">Highlight (sticks)</option><option value="paint">Colour residues</option><option value="hide">Hide</option></select></label>
       <label class="form-label">Highlight colour<input class="form-control form-control-color" id="gpv-selection-color" type="color" value="#f97316"></label>
       <button class="btn" type="button" id="gpv-add-selection" disabled>Add selection</button>
       <button class="btn" type="button" id="gpv-box-select" disabled aria-pressed="false" data-tooltip="While on, a drag across the model draws a box instead of turning it: every residue inside is highlighted in the colour above, and you can label them all. With a mouse, Shift + drag does the same without the toggle. Esc stops">Drag to select</button>
@@ -989,12 +989,12 @@ html>body{padding:0}</style>
       <label class="form-label">Near<select class="form-select" id="gpv-near-target"><option value="hetero">Ligands and ions</option><option value="chain">A chain…</option><option value="residue">The selected residue</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-near-chain" type="text" placeholder="B" maxlength="4"></label>
       <label class="form-label">Within (Å)<input class="form-control" id="gpv-near-cutoff" type="number" min="2" max="12" step="0.5" value="4.5"></label>
-      <button class="btn" type="button" id="gpv-near-run" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
+      <button class="btn" type="button" id="gpv-near-run" data-gpv-highlight="Highlight nearby residues" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
       <button class="btn btn-ghost" type="button" id="gpv-near-copy" disabled data-tooltip="Copy the nearby residue list to the clipboard">Copy residue list</button>
     </div>
     <div class="viz-controls">
       <label class="form-label">Sequence motif<input class="form-control" id="gpv-motif" type="text" placeholder="N[^P][ST]  or  RGD  or  C.{2,4}C" maxlength="80" aria-label="Sequence motif as a regular expression over one-letter codes"></label>
-      <button class="btn" type="button" id="gpv-motif-run" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
+      <button class="btn" type="button" id="gpv-motif-run" data-gpv-highlight="Highlight motif" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
       <span class="text-muted text-small" id="gpv-motif-state">Regular expression over one-letter codes; X stands for unknown residues.</span>
     </div>
     <div class="gpv-list" id="gpv-selection-list" aria-label="Structure selections"></div>
@@ -1106,7 +1106,7 @@ html>body{padding:0}</style>
         <label class="form-label">Cutoff (Å)<input class="form-control" id="gpv-contact-cutoff" type="number" min="3" max="15" step="0.5" value="4.5"></label>
         <label class="form-label">View<select class="form-select" id="gpv-contact-view" data-tooltip="Contacts within cutoff: the pairs closer than the cutoff. All distances: every pair coloured by its Cα–Cα distance, 0 Å dark to the largest distance (at most 40 Å) light"><option value="contacts">Contacts within cutoff</option><option value="distances">All distances</option></select></label>
         <button class="btn" type="button" id="gpv-contact-run" disabled data-tooltip="Residue pairs of the two chains with atoms closer than the cutoff, and the Cα–Cα distance of every pair, as a map: rows are the first chain, columns the second">Compute map</button>
-        <button class="btn" type="button" id="gpv-contact-highlight" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
+        <button class="btn" type="button" id="gpv-contact-highlight" data-gpv-highlight="Highlight interface" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
         <button class="btn" type="button" id="gpv-contact-png" disabled data-tooltip="The map as shown — contacts or all distances — with axes, title and scale at 300 dpi">Download map PNG</button>
         <button class="btn" type="button" id="gpv-contact-csv" disabled data-tooltip="One row per residue pair within the cutoff, with the closest atom distance">Download contacts CSV</button>
         <button class="btn" type="button" id="gpv-contact-distances" disabled data-tooltip="Every residue pair of the map, contacts or not: Cα–Cα distance and, within the cutoff, the closest heavy-atom distance. At most 2 000 000 rows">Download distances CSV</button>
@@ -1297,6 +1297,7 @@ html>body{padding:0}</style>
       <h3>In the 3D view</h3>
       <ul>
         <li>Drag to rotate, scroll to zoom, right-drag or two-finger drag to pan.</li>
+        <li><em>Annotate → Selections → Action</em>: <strong>Highlight (sticks)</strong> draws sticks over the colour scheme; <strong>Colour residues</strong> draws the residues themselves in the <em>Highlight colour</em> over any colour scheme — in every export, the sequence strip and the report, and listed in the colour key under <em>Coloured</em>; <strong>Hide</strong> hides them. Every Highlight button follows the choice, and each row of the list can switch action, change colour and take a name for the key in place.</li>
         <li>Click any atom to inspect its residue: a small card opens at it with the residue, chain, pLDDT, secondary structure and how many residues sit within the Annotate tab's <em>Within (Å)</em> distance — type a label and press <kbd>Enter</kbd>, or press <strong>Measure to…</strong> and click a second residue for the distance — Cα–Cα, or the closest pair of heavy atoms when the card's <em>Measure</em> choice says <em>closest atoms</em> (remembered). The neighbour count, or <strong>Contacts</strong>, lists those residues nearest first with their closest atoms and Cα–Cα distance: hover a row to name it on the view, click it to measure it, or use <strong>Measure all</strong> (one undo step), <strong>Highlight</strong> or <strong>Copy</strong>. <em>Appearance → Colour scheme → Distance from selected residue</em> colours the model by each residue's closest heavy-atom distance to the selected one. A small marker keeps naming the selected residue on the view (never in an export). Click a label without dragging it to edit its text.</li>
         <li>Use <strong>Figure annotations</strong> in the Annotate tab to draw arrows, lines, residue markers, and text callouts by clicking atoms, and to add corner titles. They follow rotation and alignment and are included in PNG exports and reports.</li>
         <li>Turn on <strong>Synchronized multi-view</strong> in the Compare tab to show up to six models in linked viewports. Dragging, spinning, or rocking any one of them moves them all.</li>
@@ -1435,6 +1436,12 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-edit-copy .form-control { width: 100%; }
   #generic-protein-viewer .gpv-edit-tools { display: inline-flex; gap: 6px; align-items: center; flex: 0 0 auto; }
   #generic-protein-viewer .gpv-edit-tools .form-select { width: auto; padding-right: 26px; }
+  /* A selection row (2.53.0): its words on a line of their own, then what it draws, its colour, its name
+     in the key, Label residues and Remove, wrapping as the panel narrows. */
+  #generic-protein-viewer #gpv-selection-list .gpv-entry { flex-wrap: wrap; }
+  #generic-protein-viewer #gpv-selection-list .gpv-entry-name { flex: 1 1 100%; }
+  #generic-protein-viewer .gpv-selection-tools { flex: 1 1 260px; min-width: 0; }
+  #generic-protein-viewer .gpv-selection-tools .gpv-selection-row-name { flex: 1 1 100px; min-width: 0; }
   #generic-protein-viewer .gpv-edit-tools .form-control-color { width: 34px; padding: 2px; }
   #generic-protein-viewer .gpv-edit-tools input[type=number] { width: 68px; padding: 2px 6px; }
   #generic-protein-viewer #gpv-annotation-list .gpv-entry-name { flex: 1 1 220px; }

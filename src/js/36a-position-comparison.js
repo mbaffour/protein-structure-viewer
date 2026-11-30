@@ -316,17 +316,17 @@
     /* Annotate's Highlight colour, as every other highlight takes since 2.52.0 (this one was fixed
        orange), with each neighbour's insertion code (100A highlights 100A, not 100 and 100B), and a
        second press that would stack identical rows is refused rather than taking an undo step. */
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     const byChain = new Map();
     neighbours.forEach(row => { if (!byChain.has(row.chain)) byChain.set(row.chain, []); byChain.get(row.chain).push(row); });
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
     const wanted = newHighlightRecords(reference.id, [...byChain].map(([chain, rows]) => ({ chain, ...selectionResidues(rows.sort(byNumber)) })), color);
-    if (!wanted.length) { updateStatus('The ' + plural(neighbours.length, 'residue') + ' within ' + positionEffect.cutoff + ' Å of ' + positionEffectSubject() + ' are already highlighted on ' + displayName(reference)); return; }
+    if (!wanted.length) { updateStatus('The ' + plural(neighbours.length, 'residue') + ' within ' + positionEffect.cutoff + ' Å of ' + positionEffectSubject() + ' are already ' + highlightVerb(action) + ' on ' + displayName(reference)); return; }
     remember('neighbourhood');
-    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: reference.id, ...made, action: 'highlight', color }));
+    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: reference.id, ...made, action, color }));
     renderSelectionList(); applyStyle();
     updateStatus(neighbours.length + ' residue' + (neighbours.length === 1 ? '' : 's') + ' within ' + positionEffect.cutoff + ' Å of '
-      + positionEffectSubject() + ' highlighted on ' + displayName(reference) + ' · manage it in the Selections list');
+      + positionEffectSubject() + ' ' + highlightVerb(action, color) + ' on ' + displayName(reference) + ' · manage it in the Selections list');
   }
 
   function downloadPositionEffectCsv() {

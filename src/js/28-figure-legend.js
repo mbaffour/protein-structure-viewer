@@ -115,6 +115,15 @@
     });
     const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId));
     if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => (record.chain ? 'chain ' + record.chain + ' ' : '') + compactRange(record.residues, record.icodes)).join('; ') + '.');
+    /* Colour residues (2.53.0): "Residues A 20–45 are coloured orange." — each row as the key names it
+       (its residues, after its model when more than one is shown), its name in parentheses, its colour
+       in words. A row on a hidden chain is not drawn, so it is not described. */
+    const painted = selectionRecords.filter(record => record.action === 'paint' && shownIds.has(record.entryId) && record.residues.length && !(record.chain && ((entryById(record.entryId) || {}).hiddenChains || []).includes(record.chain)));
+    if (painted.length) {
+      const several = new Set(shown.map(entry => entry.id)).size > 1;
+      const text = painted.map(record => 'residues ' + selectionDefaultName(record, several) + (record.name ? ' (' + record.name + ')' : '') + ' are coloured ' + colourName(record.color)).join('; ');
+      sentences.push(text[0].toUpperCase() + text.slice(1) + '.');
+    }
     /* Hydrogen bonds and salt bridges have a sentence of their own (29), not a line each here. */
     const measurements = measurementRecords.filter(record => !record.interaction && measurementDrawnIn(record, shownIds));
     /* The atoms each joins, its value, and the user's words for it in parentheses. */

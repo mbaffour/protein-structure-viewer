@@ -157,7 +157,7 @@
       /* The row's actions sit on a line of their own under the pair (CSS: the row is a grid whose last
          cell spans it), so the table never scrolls sideways in the panel and the pair stays in view. */
       action.className = 'gpv-contacts-actions';
-      const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.textContent = 'Highlight';
+      const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.dataset.gpvHighlight = 'Highlight'; highlight.textContent = highlightButtonText('Highlight');
       highlight.title = 'Highlight this interface’s residues in the Annotate tab’s Highlight colour';
       /* A pair listed for its interactions alone has no residues in contact at the cutoff to light. */
       highlight.disabled = !row.residuesA.size && !row.residuesB.size;
@@ -217,15 +217,15 @@
   function highlightInterface(row) {
     /* One highlight colour for the whole viewer: Annotate's, as the contact map, the card, Near and
        Ligand sites use. Interfaces had a colour well of its own until 2.52.0. */
-    const entryId = interfaceResults.entryId; const color = root.querySelector('#gpv-selection-color').value;
+    const entryId = interfaceResults.entryId; const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     const entry = entryById(entryId); if (!entry) return;
     remember('interface highlight');
     [[row.chains[0], row.residuesA], [row.chains[1], row.residuesB]].forEach(([chain, residues]) => {
-      selectionRecords.push({ id: nextAnnotationId++, entryId, chain, ...selectionResidues(interfaceResidueItems(residues)), action: 'highlight', color });
+      selectionRecords.push({ id: nextAnnotationId++, entryId, chain, ...selectionResidues(interfaceResidueItems(residues)), action, color });
     });
     if (!entry.visible) entry.visible = true;
     renderSelectionList(); renderList(); applyStyle();
-    updateStatus('Interface ' + row.chains.join('–') + ' highlighted on ' + displayName(entry) + ' · manage it in the Annotate tab');
+    updateStatus('Interface ' + row.chains.join('–') + ' ' + highlightVerb(action, color) + ' on ' + displayName(entry) + ' · manage it in the Annotate tab');
   }
 
   function downloadInterfaceCsv() {

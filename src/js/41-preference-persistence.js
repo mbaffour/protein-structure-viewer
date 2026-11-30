@@ -9,8 +9,9 @@
     /* Depth cueing, the surface, the Okabe–Ito palette, Low confidence and the legend on exports: USAGE
        promised these were remembered and they came back at their defaults. */
     '#gpv-fog', '#gpv-surface', '#gpv-safe-palette', '#gpv-hide-below', '#gpv-export-legend',
-    /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen. */
-    '#gpv-interface-histidine'
+    /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen; and the Action of a
+       selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
+    '#gpv-interface-histidine', '#gpv-selection-action'
   ];
 
   function savePreferences() {
@@ -263,6 +264,7 @@
     updateStatus('Residue labels cleared');
   });
   root.querySelector('#gpv-add-selection').addEventListener('click', addSelection);
+  root.querySelector('#gpv-selection-action').addEventListener('change', relabelHighlightButtons);
   root.querySelector('#gpv-selection-range').addEventListener('keydown', event => { if (event.key === 'Enter') addSelection(); });
   root.querySelector('#gpv-clear-selections').addEventListener('click', () => { if (selectionRecords.length) remember('clearing selections'); selectionRecords = []; renderSelectionList(); applyStyle(); updateStatus('Selections cleared'); });
   root.querySelector('#gpv-measure').addEventListener('click', toggleMeasurement);

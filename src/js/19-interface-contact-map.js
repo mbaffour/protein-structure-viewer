@@ -372,15 +372,15 @@
     const entry = entryById(contactResult.entryId); if (!entry) return;
     remember('interface highlight');
     /* Every highlight takes Annotate's Highlight colour, as selections, the card and Near do. */
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     /* One selection per chain, first axis first — two for a pair of chains, as always; one for an
        intra-chain map; one per chain involved when an axis is all chains. */
     const byChain = new Map();
     [...contactResult.interfaceA, ...contactResult.interfaceB].forEach(item => { if (!byChain.has(item.chain)) byChain.set(item.chain, new Map()); byChain.get(item.chain).set(residueNumber(item), item); });
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
-    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action: 'highlight', color }));
+    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action, color }));
     renderSelectionList(); applyStyle();
-    updateStatus('Interface highlighted · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
+    updateStatus('Interface ' + highlightVerb(action, color) + ' · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
   }
 
   function downloadContactsCsv() {

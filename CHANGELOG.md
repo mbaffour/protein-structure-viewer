@@ -6,6 +6,25 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- **Colour residues in the colour you choose.** Annotate → Selections has a third *Action*, **Colour
+  residues**, beside *Highlight (sticks)* and *Hide*: the residues are drawn in the chosen colour —
+  cartoon, sticks, spheres, lines and the surface — over any colour scheme (per model, chain, entity,
+  pLDDT, data …), without adding sticks; a later row wins where two overlap, a faded model or chain
+  fades them, a hidden chain or *Hide pLDDT below* still hides them. It is done where every view takes
+  its colour, so the screen, the PNG and SVG, built and composite figures, comparison panels, the views
+  ZIP, the sequence strip and the HTML report all show it. The Action is remembered and every highlight
+  tool follows it (Drag to select, Near, Motif, the neighbourhood, Interfaces, Ligand sites, the contact
+  map, the card's contacts; their buttons read *Colour …*), and the residue card has **Colour** for one
+  residue. Each row of the list switches action, changes colour and takes a name in place, one undo
+  step each; coloured rows are listed in the colour key, the standalone legend key and its text starter
+  under **Coloured**, Figure labels renames them, the
+  figure legend says "Residues A 20–45 are coloured orange", and scenes, sessions and share links keep
+  the action and the name. Checked by eight suite steps (`[p4`) that read the colour
+  function inside and outside a painted range under three schemes, sample the stage at the painted
+  residues' projected Cα positions and count the colour in an 85 mm, 300 dpi PNG (and its absence
+  after Undo), and follow the key, the scene, the report, a fade, a hidden chain, the card, the motif tool, an overlap and a per-model figure key; each fails on the
+  build before it.
+
 - **Hydrogen bonds and salt bridges.** Confidence → Interfaces now counts them for every chain pair in
   contact, in two new columns (**H-bonds**, **Salt bridges**) worked out by the same press of *Analyse
   interfaces*. Each row gains **Show interactions** — one press, one undo step — which draws every
@@ -149,6 +168,16 @@ All notable changes to this project are recorded here.
   map stamped with the plan's dpi.
 
 ### Fixed
+
+- **Highlight and Hide reach every figure.** Since 2.22.0 (11 September 2026) Annotate's *Highlight*
+  drew nothing in the 3D view — only the underline on the sequence strip — because it asked a 3Dmol
+  model for a method only the viewer has; and neither highlights nor hidden ranges reached an exported
+  figure, a comparison or per-model panel, a built or composite figure, the views ZIP or the HTML
+  report, which were styled without them. Now a Highlight row draws its sticks and a Hide row hides its
+  residues wherever the model is drawn, and the colour key, the standalone legend key and its text
+  starter name highlighted residues under **Highlighted**. Checked by four suite steps (`[p4 I]`–`[p4 L]`:
+  sticks counted in an 85 mm PNG and gone after Undo, a hidden range's pixels gone from the PNG, sticks in
+  a per-model panel figure, the report's styles), each of which fails on the build before it.
 
 - **A nucleotide's pLDDT on the residue card, its marker, the sequence-strip hint and the hover readout
   is now its C1′'s**, as Composition, the FASTA and the profile have read it since 2.52.0; it was the

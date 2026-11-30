@@ -966,7 +966,7 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-position-set-run" data-tooltip="Compare every position in the list across the shown models in one press — a binding site or an interface is several residues — and measure one neighbourhood table covering all of them">Compare these positions</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-sticks" type="checkbox" checked><span class="form-check-label">Side chains at compared positions</span></label>
       <label class="form-label">Neighbourhood (Å)<input class="form-control" id="gpv-position-cutoff" type="number" min="3" max="12" step="0.5" value="5" data-tooltip="Residues of the reference model with any heavy atom this close to the compared residue are the neighbourhood whose movement is measured"></label>
-      <button class="btn" type="button" id="gpv-position-highlight" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
+      <button class="btn" type="button" id="gpv-position-highlight" data-gpv-highlight="Highlight neighbourhood" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
       <button class="btn btn-ghost" type="button" id="gpv-position-csv" disabled data-tooltip="Cα deviation of the site and of every neighbour, one column per model">Download effect CSV</button>
       <button class="btn" type="button" id="gpv-position-figure" disabled data-tooltip="Build a figure around the compared position: an overview of the superposed models with the site marked, and a close-up with the side chains, one label per model, and the reference drawn solid against the others faded — saved as figure panels in Publish">Make site figure</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-figure-deviation" type="checkbox" checked><span class="form-check-label" data-tooltip="Add a third panel to the site figure: the same close-up, every model solid and coloured by how far each residue moved from the reference (blue under 1 Å to red 8 Å and over), with the band scale as its legend. Needs a superposition — align the models first, or the figure comes back as the usual two panels">Deviation panel</span></label>
@@ -979,7 +979,7 @@ html>body{padding:0}</style>
       <label class="form-label gpv-current-label">Selection model<select class="form-select" id="gpv-selection-model" disabled><option>No models loaded</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-selection-chain" type="text" placeholder="A"></label>
       <label class="form-label">Residues<input class="form-control" id="gpv-selection-range" type="text" placeholder="20-45 or 20,24,31"></label>
-      <label class="form-label">Action<select class="form-select" id="gpv-selection-action"><option value="highlight">Highlight</option><option value="hide">Hide</option></select></label>
+      <label class="form-label">Action<select class="form-select" id="gpv-selection-action" data-tooltip="What Add selection, Drag to select and every Highlight button make: sticks in the colour below over the colour scheme, the residues themselves drawn in that colour (cartoon, sticks, surface and all), or — for Add selection — the residues hidden"><option value="highlight">Highlight (sticks)</option><option value="paint">Colour residues</option><option value="hide">Hide</option></select></label>
       <label class="form-label">Highlight colour<input class="form-control form-control-color" id="gpv-selection-color" type="color" value="#f97316"></label>
       <button class="btn" type="button" id="gpv-add-selection" disabled>Add selection</button>
       <button class="btn" type="button" id="gpv-box-select" disabled aria-pressed="false" data-tooltip="While on, a drag across the model draws a box instead of turning it: every residue inside is highlighted in the colour above, and you can label them all. With a mouse, Shift + drag does the same without the toggle. Esc stops">Drag to select</button>
@@ -989,12 +989,12 @@ html>body{padding:0}</style>
       <label class="form-label">Near<select class="form-select" id="gpv-near-target"><option value="hetero">Ligands and ions</option><option value="chain">A chain…</option><option value="residue">The selected residue</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-near-chain" type="text" placeholder="B" maxlength="4"></label>
       <label class="form-label">Within (Å)<input class="form-control" id="gpv-near-cutoff" type="number" min="2" max="12" step="0.5" value="4.5"></label>
-      <button class="btn" type="button" id="gpv-near-run" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
+      <button class="btn" type="button" id="gpv-near-run" data-gpv-highlight="Highlight nearby residues" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
       <button class="btn btn-ghost" type="button" id="gpv-near-copy" disabled data-tooltip="Copy the nearby residue list to the clipboard">Copy residue list</button>
     </div>
     <div class="viz-controls">
       <label class="form-label">Sequence motif<input class="form-control" id="gpv-motif" type="text" placeholder="N[^P][ST]  or  RGD  or  C.{2,4}C" maxlength="80" aria-label="Sequence motif as a regular expression over one-letter codes"></label>
-      <button class="btn" type="button" id="gpv-motif-run" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
+      <button class="btn" type="button" id="gpv-motif-run" data-gpv-highlight="Highlight motif" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
       <span class="text-muted text-small" id="gpv-motif-state">Regular expression over one-letter codes; X stands for unknown residues.</span>
     </div>
     <div class="gpv-list" id="gpv-selection-list" aria-label="Structure selections"></div>
@@ -1106,7 +1106,7 @@ html>body{padding:0}</style>
         <label class="form-label">Cutoff (Å)<input class="form-control" id="gpv-contact-cutoff" type="number" min="3" max="15" step="0.5" value="4.5"></label>
         <label class="form-label">View<select class="form-select" id="gpv-contact-view" data-tooltip="Contacts within cutoff: the pairs closer than the cutoff. All distances: every pair coloured by its Cα–Cα distance, 0 Å dark to the largest distance (at most 40 Å) light"><option value="contacts">Contacts within cutoff</option><option value="distances">All distances</option></select></label>
         <button class="btn" type="button" id="gpv-contact-run" disabled data-tooltip="Residue pairs of the two chains with atoms closer than the cutoff, and the Cα–Cα distance of every pair, as a map: rows are the first chain, columns the second">Compute map</button>
-        <button class="btn" type="button" id="gpv-contact-highlight" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
+        <button class="btn" type="button" id="gpv-contact-highlight" data-gpv-highlight="Highlight interface" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
         <button class="btn" type="button" id="gpv-contact-png" disabled data-tooltip="The map as shown — contacts or all distances — with axes, title and scale at 300 dpi">Download map PNG</button>
         <button class="btn" type="button" id="gpv-contact-csv" disabled data-tooltip="One row per residue pair within the cutoff, with the closest atom distance">Download contacts CSV</button>
         <button class="btn" type="button" id="gpv-contact-distances" disabled data-tooltip="Every residue pair of the map, contacts or not: Cα–Cα distance and, within the cutoff, the closest heavy-atom distance. At most 2 000 000 rows">Download distances CSV</button>
@@ -1297,6 +1297,7 @@ html>body{padding:0}</style>
       <h3>In the 3D view</h3>
       <ul>
         <li>Drag to rotate, scroll to zoom, right-drag or two-finger drag to pan.</li>
+        <li><em>Annotate → Selections → Action</em>: <strong>Highlight (sticks)</strong> draws sticks over the colour scheme; <strong>Colour residues</strong> draws the residues themselves in the <em>Highlight colour</em> over any colour scheme — in every export, the sequence strip and the report, and listed in the colour key under <em>Coloured</em>; <strong>Hide</strong> hides them. Every Highlight button follows the choice, and each row of the list can switch action, change colour and take a name for the key in place.</li>
         <li>Click any atom to inspect its residue: a small card opens at it with the residue, chain, pLDDT, secondary structure and how many residues sit within the Annotate tab's <em>Within (Å)</em> distance — type a label and press <kbd>Enter</kbd>, or press <strong>Measure to…</strong> and click a second residue for the distance — Cα–Cα, or the closest pair of heavy atoms when the card's <em>Measure</em> choice says <em>closest atoms</em> (remembered). The neighbour count, or <strong>Contacts</strong>, lists those residues nearest first with their closest atoms and Cα–Cα distance: hover a row to name it on the view, click it to measure it, or use <strong>Measure all</strong> (one undo step), <strong>Highlight</strong> or <strong>Copy</strong>. <em>Appearance → Colour scheme → Distance from selected residue</em> colours the model by each residue's closest heavy-atom distance to the selected one. A small marker keeps naming the selected residue on the view (never in an export). Click a label without dragging it to edit its text.</li>
         <li>Use <strong>Figure annotations</strong> in the Annotate tab to draw arrows, lines, residue markers, and text callouts by clicking atoms, and to add corner titles. They follow rotation and alignment and are included in PNG exports and reports.</li>
         <li>Turn on <strong>Synchronized multi-view</strong> in the Compare tab to show up to six models in linked viewports. Dragging, spinning, or rocking any one of them moves them all.</li>
@@ -1435,6 +1436,12 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-edit-copy .form-control { width: 100%; }
   #generic-protein-viewer .gpv-edit-tools { display: inline-flex; gap: 6px; align-items: center; flex: 0 0 auto; }
   #generic-protein-viewer .gpv-edit-tools .form-select { width: auto; padding-right: 26px; }
+  /* A selection row (2.53.0): its words on a line of their own, then what it draws, its colour, its name
+     in the key, Label residues and Remove, wrapping as the panel narrows. */
+  #generic-protein-viewer #gpv-selection-list .gpv-entry { flex-wrap: wrap; }
+  #generic-protein-viewer #gpv-selection-list .gpv-entry-name { flex: 1 1 100%; }
+  #generic-protein-viewer .gpv-selection-tools { flex: 1 1 260px; min-width: 0; }
+  #generic-protein-viewer .gpv-selection-tools .gpv-selection-row-name { flex: 1 1 100px; min-width: 0; }
   #generic-protein-viewer .gpv-edit-tools .form-control-color { width: 34px; padding: 2px; }
   #generic-protein-viewer .gpv-edit-tools input[type=number] { width: 68px; padding: 2px 6px; }
   #generic-protein-viewer #gpv-annotation-list .gpv-entry-name { flex: 1 1 220px; }
@@ -3049,7 +3056,48 @@ html>body{padding:0}</style>
   }
 
   function colorOptions(entry) {
-    return fadeOptions(entry, baseColorOptions(entry));
+    return fadeOptions(entry, paintOptions(entry, baseColorOptions(entry)));
+  }
+
+  /* Colour residues (2.53.0): a selection whose action is 'paint' draws its residues in its own colour
+     over whatever the colour scheme gives them — a colour override in this layer, not a style added
+     on top, so the cartoon, sticks, spheres, lines and the surface, the export viewer, comparison
+     panels, built and composite figures all take it from the one function they take colour from. A
+     fade still tints it (fadeOptions wraps this), and a hidden chain or Hide pLDDT below still hides
+     it (those clear the style afterwards). The lookup matches exactly what selectionSpec selects: no
+     chain is every chain, a record without codes every insertion code at its number, one with codes
+     those residues alone; where two records overlap the later one wins. It is built once per call —
+     one Map for the model, as the entity map is — so a restyle asks a Map per atom, not every record. */
+  function paintLookup(entry) {
+    return selectionLookup(entry, 'paint');
+  }
+  /* The same lookup for any action: the record's colour for a residue it takes in, the later record winning. */
+  function selectionLookup(entry, action) {
+    const records = selectionRecords.filter(record => record.action === action && record.entryId === entry.id && record.residues.length);
+    if (!records.length) return null;
+    const map = new Map();
+    records.forEach((record, order) => {
+      const chain = record.chain || '*'; const codes = Array.isArray(record.icodes) ? record.icodes : null;
+      const hit = [order, record.color];
+      record.residues.forEach((resi, index) => map.set(codes ? chain + '|' + resi + '|' + (codes[index] || '') : chain + '|' + resi, hit));
+    });
+    return atom => {
+      const chain = atom.chain || ''; const resi = atom.resi; const code = insertionCodeOf(atom);
+      let best = map.get(chain + '|' + resi);
+      const consider = key => { const hit = map.get(key); if (hit && (!best || hit[0] > best[0])) best = hit; };
+      consider('*|' + resi); consider(chain + '|' + resi + '|' + code); consider('*|' + resi + '|' + code);
+      return best ? best[1] : undefined;
+    };
+  }
+  /* An element-coloured atom's own colour, for the atoms a painted model leaves alone: 3Dmol's number,
+     not a hex string, so a fade (mixHex) leaves it as element colouring always has. */
+  const elementColorOf = atom => $3Dmol.getColorFromStyle(atom, { colorscheme: 'default' }).getHex();
+  function paintOptions(entry, options, paint = paintLookup(entry)) {
+    if (!paint) return options;
+    const { colorfunc, color, colorscheme, ...rest } = options;
+    const colorOf = colorfunc || (color !== undefined ? () => color : colorscheme ? elementColorOf : null);
+    if (!colorOf) return options;
+    return { ...rest, colorfunc: atom => paint(atom) || colorOf(atom) };
   }
 
   function baseColorOptions(entry) {
@@ -3125,6 +3173,11 @@ html>body{padding:0}</style>
     }
     /* The residues a drawn hydrogen bond or salt bridge joins, as sticks too (29). */
     polarStyleSticks(model, entry);
+    /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
+       main view, the export viewer, comparison and per-model panels, built and composite figures, the
+       views ZIP — draws them, not the main view alone. */
+    applySelections(model, entry);
+    const hidden = selectionLookup(entry, 'hide');
     const surface = root.querySelector('#gpv-surface').value;
     if (surface === 'none' || !host || typeof host.addSurface !== 'function') return Promise.resolve();
     if (entry.atoms.length > surfaceAtomLimit) {
@@ -3132,7 +3185,7 @@ html>body{padding:0}</style>
       return Promise.resolve();
     }
     const hiddenChains = entry.hiddenChains || [];
-    const selection = { model, hetflag: false, predicate: atom => !isWater(atom) && !hiddenChains.includes(atom.chain || '') && !(threshold && entry.scores.length && Number(atom.b) < threshold) };
+    const selection = { model, hetflag: false, predicate: atom => !isWater(atom) && !hiddenChains.includes(atom.chain || '') && !(threshold && entry.scores.length && Number(atom.b) < threshold) && !(hidden && hidden(atom)) };
     const style = { ...colorOptions(entry), opacity: surface === 'translucent' ? 0.6 : 1 };
     try {
       return Promise.resolve(host.addSurface($3Dmol.SurfaceType.MS, style, selection)).then(() => { if (typeof host.render === 'function') host.render(); }).catch(() => {});
@@ -3311,7 +3364,6 @@ html>body{padding:0}</style>
       showImportErrors(broken);
     }
     releaseHiddenModels(shown);
-    applySelections(shown);
     /* Colour by distance (03a) is drawn now for the residue selected now. */
     distanceColourStyled();
     renderScreenLegend();
@@ -3997,8 +4049,8 @@ html>body{padding:0}</style>
   /* Of the highlight records a press would add ({ chain, residues, icodes? }), the ones not already
      on the list for this model in this colour: a second press with nothing changed is refused rather
      than stacking identical rows and undo steps (as Near's highlight does, 10). */
-  function newHighlightRecords(entryId, records, color) {
-    const same = (record, made) => record.entryId === entryId && record.action === 'highlight' && (record.chain || '') === (made.chain || '') && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
+  function newHighlightRecords(entryId, records, color, action = highlightAction()) {
+    const same = (record, made) => record.entryId === entryId && record.action === action && (record.chain || '') === (made.chain || '') && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
     return records.filter(made => !selectionRecords.some(record => same(record, made)));
   }
 
@@ -4013,18 +4065,57 @@ html>body{padding:0}</style>
     return selection;
   }
 
-  function applySelections(shown = new Set(displayedEntries())) {
-    const byId = entriesById();
-    selectionRecords.forEach(record => {
-      const entry = byId.get(record.entryId);
-      /* A record can outlive its model: the entry may have been released to save
-         memory, or its coordinates may have failed to parse. */
-      if (!entry || !entry.model || !shown.has(entry)) return;
-      const selection = selectionSpec(record);
-      if (record.action === 'hide') entry.model.setStyle(selection, {});
-      else if (typeof entry.model.addStyle === 'function') entry.model.addStyle(selection, { stick: { color: record.color, radius: 0.25 }, sphere: { color: record.color, scale: 0.3 } });
+  /* A model's selection rows, in the style of whichever viewer it is drawn in (applyModelStyle).
+     Highlight rows add sticks and small spheres in their colour on top of everything drawn so far — the
+     representation, the compared positions' and the interactions' sticks — so all of them show together;
+     Hide rows come after every highlight and clear their residues, whatever drew them. Colour residues
+     rows are drawn by the colour layer (paintOptions) and add nothing here. Until 2.53.0 the highlight
+     asked a 3Dmol model for addStyle, which only the viewer has, so it drew nothing in 3D (only its mark
+     on the sequence strip), and both kinds were applied to the main view alone, never to an export. A
+     highlight's sticks stay off a hidden chain and off residues under Hide pLDDT below, and take a faded
+     model's or chain's tint, as the key's swatch does. */
+  function applySelections(model, entry) {
+    const records = selectionRecords.filter(record => record.entryId === entry.id && record.residues.length);
+    if (!records.length) return;
+    const threshold = entry.scores.length ? hideBelow() : 0;
+    const hiddenChains = entry.hiddenChains || []; const fadedChains = entry.fadedChains || [];
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    const drawn = atom => !hiddenChains.includes(atom.chain || '') && !(threshold && Number(atom.b) < threshold);
+    const within = (record, test) => { const selection = selectionSpec(record); const own = selection.predicate; selection.predicate = own ? atom => own(atom) && test(atom) : test; return selection; };
+    records.filter(record => record.action === 'highlight').forEach(record => {
+      const tint = atom => (entry.faded || fadedChains.includes(atom.chain || '') ? mixHex(record.color, paper, 0.72) : record.color);
+      model.setStyle(within(record, drawn), { stick: { colorfunc: tint, radius: 0.25 }, sphere: { colorfunc: tint, scale: 0.3 } }, true);
     });
+    records.filter(record => record.action === 'hide').forEach(record => model.setStyle(selectionSpec(record), {}));
   }
+
+  /* Colour residues (2.53.0). Every tool that makes a highlight — Add selection, Drag to select, Near,
+     Motif, the neighbourhood, Interfaces, Ligand sites, the contact map, the card — makes what the
+     Action select says when it says Highlight or Colour residues; Hide is for Add selection alone. */
+  function highlightAction() {
+    return root.querySelector('#gpv-selection-action').value === 'paint' ? 'paint' : 'highlight';
+  }
+  /* "highlighted" or "coloured orange", for the status a tool writes. */
+  function highlightVerb(action = highlightAction(), color = null) {
+    return action === 'paint' ? 'coloured' + (color ? ' ' + colourName(color) : '') : 'highlighted';
+  }
+  /* A tool's button names what it makes: "Highlight motif" reads "Colour motif" under Colour residues.
+     The button keeps its own words in data-gpv-highlight. */
+  function highlightButtonText(text, action = highlightAction()) {
+    return action === 'paint' ? String(text).replace(/^Highlight\b/, 'Colour') : text;
+  }
+  function relabelHighlightButtons() {
+    root.querySelectorAll('[data-gpv-highlight]').forEach(button => { button.textContent = highlightButtonText(button.dataset.gpvHighlight); });
+  }
+  /* What a selection row is called in the key and the legend text when it has no name: its residues,
+     "A 20–45", after its model's name when more than one model is shown. */
+  function selectionDefaultName(record, several = false) {
+    const entry = entryById(record.entryId);
+    const range = Array.isArray(record.icodes) ? compactRange(record.residues, record.icodes) : compactRange(record.residues);
+    return (several && entry ? displayName(entry) + ' ' : '') + (record.chain ? record.chain + ' ' : '') + range;
+  }
+  const selectionActionWords = { highlight: 'highlight', paint: 'colour', hide: 'hide' };
+  const selectionActionOptions = [['highlight', 'Highlight (sticks)'], ['paint', 'Colour residues'], ['hide', 'Hide']];
 
   function renderSelectionList() {
     const list = root.querySelector('#gpv-selection-list');
@@ -4040,16 +4131,52 @@ html>body{padding:0}</style>
          "10, 11, 12, 13 … 20" — the same way the figure legend and domain ranges already read. A
          selection with insertion codes goes through it too, now that it keeps a coded residue out of
          every run, so this row and the figure legend's caption read alike: "9, 10A, 10B, 11–13". */
-      name.textContent = displayName(entry) + ' · ' + (record.chain ? 'chain ' + record.chain : 'all chains') + ' · ' + (Array.isArray(record.icodes) ? clipText(compactRange(record.residues, record.icodes), 60) : compactRange(record.residues)) + ' · ' + record.action;
+      name.textContent = displayName(entry) + ' · ' + (record.chain ? 'chain ' + record.chain : 'all chains') + ' · ' + (Array.isArray(record.icodes) ? clipText(compactRange(record.residues, record.icodes), 60) : compactRange(record.residues)) + ' · ' + (selectionActionWords[record.action] || record.action);
       const remove = document.createElement('button');
       remove.className = 'btn btn-ghost'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.setAttribute('aria-label', 'Remove the selection ' + name.textContent);
       remove.addEventListener('click', () => { remember('selection removal'); selectionRecords = selectionRecords.filter(item => item.id !== record.id); renderSelectionList(); applyStyle(); });
       /* A highlight is a set of residues worth naming; a hidden range has nothing on screen to label. */
-      row.append(name);
-      if (record.action === 'highlight') row.append(selectionLabelButton(record));
+      row.append(name, selectionRowTools(record, name.textContent));
+      if (record.action !== 'hide') row.append(selectionLabelButton(record));
       row.append(remove); list.append(row);
     });
+  }
+
+  /* A row's own controls (2.53.0): what it draws (Highlight as sticks, Colour residues, Hide), its
+     colour, and — for a row that is drawn — the name the key and the legend text give it. Each change
+     is one undo step: the action on change, the colour and the name on their first input. */
+  function selectionRowTools(record, words) {
+    const tools = document.createElement('span'); tools.className = 'gpv-edit-tools gpv-selection-tools';
+    const action = document.createElement('select'); action.className = 'form-select gpv-selection-row-action';
+    selectionActionOptions.forEach(([value, text]) => action.append(new Option(text, value)));
+    action.value = selectionActionWords[record.action] ? record.action : 'highlight';
+    action.setAttribute('aria-label', 'What the selection ' + words + ' draws');
+    action.addEventListener('change', () => {
+      remember('selection action'); record.action = action.value;
+      renderSelectionList(); applyStyle();
+      updateStatus('Selection ' + selectionDefaultName(record) + (record.action === 'paint' ? ' is coloured ' + colourName(record.color) : record.action === 'hide' ? ' is hidden' : ' is highlighted as sticks'));
+    });
+    const color = document.createElement('input'); color.className = 'form-control form-control-color'; color.type = 'color'; color.value = record.color;
+    color.setAttribute('aria-label', 'Colour of the selection ' + words);
+    color.addEventListener('input', () => { if (!color.dataset.remembered) { remember('selection colour'); color.dataset.remembered = '1'; } record.color = color.value; applyStyle(); });
+    color.addEventListener('change', () => { delete color.dataset.remembered; renderSelectionList(); });
+    tools.append(action, color);
+    if (record.action === 'hide') return tools;
+    const label = document.createElement('input'); label.className = 'form-control gpv-selection-row-name'; label.type = 'text'; label.maxLength = 60;
+    label.value = record.name || ''; label.placeholder = selectionDefaultName(record);
+    label.setAttribute('aria-label', 'Name in the key for the selection ' + words);
+    label.title = 'What the key and the legend text call these residues — blank names them by their residues';
+    let remembered = false;
+    label.addEventListener('focus', () => { remembered = false; });
+    label.addEventListener('input', () => {
+      if (!remembered) { remember('selection name'); remembered = true; }
+      const text = label.value.trim().slice(0, 60); if (text) record.name = text; else delete record.name;
+      renderScreenLegend(); scheduleSessionSave();
+    });
+    label.addEventListener('change', () => { setTimeout(renderSelectionList, 0); });
+    tools.append(label);
+    return tools;
   }
 
   function addSelection() {
@@ -4060,8 +4187,13 @@ html>body{padding:0}</style>
     const residues = parseResidueRange(root.querySelector('#gpv-selection-range').value);
     if (!entryId || !residues.length) { updateStatus('Enter a valid residue number or range'); return; }
     remember('selection');
-    selectionRecords.push({ id: nextAnnotationId++, entryId, chain, residues, action: root.querySelector('#gpv-selection-action').value, color: root.querySelector('#gpv-selection-color').value });
-    renderSelectionList(); applyStyle(); updateStatus('Selection added');
+    const action = root.querySelector('#gpv-selection-action').value; const color = root.querySelector('#gpv-selection-color').value;
+    const record = { id: nextAnnotationId++, entryId, chain, residues, action: selectionActionWords[action] ? action : 'highlight', color };
+    selectionRecords.push(record);
+    renderSelectionList(); applyStyle();
+    /* "Coloured 12 residues of chain A orange" — what was made, in the Action's words. */
+    const count = plural(residues.length, 'residue') + (chain ? ' of chain ' + chain : '');
+    updateStatus(record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted');
   }
 
   function atomReference(entry, atom) {
@@ -6415,7 +6547,7 @@ html>body{padding:0}</style>
     /* The residue card's facts line, its contacts list, Measure to…, the measure choice, Contacts and
        the distances CSV (04c). */
     const card = residueCardElements();
-    actions.append(commit, card.measure, card.atoms, card.contacts, card.distances, card.polar, remove);
+    actions.append(commit, card.paint, card.measure, card.atoms, card.contacts, card.distances, card.polar, remove);
     /* A measurement's own controls (04): Name the atoms, Show value, colour, Dashed and the atoms it
        joins. Hidden for every other kind of text. */
     const measure = measurementEditorElement();
@@ -6960,15 +7092,15 @@ html>body{padding:0}</style>
       if (!groups.has(id)) groups.set(id, { entryId: entry.id, chain: atom.chain || '', residues: new Map() });
       groups.get(id).residues.set(residueNumber(atom), atom);
     });
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     remember('box selection');
     /* 57, 57A and 57B are three residues: a box over 57A alone highlights 57A alone. */
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
-    groups.forEach(group => selectionRecords.push({ id: nextAnnotationId++, entryId: group.entryId, chain: group.chain, ...selectionResidues([...group.residues.values()].sort(byNumber)), action: 'highlight', color }));
+    groups.forEach(group => selectionRecords.push({ id: nextAnnotationId++, entryId: group.entryId, chain: group.chain, ...selectionResidues([...group.residues.values()].sort(byNumber)), action, color }));
     renderSelectionList(); applyStyle();
     const models = new Set(picks.map(pick => pick.entry.id)).size;
     const summary = plural(picks.length, 'residue') + ' in ' + plural(groups.size, 'chain') + ' of ' + plural(models, 'model');
-    updateStatus('Selected ' + summary + ' · Label all labels them, Undo takes the selection back');
+    updateStatus((action === 'paint' ? 'Coloured ' + summary + ' ' + colourName(color) : 'Selected ' + summary) + ' · Label all labels them, Undo takes the selection back');
     const origin = stageOrigin();
     openBoxPopover(picks, summary, { x: bounds.left - origin.x, y: bounds.bottom - origin.y });
   }
@@ -7243,6 +7375,12 @@ html>body{padding:0}</style>
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
     polar.title = 'Draw this residue’s hydrogen bonds (blue) and salt bridges (red) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
+    /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
+       Colour residues row of one residue, one undo step. */
+    const paint = document.createElement('button');
+    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
+    paint.title = 'Draw this residue in the Annotate tab’s Highlight colour, over the colour scheme (a Colour residues selection)';
+    paint.addEventListener('click', colourResidueFromCard);
     const atoms = document.createElement('label');
     atoms.className = 'gpv-residue-card-atoms text-small'; atoms.id = 'gpv-label-editor-measure-atoms-wrap';
     atoms.title = 'What Measure to…, M, a click on a contact and Measure all join: the two residues’ Cα atoms, or their closest pair of heavy atoms. Remembered for next time; the contact and distance map always measures Cα–Cα';
@@ -7253,7 +7391,7 @@ html>body{padding:0}</style>
     select.addEventListener('change', () => setMeasureAtoms(select.value));
     atoms.append('Measure ', select);
     const list = residueContactsElement();
-    return { facts, measure, contacts, distances, polar, atoms, list };
+    return { facts, measure, contacts, distances, polar, paint, atoms, list };
   }
 
   /* The contacts list: three actions over a scrolling list of rows, each row a button so the list
@@ -7265,6 +7403,8 @@ html>body{padding:0}</style>
     const button = (id, text, title, action) => {
       const item = document.createElement('button');
       item.type = 'button'; item.className = 'btn btn-ghost'; item.id = id; item.textContent = text; item.title = title;
+      /* Highlight follows the Action: it reads Colour under Colour residues (03 relabelHighlightButtons). */
+      if (text === 'Highlight') { item.dataset.gpvHighlight = text; item.textContent = highlightButtonText(text); }
       item.addEventListener('click', action);
       return item;
     };
@@ -7286,7 +7426,7 @@ html>body{padding:0}</style>
   function fillResidueCard(host, target, residueLine) {
     resetResidueContacts(true);
     const facts = host.querySelector('#gpv-residue-card-facts');
-    const own = ['#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
+    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
     const entry = residueLine && !textWithoutResidue(target) ? entryById(target.entryId) : null;
     if (!entry || !target.atom) { facts.hidden = true; facts.textContent = ''; own.forEach(item => { item.hidden = true; }); return; }
     const chain = target.atom.chain || '';
@@ -7338,6 +7478,21 @@ html>body{padding:0}</style>
     const title = blocker || 'Measure the ' + (measureAtoms === 'closest' ? 'closest heavy-atom' : 'Cα–Cα') + ' distance from this residue to the next residue you click (M)';
     if (button.disabled !== Boolean(blocker)) button.disabled = Boolean(blocker);
     if (button.title !== title) button.title = title;
+  }
+
+  function colourResidueFromCard() {
+    const editor = labelEditor;
+    if (!editor || textWithoutResidue(editor) || !editor.atom) return;
+    const entry = entryById(editor.entryId);
+    if (!entry) { updateStatus('That residue’s model is no longer loaded'); return; }
+    const atom = editor.atom; const color = root.querySelector('#gpv-selection-color').value;
+    const made = { chain: atom.chain || '', ...selectionResidues([atom]) };
+    const words = residueName(atom, 'prose');
+    if (!newHighlightRecords(entry.id, [made], color, 'paint').length) { updateStatus(words + ' is already coloured ' + colourName(color)); return; }
+    remember('colour residue');
+    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'paint', color });
+    renderSelectionList(); applyStyle();
+    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Annotate → Selections to rename, recolour or remove it');
   }
 
   function measureToFromCard() {
@@ -8084,7 +8239,11 @@ html>body{padding:0}</style>
     return sequenceEntries()[0] || null;
   }
 
-  function sequenceColor(entry, atom) {
+  /* `paint`: the model's Colour residues lookup (03 paintLookup), built once by a caller that colours a
+     whole row; a painted residue's cell is its record's colour, as its ribbon is. */
+  function sequenceColor(entry, atom, paint = paintLookup(entry)) {
+    const painted = paint ? paint(atom) : undefined;
+    if (painted) return painted;
     const mode = root.querySelector('#gpv-color-mode').value;
     if (mode === 'chain') return chainColor(atom.chain);
     if (mode === 'entity') return entityColor(entry, atom);
@@ -8119,9 +8278,10 @@ html>body{padding:0}</style>
       .forEach(record => (Array.isArray(record.icodes) ? selectionResidueKeys(record) : record.residues.map(resi => 'any|' + resi)).forEach(key => highlighted.set(key, record.color)));
     const threshold = entry.scores.length ? hideBelow() : 0;
     const chainHidden = (entry.hiddenChains || []).includes(row.chain);
+    const paint = paintLookup(entry);
     row.residues.forEach((atom, index) => {
       const x = index * cell;
-      context.fillStyle = sequenceColor(entry, atom);
+      context.fillStyle = sequenceColor(entry, atom, paint);
       context.globalAlpha = chainHidden || (threshold && Number(atom.b) < threshold) ? 0.22 : 1;
       context.fillRect(x, 4, Math.max(0.5, cell - gap), 12);
       context.globalAlpha = 1;
@@ -8129,7 +8289,7 @@ html>body{padding:0}</style>
       const mark = highlighted.get(residueNumber(atom)) || highlighted.get('any|' + atom.resi);
       if (mark) { context.fillStyle = mark; context.fillRect(x, 18, Math.max(0.5, cell - gap), 3); }
       if (cell >= 9) {
-        const fill = sequenceColor(entry, atom);
+        const fill = sequenceColor(entry, atom, paint);
         context.fillStyle = /^#[0-9a-f]{6}$/i.test(fill) && hexLuminance(fill) > 0.5 ? '#111827' : '#ffffff';
         context.font = '600 9px ' + (labelColors.getPropertyValue('--font-mono').trim() || 'monospace'); context.textAlign = 'center'; context.textBaseline = 'middle';
         context.fillText(residueLetter(atom.resn), x + cell / 2, 10.5);
@@ -8337,7 +8497,7 @@ html>body{padding:0}</style>
         const next = letters[Math.max(0, Math.min(letters.length - 1, index + moves[event.key]))];
         event.target.tabIndex = -1; next.tabIndex = 0; next.focus();
       });
-      const threshold = entry.scores.length ? hideBelow() : 0;
+      const threshold = entry.scores.length ? hideBelow() : 0; const paint = paintLookup(entry);
       for (let start = 0; start < row.residues.length; start += 50) {
         const line = document.createElement('div'); line.className = 'gpv-seq-line';
         const gutter = document.createElement('span'); gutter.className = 'gpv-seq-gutter'; gutter.textContent = String(row.residues[start].resi);
@@ -8345,7 +8505,7 @@ html>body{padding:0}</style>
         row.residues.slice(start, start + 50).forEach((atom, offset) => {
           if (offset && offset % 10 === 0) line.append(' ');
           const span = document.createElement('span'); span.className = 'gpv-aa'; span.textContent = residueLetter(atom.resn);
-          const fill = sequenceColor(entry, atom);
+          const fill = sequenceColor(entry, atom, paint);
           span.style.background = fill;
           span.style.color = /^#[0-9a-f]{6}$/i.test(fill) && hexLuminance(fill) > 0.5 ? '#111827' : '#ffffff';
           if (threshold && Number(atom.b) < threshold) span.classList.add('is-hidden');
@@ -8819,11 +8979,11 @@ html>body{padding:0}</style>
     });
     if (!hits.length) { state.textContent = 'No match for ' + pattern + ' in ' + displayName(entry) + '.'; return; }
     remember('motif highlight');
-    const color = root.querySelector('#gpv-selection-color').value;
-    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()]), action: 'highlight', color }));
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
+    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()]), action, color }));
     renderSelectionList(); applyStyle();
     state.textContent = hits.length + ' match' + (hits.length === 1 ? '' : 'es') + ': ' + clipText(hits.map(hit => (hit.chain ? hit.chain + ':' : '') + hit.start + ' ' + hit.text).join(', '), 160);
-    updateStatus(hits.length + ' motif match' + (hits.length === 1 ? '' : 'es') + ' highlighted on ' + displayName(entry));
+    updateStatus(hits.length + ' motif match' + (hits.length === 1 ? '' : 'es') + ' ' + highlightVerb(action, color) + ' on ' + displayName(entry));
   }
 
   /* ---------- Proximity selection ---------- */
@@ -8875,17 +9035,17 @@ html>body{padding:0}</style>
     if (!result.residues.length) { updateStatus('No residues within ' + result.cutoff + ' Å of the target'); return; }
     const byChain = new Map();
     result.residues.forEach(item => { if (!byChain.has(item.chain)) byChain.set(item.chain, []); byChain.get(item.chain).push(item); });
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     /* A second press with nothing changed would stack identical rows on the first; a chain already
        highlighted with exactly these residues in this colour is left as it is. */
-    const same = (record, chain, made) => record.entryId === result.entry.id && record.action === 'highlight' && (record.chain || '') === chain && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
+    const same = (record, chain, made) => record.entryId === result.entry.id && record.action === action && (record.chain || '') === chain && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
     const records = [...byChain].map(([chain, items]) => ({ chain, ...selectionResidues(items) }));
     const wanted = records.filter(made => !selectionRecords.some(record => same(record, made.chain, made)));
-    if (!wanted.length) { updateStatus('Those ' + plural(result.residues.length, 'residue') + ' within ' + result.cutoff + ' Å are already highlighted on ' + displayName(result.entry)); return; }
+    if (!wanted.length) { updateStatus('Those ' + plural(result.residues.length, 'residue') + ' within ' + result.cutoff + ' Å are already ' + highlightVerb(action) + ' on ' + displayName(result.entry)); return; }
     remember('nearby residues');
-    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: result.entry.id, action: 'highlight', color, ...made }));
+    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: result.entry.id, action, color, ...made }));
     renderSelectionList(); applyStyle();
-    updateStatus(result.residues.length + ' residue' + (result.residues.length === 1 ? '' : 's') + ' within ' + result.cutoff + ' Å highlighted on ' + displayName(result.entry) + ' · Copy residue list for the methods');
+    updateStatus(result.residues.length + ' residue' + (result.residues.length === 1 ? '' : 's') + ' within ' + result.cutoff + ' Å ' + highlightVerb(action, color) + ' on ' + displayName(result.entry) + ' · Copy residue list for the methods');
   }
 
   function nearbyListText() {
@@ -9504,19 +9664,19 @@ html>body{padding:0}</style>
       const tr = document.createElement('tr');
       const name = document.createElement('th'); name.textContent = siteLabel(row.group); name.title = siteResidueList(row.site); tr.append(name);
       [[String(row.group.atoms.length), 'text-end'], [String(row.site.length), 'text-end'], [row.plddt === null ? '—' : row.plddt.toFixed(1), 'text-end'], [row.pae === null ? '—' : row.pae.toFixed(2), 'text-end']].forEach(([value, className]) => { const td = document.createElement('td'); td.className = className; td.textContent = value; tr.append(td); });
-      const action = document.createElement('td'); const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.textContent = 'Highlight';
+      const action = document.createElement('td'); const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.dataset.gpvHighlight = 'Highlight'; highlight.textContent = highlightButtonText('Highlight');
       highlight.disabled = !row.site.length;
       highlight.addEventListener('click', () => {
         /* With the site's insertion codes, so a site lined by 57 and 57A does not light 57B too; and a
            press that would only repeat rows already there is refused, as the card's Highlight is. */
-        const color = root.querySelector('#gpv-selection-color').value;
+        const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
         const byChain = new Map(); row.site.forEach(atom => { const chain = atom.chain || ''; if (!byChain.has(chain)) byChain.set(chain, []); byChain.get(chain).push(atom); });
         const wanted = newHighlightRecords(entry.id, [...byChain].map(([chain, atoms]) => ({ chain, ...selectionResidues(atoms) })), color);
-        if (!wanted.length) { updateStatus(siteLabel(row.group) + ' site is already highlighted · ' + row.site.length + ' residues'); return; }
+        if (!wanted.length) { updateStatus(siteLabel(row.group) + ' site is already ' + highlightVerb(action) + ' · ' + row.site.length + ' residues'); return; }
         remember('ligand site');
-        wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'highlight', color }));
+        wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action, color }));
         renderSelectionList(); applyStyle();
-        updateStatus(siteLabel(row.group) + ' site highlighted · ' + row.site.length + ' residues');
+        updateStatus(siteLabel(row.group) + ' site ' + highlightVerb(action, color) + ' · ' + row.site.length + ' residues');
       });
       action.append(highlight); tr.append(action); body.append(tr);
     });
@@ -10467,15 +10627,15 @@ html>body{padding:0}</style>
     const entry = entryById(contactResult.entryId); if (!entry) return;
     remember('interface highlight');
     /* Every highlight takes Annotate's Highlight colour, as selections, the card and Near do. */
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     /* One selection per chain, first axis first — two for a pair of chains, as always; one for an
        intra-chain map; one per chain involved when an axis is all chains. */
     const byChain = new Map();
     [...contactResult.interfaceA, ...contactResult.interfaceB].forEach(item => { if (!byChain.has(item.chain)) byChain.set(item.chain, new Map()); byChain.get(item.chain).set(residueNumber(item), item); });
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
-    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action: 'highlight', color }));
+    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action, color }));
     renderSelectionList(); applyStyle();
-    updateStatus('Interface highlighted · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
+    updateStatus('Interface ' + highlightVerb(action, color) + ' · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
   }
 
   function downloadContactsCsv() {
@@ -11450,6 +11610,15 @@ html>body{padding:0}</style>
     });
     const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId));
     if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => (record.chain ? 'chain ' + record.chain + ' ' : '') + compactRange(record.residues, record.icodes)).join('; ') + '.');
+    /* Colour residues (2.53.0): "Residues A 20–45 are coloured orange." — each row as the key names it
+       (its residues, after its model when more than one is shown), its name in parentheses, its colour
+       in words. A row on a hidden chain is not drawn, so it is not described. */
+    const painted = selectionRecords.filter(record => record.action === 'paint' && shownIds.has(record.entryId) && record.residues.length && !(record.chain && ((entryById(record.entryId) || {}).hiddenChains || []).includes(record.chain)));
+    if (painted.length) {
+      const several = new Set(shown.map(entry => entry.id)).size > 1;
+      const text = painted.map(record => 'residues ' + selectionDefaultName(record, several) + (record.name ? ' (' + record.name + ')' : '') + ' are coloured ' + colourName(record.color)).join('; ');
+      sentences.push(text[0].toUpperCase() + text.slice(1) + '.');
+    }
     /* Hydrogen bonds and salt bridges have a sentence of their own (29), not a line each here. */
     const measurements = measurementRecords.filter(record => !record.interaction && measurementDrawnIn(record, shownIds));
     /* The atoms each joins, its value, and the user's words for it in parentheses. */
@@ -11731,7 +11900,7 @@ html>body{padding:0}</style>
       /* The row's actions sit on a line of their own under the pair (CSS: the row is a grid whose last
          cell spans it), so the table never scrolls sideways in the panel and the pair stays in view. */
       action.className = 'gpv-contacts-actions';
-      const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.textContent = 'Highlight';
+      const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.dataset.gpvHighlight = 'Highlight'; highlight.textContent = highlightButtonText('Highlight');
       highlight.title = 'Highlight this interface’s residues in the Annotate tab’s Highlight colour';
       /* A pair listed for its interactions alone has no residues in contact at the cutoff to light. */
       highlight.disabled = !row.residuesA.size && !row.residuesB.size;
@@ -11791,15 +11960,15 @@ html>body{padding:0}</style>
   function highlightInterface(row) {
     /* One highlight colour for the whole viewer: Annotate's, as the contact map, the card, Near and
        Ligand sites use. Interfaces had a colour well of its own until 2.52.0. */
-    const entryId = interfaceResults.entryId; const color = root.querySelector('#gpv-selection-color').value;
+    const entryId = interfaceResults.entryId; const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     const entry = entryById(entryId); if (!entry) return;
     remember('interface highlight');
     [[row.chains[0], row.residuesA], [row.chains[1], row.residuesB]].forEach(([chain, residues]) => {
-      selectionRecords.push({ id: nextAnnotationId++, entryId, chain, ...selectionResidues(interfaceResidueItems(residues)), action: 'highlight', color });
+      selectionRecords.push({ id: nextAnnotationId++, entryId, chain, ...selectionResidues(interfaceResidueItems(residues)), action, color });
     });
     if (!entry.visible) entry.visible = true;
     renderSelectionList(); renderList(); applyStyle();
-    updateStatus('Interface ' + row.chains.join('–') + ' highlighted on ' + displayName(entry) + ' · manage it in the Annotate tab');
+    updateStatus('Interface ' + row.chains.join('–') + ' ' + highlightVerb(action, color) + ' on ' + displayName(entry) + ' · manage it in the Annotate tab');
   }
 
   function downloadInterfaceCsv() {
@@ -13908,7 +14077,7 @@ html>body{padding:0}</style>
        hand and stayed put. Only with an offset: the flag means nothing on a label at its residue. */
     return {
       labels: labelRecords.filter(kept).map(label => ({ model: nameOf(label.entryId), chain: label.chain, resi: label.resi, ...icodeOf(label), atom: label.atom, text: label.text, color: label.color, size: label.size, ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(labelOffsetLength(label) ? { offset: label.offset } : {}), ...(label.autoPlaced && labelOffsetLength(label) ? { autoPlaced: true } : {}) })),
-      selections: selectionRecords.filter(kept).map(record => ({ model: nameOf(record.entryId), chain: record.chain, residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), action: record.action, color: record.color })),
+      selections: selectionRecords.filter(kept).map(record => ({ model: nameOf(record.entryId), chain: record.chain, residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), action: record.action, color: record.color, ...(record.name ? { name: record.name } : {}) })),
       /* A measurement's text, value switch, offset, colour and dash only when they differ from the
          defaults, so a scene with none of them reads exactly as it did before they existed; a hydrogen
          bond or salt bridge also says which (`interaction`, 2.53.0), which an older viewer ignores. */
@@ -14264,7 +14433,10 @@ html>body{padding:0}</style>
         if (!Number.isFinite(resi)) return;
         residues.push(resi); icodes.push(codes ? sceneInsertionCode({ icode: codes[index] }) : '');
       });
-      return { id: nextAnnotationId++, entryId: entry.id, chain: record.chain || '', residues, ...(icodes.some(Boolean) ? { icodes } : {}), action: record.action === 'hide' ? 'hide' : 'highlight', color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316' };
+      /* Colour residues ('paint') and a row's name came in 2.53.0; any other action reads as a highlight,
+         as it always has, and a name is kept only as a short string. */
+      const name = typeof record.name === 'string' ? record.name.trim().slice(0, 60) : '';
+      return { id: nextAnnotationId++, entryId: entry.id, chain: record.chain || '', residues, ...(icodes.some(Boolean) ? { icodes } : {}), action: record.action === 'hide' || record.action === 'paint' ? record.action : 'highlight', color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', ...(name ? { name } : {}) };
     }).filter(Boolean);
     measurementRecords = (scene.measurements || []).map(record => {
       const points = (record.points || []).map(scenePoint).filter(Boolean);
@@ -15007,13 +15179,25 @@ html>body{padding:0}</style>
      line in that colour (the hydrogen bonds and salt bridges drawn on the model, 29). They follow the
      colour scheme's entries and make a key of their own when the scheme has none — every figure's
      key lists what is drawn on it, with its colour and line. */
+  /* After the scheme's entries and its lines come the residues the user coloured (Colour residues) and
+     the ones highlighted as sticks (2.53.0), each set under its own heading — an entry whose
+     fourth element is 'heading', drawn as its word alone — or, when nothing comes before it, as the
+     key's title. Their eighth element names the set ('coloured', 'highlighted'), which is what Figure
+     labels renames them by, whatever the colour scheme. */
   function legendItems(kind = 'figure') {
     const scheme = defaultLegendItems(kind); const polar = polarLegendItems(kind); const plain = measurementLegendItems(kind);
     const lines = [...polar, ...plain];
-    if (!scheme && !lines.length) return null;
-    const legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
+    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint')], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight')]].filter(([, , entries]) => entries.length);
+    if (!scheme && !lines.length && !sets.length) return null;
+    let legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
+    sets.forEach(([set, word, entries]) => {
+      if (!legend) { legend = { title: word, items: entries, set }; return; }
+      const heading = [null, word, word, 'heading', undefined, undefined, undefined, set];
+      legend = { ...legend, items: [...legend.items, heading, ...entries], ...(legend.all ? { all: [...legend.all, heading, ...entries] } : {}) };
+    });
     const mode = root.querySelector('#gpv-color-mode').value;
-    const title = figureLabels[mode + '|title'];
+    const titleKey = (legend.set || mode) + '|title';
+    const title = figureLabels[titleKey];
     const renamed = item => {
       const [color, short, long] = item;
       /* An entity renamed by a scene saved before 2.53.0 is keyed by its letter and copy count
@@ -15029,16 +15213,39 @@ html>body{padding:0}</style>
     const items = legend.items.map(renamed);
     /* `full`: every entry, renamed, even when the drawn key stopped at '+N more' — the list the
        legend key's text starter writes out. */
-    return { title: title || legend.title, items, full: legend.all ? legend.all.map(renamed) : items, defaults: legend };
+    return { title: title || legend.title, items, full: legend.all ? legend.all.map(renamed) : items, defaults: legend, titleKey };
+  }
+  /* The models a key of this kind describes: the screen's, a comparison's panels, or the export's. */
+  function legendEntryIds(kind) {
+    return kind === 'screen' ? displayedEntries().map(entry => entry.id)
+      : kind === 'comparison' ? (panelLegendIds ? [...panelLegendIds] : comparisonPanes().map(pane => pane.entry.id))
+        : figureEntries().map(entry => entry.id);
+  }
+  /* The key's entries for selection rows (2.53.0): Colour residues and Highlight rows, in every kind of
+     key, as every viewer a model is styled in draws them (03 applyModelStyle). One entry per row on a shown model and a shown chain, named by the row's name or by
+     its residues ("A 20–45", after the model's name when the key covers more than one model); rows of
+     one colour and one name are one entry. The swatch is the colour as drawn — a faded model's or
+     chain's tint. */
+  function selectionLegendItems(kind = 'figure', action = 'paint') {
+    const ids = legendEntryIds(kind); const shown = new Set(ids); const seen = new Map();
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    selectionRecords.forEach(record => {
+      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length) return;
+      const entry = entryById(record.entryId); if (!entry || !entry.model) return;
+      if (record.chain && (entry.hiddenChains || []).includes(record.chain)) return;
+      const faded = entry.faded || (record.chain && (entry.fadedChains || []).includes(record.chain));
+      const color = String(faded ? mixHex(record.color, paper, 0.72) : record.color).toLowerCase();
+      const name = record.name || selectionDefaultName(record, ids.length > 1);
+      const key = color + '|' + name;
+      if (!seen.has(key)) seen.set(key, [color, clipText(name, 40), name, undefined, undefined, name, undefined, action === 'paint' ? 'coloured' : 'highlighted']);
+    });
+    return [...seen.values()];
   }
   /* Plain distances and angles drawn on the figure, keyed as interactions are — "Distance (crimson,
      dashed line)" — one entry per colour and dash (FC4-24). A measurement with an end on a hidden chain
      or in a model the figure does not draw is not drawn, so it is not keyed. */
   function measurementLegendItems(kind = 'figure') {
-    const ids = kind === 'screen' ? displayedEntries().map(entry => entry.id)
-      : kind === 'comparison' ? (panelLegendIds ? [...panelLegendIds] : comparisonPanes().map(pane => pane.entry.id))
-        : figureEntries().map(entry => entry.id);
-    const shown = new Set(ids); const seen = new Map();
+    const shown = new Set(legendEntryIds(kind)); const seen = new Map();
     measurementRecords.forEach(record => {
       if (record.interaction || !measurementDrawnIn(record, shown)) return;
       if (record.points.some(point => !resolvePoint(point))) return;
@@ -15055,6 +15262,8 @@ html>body{padding:0}</style>
      entries of one type in two colours are renamed one at a time. */
   function legendLabelKey(mode, item) {
     const [color, short, , line] = item;
+    /* A coloured or highlighted set's entries and heading are renamed whatever the scheme (2.53.0). */
+    if (item[7]) return item[7] + '|' + (line === 'heading' ? 'title' : short);
     if (!line) return mode + '|' + short;
     const type = short === polarTypeName('hbond') ? 'hbond' : short === polarTypeName('salt') ? 'salt' : null;
     const own = String(color || '').toLowerCase();
@@ -15116,7 +15325,7 @@ html>body{padding:0}</style>
       input.addEventListener('change', () => { setTimeout(renderFigureLabels, 0); });
       td.append(input); tr.append(td); body.append(tr);
     };
-    row(mode + '|title', legend.defaults.title, null);
+    row(legend.titleKey, legend.defaults.title, null);
     legend.defaults.items.forEach(item => {
       const key = legendLabelKey(mode, item);
       /* An entity rename from a scene saved before 2.53.0 ('entity|α ×3') moves to the entity's key now,
@@ -15127,9 +15336,14 @@ html>body{padding:0}</style>
     });
     renderFigureLabelsState();
   }
+  /* The renames Reset takes back and the count names: this scheme's, and the coloured and highlighted
+     sets', which follow every scheme. */
+  function figureLabelOwned(key, mode) {
+    return key.startsWith(mode + '|') || key.startsWith('coloured|') || key.startsWith('highlighted|');
+  }
   function renderFigureLabelsState() {
     const mode = root.querySelector('#gpv-color-mode').value;
-    const count = Object.keys(figureLabels).filter(key => key.startsWith(mode + '|')).length;
+    const count = Object.keys(figureLabels).filter(key => figureLabelOwned(key, mode)).length;
     const base = count ? count + ' custom label' + (count === 1 ? '' : 's') + ' for this colour scheme · they appear on screen, on every export and in the figure legend text' : 'Blank keeps the default. Names change only what the legend says, never the data.';
     root.querySelector('#gpv-labels-state').textContent = base + (mode === 'chain' ? ' · click a chain’s swatch to recolour it, double-click to reset' : '');
     root.querySelector('#gpv-labels-reset').disabled = !count;
@@ -15146,7 +15360,7 @@ html>body{padding:0}</style>
   root.querySelector('#gpv-labels-edit').addEventListener('click', () => { const wrap = root.querySelector('#gpv-labels-wrap'); wrap.hidden = !wrap.hidden; if (!wrap.hidden) renderFigureLabels(); });
   root.querySelector('#gpv-labels-reset').addEventListener('click', () => {
     const mode = root.querySelector('#gpv-color-mode').value; remember('figure labels');
-    Object.keys(figureLabels).filter(key => key.startsWith(mode + '|')).forEach(key => delete figureLabels[key]);
+    Object.keys(figureLabels).filter(key => figureLabelOwned(key, mode)).forEach(key => delete figureLabels[key]);
     applyFigureLabels(); announce('Legend labels reset to their defaults for this colour scheme');
   });
   /* What a colour legend should list for the current colour scheme, or null when
@@ -15308,6 +15522,7 @@ html>body{padding:0}</style>
     host.setAttribute('aria-label', legend.title + ' colour legend');
     const title = document.createElement('strong'); title.textContent = legend.title; host.append(title);
     legend.items.forEach(([color, short, long, line]) => {
+      if (line === 'heading') { const heading = document.createElement('strong'); heading.className = 'gpv-legend-heading'; heading.textContent = short; host.append(heading); return; }
       const item = document.createElement('span');
       item.append(legendSwatchElement(color, line), long || short); host.append(item);
     });
@@ -15341,7 +15556,9 @@ html>body{padding:0}</style>
   function legendMetrics(context, scale, kind, vertical, available = Infinity) {
     const legend = kind && typeof kind === 'object' ? kind : legendItems(kind); if (!legend) return null;
     const swatch = Math.round(14 * scale); const gap = Math.round(6 * scale); const font = figureBodyPx(scale);
-    const swatchWidth = item => (item[3] === 'ramp' ? swatch * 3 : swatch);
+    const swatchWidth = item => (item[3] === 'ramp' ? swatch * 3 : item[3] === 'heading' ? 0 : swatch);
+    /* From an entry's left edge to its text: its swatch and a gap, or nothing for a heading (2.53.0). */
+    const lead = item => (item[3] === 'heading' ? 0 : swatchWidth(item) + gap);
     context.font = '500 ' + font + 'px ' + figureFont();
     let cut = false;
     const fit = (text, room) => { const out = truncateToWidth(context, text, room); if (out !== String(text || '')) cut = true; return out; };
@@ -15351,9 +15568,9 @@ html>body{padding:0}</style>
     const titleWidth = context.measureText(title).width;
     if (vertical) {
       const step = Math.round(swatch * 1.7);
-      const labels = legend.items.map(item => fit(item[1], roomFor(available - gap * 3 - swatchWidth(item))));
-      const width = Math.max(titleWidth, ...labels.map((label, index) => swatchWidth(legend.items[index]) + gap + context.measureText(label).width)) + gap * 2;
-      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, swatchWidth: swatchWidth(legend.items[index]), textX: swatchWidth(legend.items[index]) + gap, text: label }])]
+      const labels = legend.items.map(item => fit(item[1], roomFor(available - gap * 2 - lead(item))));
+      const width = Math.max(titleWidth, ...labels.map((label, index) => lead(legend.items[index]) + context.measureText(label).width)) + gap * 2;
+      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, swatchWidth: swatchWidth(legend.items[index]), textX: lead(legend.items[index]), text: label }])]
         .map((cells, index) => ({ dy: gap + step * index + step / 2, cells }));
       return { legend, swatch, gap, font, vertical: true, rows, top: 0, boxWidth: width, width, height: step * (legend.items.length + 1) + gap * 2, cut };
     }
@@ -15361,15 +15578,16 @@ html>body{padding:0}</style>
     const rows = [{ cells: [{ textX: 0, text: title }] }];
     let cursor = titleWidth + gap * 2; let width = cursor;
     legend.items.forEach(item => {
-      const wide = swatchWidth(item);
-      let label = item[1]; let itemWidth = wide + gap + context.measureText(label).width + gap * 2;
-      /* Wrap first — a shorter legend in more rows reads better than a shrunken one. */
-      if (cursor > 0 && cursor + itemWidth > available) { rows.push({ cells: [] }); cursor = 0; }
+      const wide = swatchWidth(item); const before = lead(item);
+      let label = item[1]; let itemWidth = before + context.measureText(label).width + gap * 2;
+      /* Wrap first — a shorter legend in more rows reads better than a shrunken one. A heading (the
+         coloured residues, 2.53.0) starts a row of its own, so its entries never read as the scheme's. */
+      if (cursor > 0 && (cursor + itemWidth > available || item[3] === 'heading')) { rows.push({ cells: [] }); cursor = 0; }
       if (cursor + itemWidth > available) {
-        label = fit(label, roomFor(available - cursor - wide - gap * 3));
-        itemWidth = wide + gap + context.measureText(label).width + gap * 2;
+        label = fit(label, roomFor(available - cursor - before - gap * 2));
+        itemWidth = before + context.measureText(label).width + gap * 2;
       }
-      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, swatchWidth: wide, textX: cursor + wide + gap, text: label });
+      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, swatchWidth: wide, textX: cursor + before, text: label });
       cursor += itemWidth; width = Math.max(width, cursor);
     });
     /* The last row keeps the centre line the caller asked for; earlier rows stack above it. */
@@ -16278,9 +16496,11 @@ html>body{padding:0}</style>
      alike. A key that stopped at '+N more' is written out in full here — the text has the room. */
   /* A line entry (a hydrogen bond or salt bridge drawn on the model) names its line as well:
      "Hydrogen bond (blue, dashed line)". */
+  /* A heading (the coloured and highlighted residues, 2.53.0) starts a sentence of its own:
+     "pLDDT: … (dark blue). Coloured: A 20–45 (orange)." */
   function legendKeyText(legend = legendItems('figure')) {
     if (!legend) return '';
-    const entries = legend.full.filter(([, label]) => String(label || '').trim());
+    const entries = legend.full.filter(([, label, , line]) => line !== 'heading' && String(label || '').trim());
     /* A ramp is named by its ends: "N → C (blue to red ramp)". */
     /* A chart's shaded band is named by the colour it is a tint of: "<50 (orange shading)". */
     const words = entries.map(([color, , , line, base]) => (line === 'ramp' && Array.isArray(color) ? colourName(color[0]) + ' to ' + colourName(color[color.length - 1]) + ' ramp' : line === 'band' && base ? colourName(base) + ' shading' : colourName(color)));
@@ -16289,7 +16509,13 @@ html>body{padding:0}</style>
     const line = item => (item[3] === 'solid' || item[3] === 'dashed' ? ', ' + item[3] + ' line' : '');
     /* A sentence names a model by its full display name (an entry's sixth element), not the cut-down
        form the drawn key uses to fit ("pdb", "barnase_barstar"); a Figure-labels rename still wins. */
-    return legend.title + ': ' + entries.map((item, index) => (item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')').join('; ') + '.';
+    const clauses = [{ title: legend.title, parts: [] }];
+    legend.full.forEach(item => {
+      if (item[3] === 'heading') { clauses.push({ title: item[1], parts: [] }); return; }
+      const index = entries.indexOf(item); if (index < 0) return;
+      clauses[clauses.length - 1].parts.push((item[5] || item[1]) + ' (' + colour(item[0], words[index]) + line(item) + ')');
+    });
+    return clauses.filter(clause => clause.parts.length).map(clause => clause.title + ': ' + clause.parts.join('; ') + '.').join(' ');
   }
 
   /* The key exactly as the figure's own legend is laid out: the same text scale, the same width to
@@ -16359,7 +16585,7 @@ html>body{padding:0}</style>
     const button = root.querySelector(vector ? '#gpv-legend-key-svg' : '#gpv-legend-key');
     button.disabled = true;
     try {
-      const entries = legendItems('figure').items.length; const count = entries + ' entr' + (entries === 1 ? 'y' : 'ies');
+      const entries = legendItems('figure').items.filter(item => item[3] !== 'heading').length; const count = entries + ' entr' + (entries === 1 ? 'y' : 'ies');
       if (vector) {
         const made = legendKeySvg();
         downloadBlob(made.svg, 'image/svg+xml', legendKeyFileName('svg'));
@@ -16485,7 +16711,19 @@ html>body{padding:0}</style>
        its block keys that colour, so the key still says what every colour on the figure is. */
     const paper = backgroundSpec().alpha === 0 ? '#ffffff' : backgroundSpec().color;
     const own = pane => (root.querySelector('#gpv-color-mode').value === 'structure' ? figureKeyCopy({ title: 'Model', items: [[pane.entry.faded ? mixHex(pane.entry.color, paper, 0.72) : pane.entry.color, displayName(pane.entry)]] }) : null);
-    return figureKeyGroup(panes.map((pane, index) => ({ panel: letter(index), legend: legend || own(pane), available: layout.width - layout.inset * 2 })));
+    /* Coloured and highlighted residues (2.53.0) under model colours: each panel's block keys its model's
+       colour and the residues coloured or highlighted in that panel alone, so one painted model does not take the other panels' model
+       entries away, nor list its rows under them. */
+    const coloured = (legendItems('comparison') || { items: [] }).items.some(item => item[7] === 'coloured' || item[7] === 'highlighted');
+    const paneLegend = pane => {
+      const mine = own(pane); if (!mine || !coloured) return legend || mine;
+      const saved = panelLegendIds; let theirs = null;
+      try { panelLegendIds = new Set([pane.entry.id]); theirs = legendItems('comparison'); } finally { panelLegendIds = saved; }
+      if (!theirs) return mine;
+      const heading = [null, theirs.title, theirs.title, 'heading', undefined, undefined, undefined, theirs.defaults && theirs.defaults.set];
+      return figureKeyCopy({ title: mine.title, items: [...mine.items, heading, ...theirs.items], full: [...mine.full, heading, ...theirs.full] });
+    };
+    return figureKeyGroup(panes.map((pane, index) => ({ panel: letter(index), legend: paneLegend(pane), available: layout.width - layout.inset * 2 })));
   }
   /* The RMSD matrix's key: its colour ramp and which model is the medoid. */
   function rmsdMatrixKey() {
@@ -17051,6 +17289,11 @@ html>body{padding:0}</style>
       rank: entry.rank,
       hiddenChains: entry.hiddenChains || [],
       fadedChains: entry.fadedChains || [], faded: Boolean(entry.faded),
+      /* Colour residues rows (2.53.0), in order — the report paints them as the viewer does. */
+      paint: selectionRecords.filter(record => record.action === 'paint' && record.entryId === entry.id && record.residues.length).map(record => ({ chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
+      /* Highlight and Hide rows (2.53.0), in order: the report draws the sticks and hides the ranges as
+         every viewer of the page does (03 applySelections). */
+      selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -17128,7 +17371,9 @@ html>body{padding:0}</style>
         if (![...select.options].some(option => option.value === mode)) return;
         select.value = mode;
         const legend = legendItems('figure'); if (!legend) return;
-        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line]) => [color, label, line || null]), text: legendKeyText(legend) };
+        /* The fourth element names a coloured set's entries and heading (2.53.0), which the report keeps
+           under every scheme, as it keeps the lines. */
+        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line, , , , set]) => [color, label, line || null, set || null]), text: legendKeyText(legend) };
       });
     } finally { select.value = before; exportShown = shownBefore; }
     return keys;
@@ -17269,6 +17514,11 @@ function styleSpec(s) {
   if (mode === 'annotated') { const lookup = domainLookupFor(s); options = { colorfunc: a => { const r = lookup.get((a.chain || '') + '|' + a.resi); return r ? r.color : '#9ca3af'; } }; }
   if (mode === 'spectrum') options = { colorfunc: a => spectrumColorOf(s, a) };
   if (mode === 'element') options = { colorscheme: 'default' };
+  const paint = paintFor(s);
+  if (paint) {
+    const colorOf = options.colorfunc || (options.color ? (() => options.color) : options.colorscheme ? (a => $3Dmol.getColorFromStyle(a, { colorscheme: 'default' }).getHex()) : null);
+    if (colorOf) options = { colorfunc: a => paint(a) || colorOf(a) };
+  }
   if (s.faded) {
     const paper = paperColor(); const colorOf = options.colorfunc || (options.color ? () => options.color : null);
     if (colorOf) options = { colorfunc: a => mixHex(colorOf(a), paper, 0.72) };
@@ -17338,6 +17588,7 @@ function show(pane, preserveView) {
   m.setStyle({ hetflag: true }, het === 'hide' ? {} : het === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } });
   m.setStyle({ resn: ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'] }, {});
   if (Array.isArray(s.hiddenChains) && s.hiddenChains.length) m.setStyle({ chain: s.hiddenChains }, {});
+  styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
   (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
   (s.shapes || []).forEach(sh => {
@@ -17480,12 +17731,16 @@ function refreshFigureKey() {
   /* pLDDT, annotated domains and per-residue data keep the report's own legends (which follow its
      panels); the figure key adds the lines drawn on the model there. Every other scheme takes the key. */
   const own = ['plddt', 'annotated', 'data'].includes(mode);
-  const items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid') : key.items) : [];
+  /* Under those, the lines and the coloured residues (2.53.0); a coloured set that comes first is the key's title. */
+  let items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid' || item[3]) : key.items) : [];
+  let heading = own ? 'Lines' : (key ? key.title : '');
+  if (own && items.length && items[0][2] === 'heading') { heading = items[0][1]; items = items.slice(1); }
   host.replaceChildren(); host.hidden = !items.length; text.hidden = !key; text.textContent = key ? key.text : '';
   if (!items.length) return;
   if (!own) el('legend').hidden = true;
-  const title = document.createElement('strong'); title.textContent = own ? 'Lines' : key.title; host.append(title);
+  const title = document.createElement('strong'); title.textContent = heading; host.append(title);
   items.forEach(([color, label, line]) => {
+    if (line === 'heading') { const sub = document.createElement('strong'); sub.textContent = label; host.append(sub); return; }
     const span = document.createElement('span'); const swatch = document.createElement('i'); swatch.className = 'swatch';
     if (line === 'ramp') { swatch.style.background = 'linear-gradient(to right,' + color.join(',') + ')'; swatch.style.width = '36px'; }
     else if (line) { swatch.style.background = 'none'; swatch.style.height = '0'; swatch.style.width = '18px'; swatch.style.borderTop = '3px ' + (line === 'solid' ? 'solid' : 'dashed') + ' ' + color; swatch.dataset.line = line; }
@@ -17535,7 +17790,34 @@ function spectrumFor(s, m) {
   s.spectrum = map; return map;
 }
 function spectrumColorOf(s, a) { return (s.spectrum && s.spectrum.get((a.chain || '') + '|' + a.resi + '|' + icodeOf(a))) || s.color; }
+/* Highlight rows as sticks over everything drawn, then Hide rows cleared after every highlight, as the
+   viewer styles a model (2.53.0). A highlight stays off a hidden chain and takes a faded model's tint. */
+function styleSelections(m, s) {
+  const rows = Array.isArray(s.selections) ? s.selections : []; if (!rows.length) return;
+  const hidden = s.hiddenChains || [], faded = s.fadedChains || [], paper = paperColor();
+  const spec = (r, extra) => { const sel = { resi: r.residues }; if (r.chain) sel.chain = r.chain; const keys = Array.isArray(r.icodes) ? new Set(r.residues.map((v, i) => v + (r.icodes[i] || ''))) : null; sel.predicate = a => (!keys || keys.has(a.resi + icodeOf(a))) && (!extra || extra(a)); return sel; };
+  rows.filter(r => r.action === 'highlight').forEach(r => {
+    const tint = a => (s.faded || faded.includes(a.chain || '') ? mixHex(r.color, paper, 0.72) : r.color);
+    m.setStyle(spec(r, a => !hidden.includes(a.chain || '')), { stick: { colorfunc: tint, radius: 0.25 }, sphere: { colorfunc: tint, scale: 0.3 } }, true);
+  });
+  rows.filter(r => r.action === 'hide').forEach(r => m.setStyle(spec(r), {}));
+}
+/* Colour residues (2.53.0): the residues the viewer painted, in their row's colour over any scheme,
+   matched as the viewer matches them — no chain is every chain, a row without codes every insertion
+   code at its number — the later row winning. One lookup per model, built on first use. */
+const paintLookups = new Map();
+function paintFor(s) {
+  if (paintLookups.has(s)) return paintLookups.get(s);
+  let lookup = null;
+  if (Array.isArray(s.paint) && s.paint.length) {
+    const map = new Map();
+    s.paint.forEach((r, order) => { const chain = r.chain || '*', hit = [order, r.color]; (r.residues || []).forEach((resi, i) => map.set(Array.isArray(r.icodes) ? chain + '|' + resi + '|' + (r.icodes[i] || '') : chain + '|' + resi, hit)); });
+    lookup = a => { const chain = a.chain || '', code = icodeOf(a); let best = null; [chain + '|' + a.resi, '*|' + a.resi, chain + '|' + a.resi + '|' + code, '*|' + a.resi + '|' + code].forEach(k => { const h = map.get(k); if (h && (!best || h[0] > best[0])) best = h; }); return best ? best[1] : undefined; };
+  }
+  paintLookups.set(s, lookup); return lookup;
+}
 function stripColor(s, a) {
+  const painted = paintFor(s) ? paintFor(s)(a) : undefined; if (painted) return painted;
   const mode = el('colors').value;
   if (mode === 'spectrum') return spectrumColorOf(s, a);
   if (mode === 'plddt') return s.hasConfidence ? pcolor(Number(a.b || 0)) : s.color;
@@ -18177,17 +18459,17 @@ applyBackground();
     /* Annotate's Highlight colour, as every other highlight takes since 2.52.0 (this one was fixed
        orange), with each neighbour's insertion code (100A highlights 100A, not 100 and 100B), and a
        second press that would stack identical rows is refused rather than taking an undo step. */
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     const byChain = new Map();
     neighbours.forEach(row => { if (!byChain.has(row.chain)) byChain.set(row.chain, []); byChain.get(row.chain).push(row); });
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
     const wanted = newHighlightRecords(reference.id, [...byChain].map(([chain, rows]) => ({ chain, ...selectionResidues(rows.sort(byNumber)) })), color);
-    if (!wanted.length) { updateStatus('The ' + plural(neighbours.length, 'residue') + ' within ' + positionEffect.cutoff + ' Å of ' + positionEffectSubject() + ' are already highlighted on ' + displayName(reference)); return; }
+    if (!wanted.length) { updateStatus('The ' + plural(neighbours.length, 'residue') + ' within ' + positionEffect.cutoff + ' Å of ' + positionEffectSubject() + ' are already ' + highlightVerb(action) + ' on ' + displayName(reference)); return; }
     remember('neighbourhood');
-    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: reference.id, ...made, action: 'highlight', color }));
+    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: reference.id, ...made, action, color }));
     renderSelectionList(); applyStyle();
     updateStatus(neighbours.length + ' residue' + (neighbours.length === 1 ? '' : 's') + ' within ' + positionEffect.cutoff + ' Å of '
-      + positionEffectSubject() + ' highlighted on ' + displayName(reference) + ' · manage it in the Selections list');
+      + positionEffectSubject() + ' ' + highlightVerb(action, color) + ' on ' + displayName(reference) + ' · manage it in the Selections list');
   }
 
   function downloadPositionEffectCsv() {
@@ -18856,8 +19138,9 @@ applyBackground();
     /* Depth cueing, the surface, the Okabe–Ito palette, Low confidence and the legend on exports: USAGE
        promised these were remembered and they came back at their defaults. */
     '#gpv-fog', '#gpv-surface', '#gpv-safe-palette', '#gpv-hide-below', '#gpv-export-legend',
-    /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen. */
-    '#gpv-interface-histidine'
+    /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen; and the Action of a
+       selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
+    '#gpv-interface-histidine', '#gpv-selection-action'
   ];
 
   function savePreferences() {
@@ -19110,6 +19393,7 @@ applyBackground();
     updateStatus('Residue labels cleared');
   });
   root.querySelector('#gpv-add-selection').addEventListener('click', addSelection);
+  root.querySelector('#gpv-selection-action').addEventListener('change', relabelHighlightButtons);
   root.querySelector('#gpv-selection-range').addEventListener('keydown', event => { if (event.key === 'Enter') addSelection(); });
   root.querySelector('#gpv-clear-selections').addEventListener('click', () => { if (selectionRecords.length) remember('clearing selections'); selectionRecords = []; renderSelectionList(); applyStyle(); updateStatus('Selections cleared'); });
   root.querySelector('#gpv-measure').addEventListener('click', toggleMeasurement);
@@ -19659,7 +19943,7 @@ applyBackground();
   renderTip();
   watchStageClicks();
   watchBoxSelection();
-  restorePreferences();
+  restorePreferences(); relabelHighlightButtons();
   root.querySelector('#gpv-cite-version').textContent = viewerVersion;
   figureFont(); updateExportEstimate();
   if (Number(root.querySelector('#gpv-scale-bar').value)) ensureScaleBarLoop();

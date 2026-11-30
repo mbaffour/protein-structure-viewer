@@ -488,6 +488,11 @@
       rank: entry.rank,
       hiddenChains: entry.hiddenChains || [],
       fadedChains: entry.fadedChains || [], faded: Boolean(entry.faded),
+      /* Colour residues rows (2.53.0), in order — the report paints them as the viewer does. */
+      paint: selectionRecords.filter(record => record.action === 'paint' && record.entryId === entry.id && record.residues.length).map(record => ({ chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
+      /* Highlight and Hide rows (2.53.0), in order: the report draws the sticks and hides the ranges as
+         every viewer of the page does (03 applySelections). */
+      selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -565,7 +570,9 @@
         if (![...select.options].some(option => option.value === mode)) return;
         select.value = mode;
         const legend = legendItems('figure'); if (!legend) return;
-        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line]) => [color, label, line || null]), text: legendKeyText(legend) };
+        /* The fourth element names a coloured set's entries and heading (2.53.0), which the report keeps
+           under every scheme, as it keeps the lines. */
+        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line, , , , set]) => [color, label, line || null, set || null]), text: legendKeyText(legend) };
       });
     } finally { select.value = before; exportShown = shownBefore; }
     return keys;
@@ -706,6 +713,11 @@ function styleSpec(s) {
   if (mode === 'annotated') { const lookup = domainLookupFor(s); options = { colorfunc: a => { const r = lookup.get((a.chain || '') + '|' + a.resi); return r ? r.color : '#9ca3af'; } }; }
   if (mode === 'spectrum') options = { colorfunc: a => spectrumColorOf(s, a) };
   if (mode === 'element') options = { colorscheme: 'default' };
+  const paint = paintFor(s);
+  if (paint) {
+    const colorOf = options.colorfunc || (options.color ? (() => options.color) : options.colorscheme ? (a => $3Dmol.getColorFromStyle(a, { colorscheme: 'default' }).getHex()) : null);
+    if (colorOf) options = { colorfunc: a => paint(a) || colorOf(a) };
+  }
   if (s.faded) {
     const paper = paperColor(); const colorOf = options.colorfunc || (options.color ? () => options.color : null);
     if (colorOf) options = { colorfunc: a => mixHex(colorOf(a), paper, 0.72) };
@@ -775,6 +787,7 @@ function show(pane, preserveView) {
   m.setStyle({ hetflag: true }, het === 'hide' ? {} : het === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } });
   m.setStyle({ resn: ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'] }, {});
   if (Array.isArray(s.hiddenChains) && s.hiddenChains.length) m.setStyle({ chain: s.hiddenChains }, {});
+  styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
   (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
   (s.shapes || []).forEach(sh => {
@@ -917,12 +930,16 @@ function refreshFigureKey() {
   /* pLDDT, annotated domains and per-residue data keep the report's own legends (which follow its
      panels); the figure key adds the lines drawn on the model there. Every other scheme takes the key. */
   const own = ['plddt', 'annotated', 'data'].includes(mode);
-  const items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid') : key.items) : [];
+  /* Under those, the lines and the coloured residues (2.53.0); a coloured set that comes first is the key's title. */
+  let items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid' || item[3]) : key.items) : [];
+  let heading = own ? 'Lines' : (key ? key.title : '');
+  if (own && items.length && items[0][2] === 'heading') { heading = items[0][1]; items = items.slice(1); }
   host.replaceChildren(); host.hidden = !items.length; text.hidden = !key; text.textContent = key ? key.text : '';
   if (!items.length) return;
   if (!own) el('legend').hidden = true;
-  const title = document.createElement('strong'); title.textContent = own ? 'Lines' : key.title; host.append(title);
+  const title = document.createElement('strong'); title.textContent = heading; host.append(title);
   items.forEach(([color, label, line]) => {
+    if (line === 'heading') { const sub = document.createElement('strong'); sub.textContent = label; host.append(sub); return; }
     const span = document.createElement('span'); const swatch = document.createElement('i'); swatch.className = 'swatch';
     if (line === 'ramp') { swatch.style.background = 'linear-gradient(to right,' + color.join(',') + ')'; swatch.style.width = '36px'; }
     else if (line) { swatch.style.background = 'none'; swatch.style.height = '0'; swatch.style.width = '18px'; swatch.style.borderTop = '3px ' + (line === 'solid' ? 'solid' : 'dashed') + ' ' + color; swatch.dataset.line = line; }
@@ -972,7 +989,34 @@ function spectrumFor(s, m) {
   s.spectrum = map; return map;
 }
 function spectrumColorOf(s, a) { return (s.spectrum && s.spectrum.get((a.chain || '') + '|' + a.resi + '|' + icodeOf(a))) || s.color; }
+/* Highlight rows as sticks over everything drawn, then Hide rows cleared after every highlight, as the
+   viewer styles a model (2.53.0). A highlight stays off a hidden chain and takes a faded model's tint. */
+function styleSelections(m, s) {
+  const rows = Array.isArray(s.selections) ? s.selections : []; if (!rows.length) return;
+  const hidden = s.hiddenChains || [], faded = s.fadedChains || [], paper = paperColor();
+  const spec = (r, extra) => { const sel = { resi: r.residues }; if (r.chain) sel.chain = r.chain; const keys = Array.isArray(r.icodes) ? new Set(r.residues.map((v, i) => v + (r.icodes[i] || ''))) : null; sel.predicate = a => (!keys || keys.has(a.resi + icodeOf(a))) && (!extra || extra(a)); return sel; };
+  rows.filter(r => r.action === 'highlight').forEach(r => {
+    const tint = a => (s.faded || faded.includes(a.chain || '') ? mixHex(r.color, paper, 0.72) : r.color);
+    m.setStyle(spec(r, a => !hidden.includes(a.chain || '')), { stick: { colorfunc: tint, radius: 0.25 }, sphere: { colorfunc: tint, scale: 0.3 } }, true);
+  });
+  rows.filter(r => r.action === 'hide').forEach(r => m.setStyle(spec(r), {}));
+}
+/* Colour residues (2.53.0): the residues the viewer painted, in their row's colour over any scheme,
+   matched as the viewer matches them — no chain is every chain, a row without codes every insertion
+   code at its number — the later row winning. One lookup per model, built on first use. */
+const paintLookups = new Map();
+function paintFor(s) {
+  if (paintLookups.has(s)) return paintLookups.get(s);
+  let lookup = null;
+  if (Array.isArray(s.paint) && s.paint.length) {
+    const map = new Map();
+    s.paint.forEach((r, order) => { const chain = r.chain || '*', hit = [order, r.color]; (r.residues || []).forEach((resi, i) => map.set(Array.isArray(r.icodes) ? chain + '|' + resi + '|' + (r.icodes[i] || '') : chain + '|' + resi, hit)); });
+    lookup = a => { const chain = a.chain || '', code = icodeOf(a); let best = null; [chain + '|' + a.resi, '*|' + a.resi, chain + '|' + a.resi + '|' + code, '*|' + a.resi + '|' + code].forEach(k => { const h = map.get(k); if (h && (!best || h[0] > best[0])) best = h; }); return best ? best[1] : undefined; };
+  }
+  paintLookups.set(s, lookup); return lookup;
+}
 function stripColor(s, a) {
+  const painted = paintFor(s) ? paintFor(s)(a) : undefined; if (painted) return painted;
   const mode = el('colors').value;
   if (mode === 'spectrum') return spectrumColorOf(s, a);
   if (mode === 'plddt') return s.hasConfidence ? pcolor(Number(a.b || 0)) : s.color;
