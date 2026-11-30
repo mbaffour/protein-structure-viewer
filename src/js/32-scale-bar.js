@@ -72,6 +72,28 @@
      out of panel C — no offered length fits (10 Å is wider than the panel); zoom out", once per export;
      empty when every panel drew the bar asked for. Read once, at the export's status line. */
   function scaleBarMissNote() {
+    return scaleBarOnlyNote() + legendMissNote() + labelPlacementNote();
+  }
+  /* " · the legend of panel C does not fit at 8 pt — a label is cut; make the figure wider, use fewer
+     entries, or shorten names in Figure labels", once per export, read with the scale bar's note. */
+  function legendMissNote() {
+    const misses = legendMisses || [];
+    legendMisses = null;
+    lastLegendMiss = misses.length ? misses : null;
+    if (!misses.length) return '';
+    const panels = misses.map(miss => miss.panel).filter(Boolean);
+    const plan = exportDimensions();
+    const where = panels.length ? 'the legend' + (panels.length === 1 ? ' of panel ' : 's of panels ') + panels.join(', ') : 'the legend';
+    const why = misses.some(miss => miss.crowded === 'cut') ? 'a label is cut short' : 'it covers more than half the panel';
+    return ' · ' + where + ' did not fit at ' + (plan.dpi ? plan.points + ' pt' : 'the text size') + ' (' + why + ') — ' + legendFitAdvice();
+  }
+  /* What to do about a legend that does not fit: a side stack can go along the bottom; one already
+     there needs a wider panel (fewer columns) or shorter names. */
+  function legendFitAdvice() {
+    const side = legendPlacement().vertical;
+    return (side ? 'put the legend at the bottom, ' : '') + 'use fewer panel columns or a wider figure, or shorten names in Figure labels';
+  }
+  function scaleBarOnlyNote() {
     const misses = scaleBarMisses || [];
     scaleBarMisses = null;
     const changed = misses.filter(miss => miss.drawn); const left = misses.filter(miss => !miss.drawn);
@@ -97,7 +119,7 @@
   }
 
   function drawScaleBar(context, bar, scale, palette) {
-    const margin = Math.round(24 * scale); const thickness = Math.max(2, Math.round(3 * scale)); const font = Math.round(13 * scale);
+    const margin = Math.round(24 * scale); const thickness = Math.max(2, Math.round(3 * scale)); const font = figureBodyPx(scale);
     const x = bar.width - margin - bar.pixels; const y = bar.height - margin;
     context.save();
     context.fillStyle = palette.paper; context.globalAlpha = 0.85;
@@ -110,7 +132,7 @@
 
   function scaleBarSvg(bar, scale, palette) {
     if (!bar) return '';
-    const margin = 24 * scale; const thickness = Math.max(2, 3 * scale); const fontSize = 13 * scale;
+    const margin = 24 * scale; const thickness = Math.max(2, 3 * scale); const fontSize = figureBodyPx(scale);
     const x = bar.width - margin - bar.pixels; const y = bar.height - margin;
     return '<g id="scale-bar"><rect x="' + f(x - margin / 3) + '" y="' + f(y - fontSize - thickness - margin / 3) + '" width="' + f(bar.pixels + margin * 2 / 3) + '" height="' + f(fontSize + thickness * 2 + margin / 2) + '" fill="' + palette.paper + '" fill-opacity="0.85"/>'
       + '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(bar.pixels) + '" height="' + f(thickness) + '" fill="' + palette.ink + '"/>'

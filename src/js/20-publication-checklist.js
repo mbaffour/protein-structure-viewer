@@ -14,7 +14,19 @@
     if (plan.dpi) push('ok', 'Print size ' + plan.mm + ' × ' + Math.round(plan.heightMm) + ' mm at ' + plan.dpi + ' dpi (' + plan.width + ' × ' + plan.height + ' px), written into the PNG and TIFF.');
     else push('warn', 'Pixel export: the file carries no physical size. Choose a print width and 300 dpi so the journal sees the figure at the size you intend.', { label: 'Use print size', action: () => { root.querySelector('#gpv-export-mode').value = 'print'; root.querySelector('#gpv-export-mode').dispatchEvent(new Event('change', { bubbles: true })); const print = exportDimensions(); updateStatus('Exports set to print size · ' + print.mm + ' mm wide at ' + print.dpi + ' dpi, text ' + print.points + ' pt'); } });
     if (plan.dpi && plan.dpi < 300) push('warn', plan.dpi + ' dpi is below the 300 dpi most journals require for images.');
-    if (plan.points) push(plan.points >= 7 ? 'ok' : 'info', 'Text ' + plan.points + ' pt at the printed width' + (plan.points < 7 ? ' — 7 pt is the common minimum; check the journal guide.' : '.'));
+    if (plan.points) {
+      /* "Text 8 pt" is a ✓ only when nothing in the file is smaller: the legend, the scale bar, captions,
+         values and chart text are printed at the chosen size (31 figureBodyPx), but residue labels and
+         annotations keep their own size control and can be set below it, and a legend too long for its
+         panel has a label cut. Name what is smaller, at its printed size. */
+      const small = figureTextBelow(plan);
+      if (small.length) push('warn', 'Text ' + plan.points + ' pt chosen, but some text prints smaller: ' + small.join('; ') + '. Set those to at least ' + plan.points + ' pt.');
+      else push(plan.points >= 7 ? 'ok' : 'info', 'Text ' + plan.points + ' pt at the printed width — no text in the figure is smaller' + (plan.points < 7 ? '; 7 pt is the common minimum — check the journal guide.' : '.'));
+    }
+    /* A legend that cannot fit its panel at the text size is never shrunk (31 furnitureLayout): it wraps,
+       and when it still cuts a label or covers half the panel the checklist says which. */
+    const crowded = figureLegendCrowded(plan);
+    if (crowded) push('warn', crowded);
     if (['chain', 'entity', 'domain'].includes(mode)) {
       if (safePaletteOn) push('ok', 'Chains and domains use the Okabe–Ito colour-blind-safe palette.');
       else push('warn', 'Chain and domain colours are not colour-blind safe. Turn on the Okabe–Ito palette, or make sure no comparison depends on red against green.', { label: 'Use Okabe–Ito', action: () => { root.querySelector('#gpv-safe-palette').checked = true; root.querySelector('#gpv-safe-palette').dispatchEvent(new Event('change', { bubbles: true })); } });
@@ -58,6 +70,29 @@
     /* The colour scheme's own key, not one made only of hydrogen bonds and salt bridges (2.53.0). */
     if (shown.some(entry => entry.scores.length) && !['plddt', 'deviation', 'agreement'].includes(mode) && !(root.querySelector('#gpv-export-legend').checked && defaultLegendItems('figure') !== null)) push('info', 'pLDDT is available but not shown; a confidence panel or legend note helps a reviewer weigh the model.');
     return items;
+  }
+
+  /* What prints below the chosen size, each as "residue labels at 6.7 pt (size 10)". The figure's own
+     text — legend, scale bar, captions, values, chart axes — is at the chosen size by construction. */
+  function figureTextBelow(plan) {
+    const out = []; const pt = value => Math.round(value * 10) / 10;
+    const shown = new Set(displayedEntries().map(entry => entry.id));
+    const labelSizes = [...new Set(labelRecords.filter(label => shown.has(label.entryId)).map(label => label.size || 12))].filter(size => size < 12);
+    if (labelSizes.length) out.push('residue labels at ' + labelSizes.sort((a, b) => a - b).map(size => pt(plan.points * size / 12) + ' pt (size ' + size + ')').join(', '));
+    const annotations = annotationRecords.filter(record => (record.type === 'screen' ? 16 : 13) * (record.size || 1) < 12 && (record.text || record.type === 'callout'));
+    if (annotations.length) out.push(annotations.length + ' annotation' + (annotations.length === 1 ? '' : 's') + ' at ' + [...new Set(annotations.map(record => pt(plan.points * (record.type === 'screen' ? 16 : 13) * (record.size || 1) / 12)))].join(', ') + ' pt');
+    return out;
+  }
+  /* The figure's legend as the next export would lay it out, and what the last export reported for the
+     panels of a multi-panel figure; null when every legend fits. */
+  function figureLegendCrowded(plan) {
+    const scale = figureScale(plan);
+    const layout = legendWanted() ? furnitureLayout(plan.width, plan.height, scale, null, figurePalette(), true) : null;
+    const here = layout && layout.crowded;
+    const earlier = (lastLegendMiss || []).map(miss => miss.panel).filter(Boolean);
+    if (!here && !earlier.length) return null;
+    return (here ? 'The legend does not fit the figure at ' + (plan.dpi ? plan.points + ' pt' : 'its text size') + ' (' + (here === 'cut' ? 'a label is cut short' : 'it covers more than half the figure') + ')' : 'The last export could not fit the legend' + (earlier.length === 1 ? ' of panel ' : 's of panels ') + earlier.join(', ') + ' at the text size')
+      + ' — legends are never shrunk: ' + legendFitAdvice() + '.';
   }
 
   function renderPublicationChecks() {

@@ -575,6 +575,19 @@ Align visible off (FB4-20); Go to on a nucleotide lands on its C1′ (FB4-21). `
 Two older steps changed with the rule: *identical chains are re-paired by position* now pairs by chain
 name first (sequence-aware pairing resolves the swapped copies itself, which it also checks), and the
 5CHA–1BRS caution reads *large RMSD* alone at 31 % identity.
+Stress round 4's figure fixes (fixer Z, helpers prefixed `z4`, steps named `[z4 FC4-…]`, so
+`PSV_ONLY='\[z4'` runs them all, each failing on 48808bd): no text in an "8 pt" figure SVG under 8 pt and
+the figure's legend and the standalone key SVG one drawing (FC4-5/6/7); a three-column built figure's
+legends at 8 pt, never shrunk; no interaction value under the legend or over another at print size
+(FC4-3); a value dragged to the frame's edge pulled inside (FC4-13); Download figure key for a built
+figure — a block per distinct panel key with its letters, PNG, SVG and text (FC4-10); composite switches
+unticked when they cannot be drawn (FC4-16); PAE and profile exports at the print plan naming every
+model (FC4-8/11/12); the report's key and a hidden value drawn bare (FC4-9, FA4-4/8); a faded chain keyed
+as its tint (FC4-2); keys for the spectrum, amino acids, residue type and plain distances (FC4-20/24); the
+legend draft's "determined by" and per-panel colouring (FC4-17); the legend controls beside the key
+(FC4-22); the estimate under a GPU cap (FC4-18); the checklist naming a small label (FC4-6); and the
+composite key (FC4-10). `z4Fonts`, `z4LegendGroups`, `z4LabelBoxes`, `z4LegendBox` read the SVGs and
+`z4Zip` opens a key ZIP with the page's own JSZip.
 
 ## Continuous integration
 

@@ -381,44 +381,50 @@
 
   /* Per-residue pLDDT plot: one panel per chain, one line per displayed model,
      the four confidence bands shaded behind. */
-  /* `fit` lays the profile out for a cell of the composite figure — { width, height, scale } in that
-     cell's pixels, scale being the text size (1 = 11 px tick labels) — instead of the 1200-unit page
-     the standalone downloads use. Drawn at 1200 units and shrunk into a 500-pixel cell, its tick labels
-     printed at about 1 pt in a strip along the top of the cell. The cell's caption names the plot, so
-     the title row goes; the model key stays when there is more than one model. */
+  /* The models a chart is of: those shown, and in the synchronized multi-view every panel's model as
+     well — displayedEntries() is the left panel alone there, and the profile plotted one model of two
+     (FC4-11). */
+  function profileEntries() {
+    const shown = displayedEntries().filter(entry => entry.model);
+    if (!root.querySelector('#gpv-side-by-side').checked) return shown;
+    const panels = comparePanels.map(panel => entryById(panel.entryId)).filter(entry => entry && entry.model);
+    return [...new Set([...shown, ...panels])];
+  }
+  /* `fit` lays the profile out at a given width with its text at a given size — { width, height,
+     scale } in pixels, scale being the text size (1 = 11 px tick labels, the chart's smallest text) —
+     for a composite cell or a print-plan export. The text is never shrunk to fit: the rows take the
+     height they need (at least `height`) and the figure grows. The key is not drawn inside: the caller
+     draws it with the figure legend's own drawer (plddtProfileKey), so a chart's key and its key file
+     are one drawing. Without `fit` it is the 1200-unit page it has always been, with title and key. */
   function plddtProfileSvg(fit = null) {
-    const entries = displayedEntries().filter(entry => entry.model && entry.scores.length).slice(0, 8);
+    const entries = profileEntries().filter(entry => entry.scores.length).slice(0, 8);
     const chains = [...new Set(entries.flatMap(entry => residueRows(entry).map(row => row.chain)))].sort(compareChains).slice(0, 12);
     if (!entries.length || !chains.length) return null;
-    const keyRow = !fit || entries.length > 1;
+    const keyRow = !fit;
     let k = 1; let width = 1200; let left = 72; let right = 30; let top = 64; let rowHeight = 170; let gap = 40; let bottom = 40; let axisLabel = 52;
     if (fit) {
-      left = 50; right = 12; top = keyRow ? 48 : 24; gap = 30; bottom = 26; axisLabel = 40;
-      /* The chosen text size, unless the rows would then be too short to read a trace in. */
-      k = Math.min(fit.scale, fit.height / (top + bottom + (chains.length - 1) * gap + chains.length * 40));
+      left = 50; right = 12; top = 24; gap = 30; bottom = 26; axisLabel = 40;
+      k = fit.scale;
       [left, right, top, gap, bottom, axisLabel] = [left, right, top, gap, bottom, axisLabel].map(value => value * k);
-      width = fit.width; rowHeight = (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length;
+      width = fit.width;
+      rowHeight = Math.max(40 * k, ((fit.height || 0) - top - bottom - (chains.length - 1) * gap) / chains.length);
     }
-    const height = fit ? fit.height : top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
+    const height = top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
     const ink = '#111827'; const muted = '#6b7280'; const grid = '#e5e7eb';
     const parts = [];
     const text = (x, y, value, size, anchor = 'start', weight = 400, fill = ink, extra = '') => '<text x="' + f(x) + '" y="' + f(y) + '" font-family="' + svgFont + '" font-size="' + f(size * k) + '" font-weight="' + weight + '" text-anchor="' + anchor + '" fill="' + fill + '"' + extra + '>' + svgEscape(value) + '</text>';
     if (!fit) parts.push('<g id="title">' + text(left, 32, provenanceValues().title || 'Per-residue pLDDT', 20, 'start', 600) + '</g>');
     if (keyRow) {
-      const keyY = fit ? 22 * k : 34;
+      const keyY = 34;
       parts.push('<g id="models">');
       let cursor = width - right;
-      svgMeasure.font = '500 ' + f(12 * k) + 'px ' + svgFont;
-      /* In a figure cell the key names the models by what tells them apart ("model_0", not
-         "hbdimer / hbdimer_model_0.cif"), and each name is cut to its share of the width: at 8 pt two
-         full names ran off the cell's left edge, taking the first swatch with them. */
-      const names = fit ? distinguishingNames(entries.map(displayName)) : entries.map(entry => clipText(displayName(entry), 30));
-      const share = (width - right - 4 * k) / entries.length - 34 * k;
-      const keyLabels = names.map(name => (fit ? truncateToWidth(svgMeasure, name, Math.max(24 * k, share)) : name));
+      svgMeasure.font = '500 12px ' + svgFont;
+      const keyLabels = entries.map(entry => clipText(displayName(entry), 30));
+      /* A trace is a line, so its key swatch is a line in its colour. */
       [...entries].reverse().forEach((entry, reverseIndex) => {
         const label = keyLabels[entries.length - 1 - reverseIndex]; const labelWidth = svgMeasure.measureText(label).width;
         cursor -= labelWidth; parts.push(text(cursor, keyY, label, 12, 'start', 500));
-        cursor -= 18 * k; parts.push('<rect x="' + f(cursor) + '" y="' + f(keyY - 10 * k) + '" width="' + f(12 * k) + '" height="' + f(12 * k) + '" rx="' + f(2 * k) + '" fill="' + entry.color + '"/>'); cursor -= 16 * k;
+        cursor -= 22; parts.push('<line x1="' + f(cursor) + '" x2="' + f(cursor + 16) + '" y1="' + f(keyY - 4) + '" y2="' + f(keyY - 4) + '" stroke="' + entry.color + '" stroke-width="2.5"/>'); cursor -= 12;
       });
       parts.push('</g>');
     }
@@ -431,7 +437,7 @@
       const x = resi => left + (maxResi === minResi ? 0 : (resi - minResi) / (maxResi - minResi) * plotWidth);
       const y = value => y0 + rowHeight - value / 100 * rowHeight;
       parts.push('<g id="chain-' + svgEscape(chain || 'none') + '">');
-      [[0, 50, '#ff7d45'], [50, 70, '#ffdb13'], [70, 90, '#65cbf3'], [90, 100, '#0053d6']].forEach(([low, high, color]) => parts.push('<rect x="' + f(left) + '" y="' + f(y(high)) + '" width="' + f(plotWidth) + '" height="' + f(y(low) - y(high)) + '" fill="' + color + '" fill-opacity="0.12"/>'));
+      plddtBands.forEach(([low, high, color]) => parts.push('<rect x="' + f(left) + '" y="' + f(y(high)) + '" width="' + f(plotWidth) + '" height="' + f(y(low) - y(high)) + '" fill="' + color + '" fill-opacity="0.12"/>'));
       /* A short row keeps the 0, 50 and 100 labels only; the band edges still have their grid lines. */
       const labelled = fit && rowHeight < 70 * k ? [0, 50, 100] : [0, 50, 70, 90, 100];
       [0, 50, 70, 90, 100].forEach(value => {
@@ -454,26 +460,72 @@
       });
       parts.push('</g>');
     });
-    return { svg: svgDocument(width, height, '#ffffff', parts.join('\n')), width, height };
+    return { svg: svgDocument(width, height, '#ffffff', parts.join('\n')), width, height, entries };
   }
-
-  function downloadProfileSvg() {
-    const profile = plddtProfileSvg();
-    if (!profile) { announce('No displayed model carries pLDDT scores', 'error'); return; }
-    downloadBlob(profile.svg, 'image/svg+xml', 'plddt-profile.svg');
-    updateStatus('pLDDT profile SVG downloaded');
+  /* The pLDDT bands the profiles shade, as drawn: the band colour at 12 % on white. */
+  const plddtBands = [[0, 50, '#ff7d45', '<50'], [50, 70, '#ffdb13', '50–70'], [70, 90, '#65cbf3', '70–90'], [90, 100, '#0053d6', '≥90']];
+  /* The profile's key, as a legend the figure legend's drawer takes (31 legendMetrics): one line per
+     model in its colour, then the four shaded bands in the tint they are drawn in. Every model plotted
+     is named — a key is where a reader learns which trace is which (FC4-10, FC4-11). */
+  function plddtProfileKey(entries = profileEntries().filter(entry => entry.scores.length).slice(0, 8)) {
+    if (!entries.length) return null;
+    /* Named by what tells them apart ("model_0", "model_1"), as the model legend names them, every
+       entry shortened alike; the full name is the entry's long form. */
+    const names = distinguishingNames(entries.map(displayName));
+    return { title: 'pLDDT', items: [...entries.map((entry, index) => [entry.color, names[index], displayName(entry) + ' (line)', 'solid']), ...plddtBands.map(([, , color, label]) => [mixHex(color, '#ffffff', 0.88), label, 'pLDDT ' + label + ' (shaded band)', 'band', color])] };
   }
-
-  async function downloadProfilePng() {
-    const profile = plddtProfileSvg();
-    if (!profile) { announce('No displayed model carries pLDDT scores', 'error'); return; }
-    const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(profile.svg));
-    const scale = 2; const canvas = document.createElement('canvas');
-    canvas.width = profile.width * scale; canvas.height = profile.height * scale;
+  /* The RMSF profile's key: its trace, and the agreement bands as shaded behind it. */
+  function rmsfProfileKey() {
+    if (!ensembleSpread || !ensembleSpread.values.size) return null;
+    return { title: 'Cα RMSF', items: [['#111827', 'RMSF, ' + ensembleSpread.count + ' models', 'Per-residue Cα RMSF across ' + ensembleSpread.count + ' aligned models (line)', 'solid'], ...agreementBands.map(([, color, label]) => [mixHex(color, '#ffffff', 0.88), label, label + ' (shaded band)', 'band', color])] };
+  }
+  /* A chart export at the Publish plan: the width, dpi, font and text size chosen there, the axis text
+     at the chosen size (FC4-12) and the key above the chart, drawn by the figure legend's drawer. */
+  function chartPlan() {
+    const plan = exportDimensions(); const textPx = Math.max(10, figureBodyPx(figureScale(plan)));
+    return { plan, textPx, width: plan.width, scale: textPx / 11, legendScale: textPx / 12 };
+  }
+  function chartWithKey(chart, legend, layout) {
+    const palette = { paper: '#ffffff', ink: '#111827' };
+    const inset = Math.round(layout.textPx * 0.6);
+    const metrics = legend ? legendMetrics(svgMeasure, layout.legendScale, legend, false, chart.width - inset * 2) : null;
+    const keyHeight = metrics ? Math.ceil(metrics.height + inset) : 0;
+    const body = chart.svg.replace(/^[\s\S]*?<svg[^>]*>\n?/, '').replace(/<\/svg>\s*$/, '').replace(/<rect width="100%" height="100%" fill="#ffffff"\/>\n?/, '');
+    const key = metrics ? svgLegend(inset + metrics.gap, inset - metrics.top, layout.legendScale, palette, legend, false, chart.width - inset * 2).markup : '';
+    const height = Math.ceil(chart.height + keyHeight);
+    return { svg: svgDocument(chart.width, height, '#ffffff', key + '\n<g transform="translate(0 ' + keyHeight + ')">' + body + '</g>'), width: chart.width, height, keyHeight };
+  }
+  function chartFigure(kind) {
+    const layout = chartPlan();
+    const fit = { width: layout.width, height: Math.round(layout.width / 3), scale: layout.scale };
+    if (kind === 'rmsf') {
+      if (!ensembleSpread || !ensembleSpread.values.size) return null;
+      const chains = new Set([...ensembleSpread.values.keys()].map(tag => agreementTagParts(tag).chain)).size;
+      /* rmsfProfileSvg (15) fits its text to the height it is given; give it the height that keeps the
+         text at the chosen size. */
+      fit.height = Math.max(fit.height, Math.ceil((24 + 26 + (Math.min(12, chains) - 1) * 30 + Math.min(12, chains) * 60) * layout.scale));
+      const chart = rmsfProfileSvg(fit); if (!chart) return null;
+      return { ...chartWithKey(chart, rmsfProfileKey(), layout), layout };
+    }
+    const chart = plddtProfileSvg(fit); if (!chart) return null;
+    return { ...chartWithKey(chart, plddtProfileKey(chart.entries), layout), layout };
+  }
+  async function downloadChartFigure(kind, vector) {
+    const made = chartFigure(kind);
+    const noun = kind === 'rmsf' ? 'RMSF profile' : 'pLDDT profile'; const stem = kind === 'rmsf' ? 'rmsf-profile' : 'plddt-profile';
+    if (!made) { announce(kind === 'rmsf' ? 'Align two or more models first (Compare → Align visible) to plot the RMSF' : 'No displayed model carries pLDDT scores', 'error'); return; }
+    const plan = made.layout.plan;
+    const size = made.width + ' × ' + made.height + (plan.dpi ? ' at ' + plan.dpi + ' dpi (' + plan.mm + ' mm wide), text ' + plan.points + ' pt' : '');
+    if (vector) { downloadBlob(made.svg, 'image/svg+xml', exportFileName(stem, plan, 'svg')); updateStatus(noun + ' SVG downloaded · ' + size); return; }
+    const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(made.svg));
+    const canvas = document.createElement('canvas'); canvas.width = made.width; canvas.height = made.height;
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    downloadBlob(await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), 'image/png', 'plddt-profile.png');
-    updateStatus('pLDDT profile PNG downloaded');
+    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), plan.dpi), 'image/png', exportFileName(stem, plan, 'png'));
+    updateStatus(noun + ' PNG downloaded · ' + size);
   }
+
+  function downloadProfileSvg() { return downloadChartFigure('plddt', true); }
+  async function downloadProfilePng() { return downloadChartFigure('plddt', false); }
 
   function downloadConfidenceCsv() {
     if (!structures.length) { announce('Load a model before exporting confidence metrics', 'error'); return; }

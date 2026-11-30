@@ -1737,8 +1737,11 @@ await step('the RMSF profile plots one panel per chain with the agreement bands,
   if (await page.locator('#gpv-rmsf-svg').isDisabled()) throw new Error('RMSF profile buttons stayed disabled after aligning');
   let download = page.waitForEvent('download', { timeout: 120000 }); await page.click('#gpv-rmsf-svg');
   const svg = await readFile(await (await download).path(), 'utf8');
-  const chains = (svg.match(/<g id="chain-/g) || []).length; const traces = (svg.match(/stroke-width="1.8"/g) || []).length;
-  if (chains !== 2 || traces !== 2 || !/Per-residue Cα RMSF across \d+ models/.test(svg) || !/RMSF \(Å\)/.test(svg) || !/&lt;0\.5 Å/.test(svg)) throw new Error('RMSF SVG: ' + chains + ' chains, ' + traces + ' traces');
+  /* Since 2.53.0 (z4, FC4-12) the export follows the Publish plan: the trace's stroke scales with the
+     text size, and the key above the chart — drawn by the figure legend's drawer — names the trace
+     ("RMSF, N models") where a title used to; the caption belongs in the figure legend. */
+  const chains = (svg.match(/<g id="chain-/g) || []).length; const traces = (svg.match(/<path d="[^"]*" fill="none"/g) || []).length;
+  if (chains !== 2 || traces !== 2 || !/RMSF, \d+ models/.test(svg) || !/RMSF \(Å\)/.test(svg) || !/&lt;0\.5 Å/.test(svg)) throw new Error('RMSF SVG: ' + chains + ' chains, ' + traces + ' traces');
   download = page.waitForEvent('download', { timeout: 120000 }); await page.click('#gpv-rmsf-png');
   const png = await readFile(await (await download).path()); const width = png.readUInt32BE(16);
   const expected = Number(((await page.locator('#gpv-export-estimate').textContent()) || '').match(/^(\d+) ×/)[1]);
@@ -5324,10 +5327,11 @@ await step('Sequence spectrum colours each chain blue at its N-terminus to red a
     if (!(b1 > r1 + 100 && r2 > b2 + 100)) throw new Error('chain ' + seen.chain + ' runs ' + seen.first + ' → ' + seen.last + ', not blue to red');
     if (seen.letterFirst !== seen.first || seen.letterLast !== seen.last) throw new Error('the strip letters read ' + seen.letterFirst + ' → ' + seen.letterLast + ', the model ' + seen.first + ' → ' + seen.last);
     if (!/sequence spectrum/.test(seen.title)) throw new Error('the strip title reads ' + seen.title);
-    /* The legend under the view says which end is which (it was hidden); an export prints no key for a ramp. */
-    const key = await page.evaluate(() => { const host = document.querySelector('#gpv-plddt-legend'); return { text: host.hidden ? null : host.textContent, printed: window.__viewerDebug.legendWanted('figure') }; });
+    /* The legend under the view says which end is which (it was hidden). Since 2.53.0 (z4, FC4-24) an
+       export prints the ramp itself as its key — every figure's colours keyed — where it printed none. */
+    const key = await page.evaluate(() => { const host = document.querySelector('#gpv-plddt-legend'); const d = window.__viewerDebug; return { text: host.hidden ? null : host.textContent, printed: d.legendWanted('figure') ? d.legendKeyText(d.legendItems('figure')) : null }; });
     if (!key.text || !/^Sequence spectrum.*N-terminus.*C-terminus, per chain/.test(key.text)) throw new Error('the legend reads ' + key.text);
-    if (key.printed) throw new Error('an export would print a key for the spectrum');
+    if (!key.printed || !/^Sequence spectrum: N → C \(blue to red ramp\)/.test(key.printed)) throw new Error('an export keys the spectrum as ' + key.printed);
     if (warnings.length) throw new Error(warnings.length + ' console warnings: ' + warnings[0]);
     console.log('       chain ' + seen.chain + ' ' + seen.first + ' → ' + seen.last + ' on the model and the letters · no warnings');
   } finally {
@@ -6599,6 +6603,275 @@ await step('[w4 FB4-12] in perspective projection the checklist says both that a
 });
 await page.bringToFront();
 /* w4-block end */
+/* z4-block begin — stress round 4, fixer Z: figures, keys and exports. One rule for text size (the
+   chosen point size is the size of every legend, bar label, caption, value and chart text, and a
+   legend is never shrunk), nothing under the legend, and a key for every figure. Each step opens its
+   own page and fails on 48808bd. PSV_ONLY='\[z4' runs them all. */
+const z4Set = (fresh, selector, value) => fresh.evaluate(([selector, value]) => {
+  const element = document.querySelector(selector);
+  if (element.type === 'checkbox') element.checked = value; else element.value = value;
+  element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true }));
+}, [selector, value]);
+/* Every font-size in an SVG, the font-size of its legend group(s), and the legend texts. */
+const z4Fonts = svg => [...svg.matchAll(/font-size="([\d.]+)"/g)].map(match => Number(match[1]));
+const z4LegendGroups = svg => [...svg.matchAll(/<g (?:id="legend"|class="legend"[^>]*)>([\s\S]*?)<\/g>/g)].map(match => ({ fonts: z4Fonts(match[1]), texts: [...match[1].matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(text => text[1]), rects: [...match[1].matchAll(/<rect x="[^"]*" y="[^"]*" width="([^"]*)" height="([^"]*)" fill="([^"]*)"\/>/g)].map(rect => rect.slice(1).join(' ')) }));
+/* The boxes of the labels and values an overlay draws (svgLabel: a rect with rx), and the legend's box. */
+const z4Box = match => ({ x: Number(match[1]), y: Number(match[2]), w: Number(match[3]), h: Number(match[4]) });
+const z4LabelBoxes = svg => [...svg.matchAll(/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx=/g)].map(z4Box);
+const z4LegendBox = svg => { const match = svg.match(/<g id="legend"><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/); return match ? z4Box(match) : null; };
+const z4Overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/* A ZIP the page downloaded, opened by the page's own JSZip: its file names and its text files. */
+const z4Zip = (fresh, bytes) => fresh.evaluate(async base64 => {
+  const zip = await JSZip.loadAsync(base64, { base64: true }); const out = { names: Object.keys(zip.files), text: {} };
+  for (const name of out.names) if (/\.(txt|svg)$/.test(name)) out.text[name] = await zip.files[name].async('string');
+  return out;
+}, bytes.toString('base64'));
+const z4Show1brsInteractions = async fresh => {
+  await z4Set(fresh, '#gpv-color-mode', 'chain'); await fresh.waitForTimeout(600);
+  await fresh.click('[data-gpv-tab="confidence"]'); await fresh.click('#gpv-interface-run');
+  await fresh.waitForFunction(() => document.querySelectorAll('#gpv-contacts-rows tr').length > 0, null, { timeout: 60000 });
+  const shown = await fresh.evaluate(() => { const row = [...document.querySelectorAll('#gpv-contacts-rows tr')].find(item => /B\s*–\s*E/.test(item.textContent)); const button = row && [...row.querySelectorAll('button')].find(item => /Show interactions/.test(item.textContent)); if (button) button.click(); return Boolean(button); });
+  if (!shown) throw new Error('no Show interactions button on the B – E row');
+  await fresh.waitForTimeout(1500);
+};
+group('figures, keys and exports (z4)');
+await step('[z4 FC4-5 FC4-6 FC4-7] at 85 mm, 300 dpi, 8 pt no text in the figure SVG is under 8 pt, and the figure\'s legend and the legend key SVG are one drawing', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    /* Secondary structure at 85 mm: tutorial 1's case, where the figure's legend was shrunk to 32 px
+       and the key drawn at 36. */
+    await z4Set(fresh, '#gpv-color-mode', 'ss'); await fresh.waitForTimeout(600);
+    await printPlan(fresh, '85', '300', '8');
+    const figure = (await freshDownload(fresh, '#gpv-svg')).toString();
+    const key = (await freshDownload(fresh, '#gpv-legend-key-svg')).toString();
+    const eight = 8 / 72 * 300 - 0.01;
+    const small = z4Fonts(figure).filter(size => size < eight);
+    if (small.length) throw new Error('the figure SVG has text under 8 pt (33.33 px): ' + small.join(', '));
+    const [onFigure] = z4LegendGroups(figure); const [standalone] = z4LegendGroups(key);
+    if (!onFigure || !standalone) throw new Error('no legend group in ' + (!onFigure ? 'the figure' : 'the key'));
+    if (JSON.stringify(onFigure.fonts) !== JSON.stringify(standalone.fonts)) throw new Error('the figure legend is drawn at ' + [...new Set(onFigure.fonts)] + ' px, the key at ' + [...new Set(standalone.fonts)] + ' px');
+    if (JSON.stringify(onFigure.texts) !== JSON.stringify(standalone.texts)) throw new Error('the two legends read differently: ' + onFigure.texts + ' / ' + standalone.texts);
+    if (JSON.stringify(onFigure.rects.slice(1)) !== JSON.stringify(standalone.rects.slice(1))) throw new Error('the swatches differ: ' + onFigure.rects.slice(1, 4) + ' / ' + standalone.rects.slice(1, 4));
+    const checklist = await fresh.locator('#gpv-check-list').textContent();
+    if (!/no text in the figure is smaller/.test(checklist)) throw new Error('the checklist does not vouch for the text size: ' + checklist.slice(0, 200));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-5] each panel of a three-column built figure prints its legend at the chosen 8 pt, never shrunk', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'chain'); await fresh.waitForTimeout(600);
+    await fresh.click('[data-gpv-tab="publish"]');
+    for (const name of ['One', 'Two', 'Three']) { await fresh.fill('#gpv-view-name', name); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300); }
+    await z4Set(fresh, '#gpv-panel-columns', '3'); await z4Set(fresh, '#gpv-builder-legends', true);
+    await printPlan(fresh, '178', '300', '8');
+    const svg = (await freshDownload(fresh, '#gpv-builder-svg', 240000)).toString();
+    const legends = z4LegendGroups(svg);
+    if (legends.length !== 3) throw new Error(legends.length + ' panel legends in the built SVG');
+    const sizes = [...new Set(legends.flatMap(legend => legend.fonts))];
+    if (sizes.some(size => size < 8 / 72 * 300 - 0.01)) throw new Error('a panel legend is printed at ' + sizes.join(', ') + ' px — under 8 pt (33.33 px)');
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-3] at print size no hydrogen-bond or salt-bridge value is under the legend, and no two values cover each other', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await z4Show1brsInteractions(fresh);
+    await printPlan(fresh, '178', '300', '8');
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    const legend = z4LegendBox(svg); const labels = z4LabelBoxes(svg);
+    if (!legend || labels.length < 10) throw new Error('legend ' + JSON.stringify(legend) + ', ' + labels.length + ' values');
+    const under = labels.filter(box => z4Overlap(box, legend) > 1);
+    if (under.length) throw new Error(under.length + ' value(s) under the legend: ' + JSON.stringify(under.slice(0, 3)));
+    let covering = 0; labels.forEach((a, i) => labels.slice(i + 1).forEach(b => { if (z4Overlap(a, b) > 4) covering += 1; }));
+    if (covering) throw new Error(covering + ' pair(s) of values cover each other');
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-13] a measurement value placed at the frame\'s edge is pulled inside the frame in the SVG', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await printPlan(fresh, '178', '300', '8');
+    /* A distance whose text the user dragged so its centre sits on the export's bottom edge. */
+    const placed = await fresh.evaluate(async () => {
+      const d = window.__viewerDebug; const entry = d.entries()[0]; const plan = d.exportDimensions();
+      const record = { id: 9400, type: 'distance', points: [{ entryId: entry.id, chain: 'A', resi: 10, atom: 'CA', index: null }, { entryId: entry.id, chain: 'A', resi: 20, atom: 'CA', index: null }] };
+      d.measurementRecords().push(record);
+      await d.renderPublicationImage(null, plan, false);
+      const target = d.exportViewer(); const rect = target.getCanvas().getBoundingClientRect();
+      const anchor = d.measurementAnchor(null, record);
+      const at = point => { const screen = target.modelToScreen(point); return { x: screen.x - rect.left - scrollX, y: screen.y - rect.top - scrollY }; };
+      const base = at(anchor); const gradient = ['x', 'y', 'z'].map(axis => at({ ...anchor, [axis]: anchor[axis] + 1 }).y - base.y);
+      const want = plan.height - base.y; const norm = gradient.reduce((sum, value) => sum + value * value, 0);
+      record.offset = { x: gradient[0] * want / norm, y: gradient[1] * want / norm, z: gradient[2] * want / norm };
+      d.releaseExportViewer();
+      return { height: plan.height, width: plan.width };
+    });
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    const boxes = z4LabelBoxes(svg);
+    if (!boxes.length) throw new Error('the value is not drawn at all');
+    const out = boxes.filter(box => box.y < -0.5 || box.y + box.h > placed.height + 0.5 || box.x < -0.5 || box.x + box.w > placed.width + 0.5);
+    if (out.length) throw new Error('a value box runs past the frame: ' + JSON.stringify(out) + ' in ' + placed.width + ' × ' + placed.height);
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-10 FC4-25] the built figure has Download figure key: one block per distinct panel key with the panel letters, in the figure format and SVG, with a text starter per panel', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'chain'); await fresh.waitForTimeout(600);
+    await fresh.click('[data-gpv-tab="publish"]');
+    await fresh.fill('#gpv-view-name', 'Chains'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await z4Set(fresh, '#gpv-color-mode', 'ss'); await fresh.waitForTimeout(600);
+    await fresh.click('[data-gpv-tab="publish"]');
+    await fresh.fill('#gpv-view-name', 'Folds'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await fresh.fill('#gpv-view-name', 'Folds again'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await printPlan(fresh, '178', '300', '8');
+    if (!(await fresh.locator('#gpv-builder-key').count())) throw new Error('no Download figure key button by the built figure');
+    const zip = await z4Zip(fresh, await freshDownload(fresh, '#gpv-builder-key'));
+    if (!zip.names.some(name => name.endsWith('.png')) || !zip.names.some(name => name.endsWith('.svg'))) throw new Error('the key ZIP holds ' + zip.names.join(', '));
+    const text = Object.entries(zip.text).find(([name]) => name.endsWith('.txt'))[1];
+    if (!/^Panel A — Chain: /m.test(text) || !/^Panels B, C — Secondary structure: Helix/m.test(text)) throw new Error('the text starter reads: ' + text);
+    const svg = Object.entries(zip.text).find(([name]) => name.endsWith('.svg'))[1];
+    if (!/data-panels="A"/.test(svg) || !/data-panels="B,C"/.test(svg) || !/>Panels B, C</.test(svg)) throw new Error('the key SVG has no block per panel key');
+    if (z4Fonts(svg).some(size => size < 8 / 72 * 300 - 0.01)) throw new Error('the figure key has text under 8 pt');
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-16] composite switches that cannot be drawn show unticked, and come back as they were', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.waitForTimeout(400);
+    const states = await fresh.evaluate(() => ['pae', 'profile', 'contacts', 'architecture'].map(name => { const box = document.querySelector('#gpv-composite-' + name); return name + ':' + box.checked + '/' + box.disabled; }));
+    const ticked = states.filter(state => /:true\/true$/.test(state));
+    if (ticked.length) throw new Error('ticked but greyed out: ' + ticked.join(', '));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-8 FC4-12 FC4-11] the PAE and pLDDT profile exports follow the print plan: width, dpi, 8 pt text, a colour bar, and every displayed model named', async () => {
+  const fresh = await freshViewer([join(here, 'fixtures', 'predictors', 'boltz_results_hbdimer.zip')]);
+  try {
+    await fresh.waitForFunction(() => window.__viewerDebug && window.__viewerDebug.entries().length >= 2, null, { timeout: 60000 });
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.selectOption('#gpv-view-mode', 'overlay'); await fresh.waitForTimeout(800);
+    await fresh.click('#gpv-show-all');
+    await fresh.waitForFunction(() => window.__viewerDebug.displayedEntries().filter(entry => entry.model).length >= 2, null, { timeout: 60000 });
+    await printPlan(fresh, '178', '300', '8');
+    await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(500);
+    const pae = pngSize(await freshDownload(fresh, '#gpv-pae-png'));
+    if (pae.width !== 2102 || pae.dpi !== 300) throw new Error('the PAE PNG is ' + JSON.stringify(pae) + ', not 2102 px wide at 300 dpi');
+    if (!/colour bar in Å/.test(await freshStatus(fresh))) throw new Error('the PAE status says ' + await freshStatus(fresh));
+    const png = pngSize(await freshDownload(fresh, '#gpv-profile-png'));
+    if (png.width !== 2102 || png.dpi !== 300) throw new Error('the profile PNG is ' + JSON.stringify(png));
+    const names = await fresh.evaluate(() => { const d = window.__viewerDebug; return d.distinguishingNames(d.displayedEntries().map(entry => entry.label || entry.name)); });
+    const svg = (await freshDownload(fresh, '#gpv-profile-svg')).toString();
+    if (z4Fonts(svg).some(size => size < 8 / 72 * 300 - 0.01)) throw new Error('the profile SVG has text under 8 pt: ' + [...new Set(z4Fonts(svg))].join(', '));
+    const missing = names.filter(name => !svg.includes(name.replace(/&/g, '&amp;')));
+    if (names.length < 2 || missing.length) throw new Error('the profile key does not name ' + missing.join(', ') + ' of ' + names.join(', '));
+    /* With the synchronized multi-view on, the right panel's model is still plotted. */
+    await fresh.click('[data-gpv-tab="compare"]'); await z4Set(fresh, '#gpv-side-by-side', true); await fresh.waitForTimeout(2500);
+    await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(400);
+    const side = (await freshDownload(fresh, '#gpv-profile-svg')).toString();
+    const sideMissing = names.filter(name => !side.includes(name.replace(/&/g, '&amp;')));
+    if (sideMissing.length) throw new Error('with the multi-view on the profile leaves out ' + sideMissing.join(', '));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-9 FA4-8 FA4-4] the HTML report carries the figure key and its text, names the interaction lines, and draws a hidden value bare', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await z4Show1brsInteractions(fresh);
+    const hidden = await fresh.evaluate(() => { const records = window.__viewerDebug.measurementRecords().filter(record => record.interaction); records[0].showValue = false; return records.length; });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const html = (await freshDownload(fresh, '#gpv-report')).toString();
+    const initial = JSON.parse(html.match(/const initial=(\{.*\});/)[1]);
+    const chain = initial.keys && initial.keys.chain;
+    if (!chain || !/^Chain: /.test(chain.text) || !/Hydrogen bond \([^)]*dashed line\)/.test(chain.text) || !chain.items.some(item => item[1] === 'Salt bridge' && item[2] === 'dashed')) throw new Error('the report key for chain colouring: ' + JSON.stringify(chain));
+    if (!/id='figure-key'/.test(html)) throw new Error('the report has no place for the key');
+    const structures = JSON.parse(html.match(/const structures=(\[.*\]);/)[1].replace(/\\u003c/g, '<'));
+    const labels = structures[0].shapes.filter(shape => shape.kind === 'label');
+    if (labels.length !== hidden - 1) throw new Error(labels.length + ' line labels in the report for ' + hidden + ' lines, one with its value hidden: ' + labels.map(label => label.text).slice(0, 4).join(' | '));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-2] a faded chain\'s key swatch and colour word are the tint it is drawn in', async () => {
+  const fresh = await freshViewer([experimentalFile('2hhb.cif')]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'chain'); await fresh.waitForTimeout(600);
+    await fresh.click('[data-gpv-tab="models"]');
+    await fresh.locator('input[aria-label="Fade chain B"]').check(); await fresh.waitForTimeout(800);
+    const legend = await fresh.evaluate(() => window.__viewerDebug.legendItems('figure'));
+    const b = legend.items.find(item => item[1] === 'B');
+    const orange = await fresh.evaluate(() => window.__viewerDebug.legendItems('figure').items.find(item => item[1] === 'A')[0]);
+    if (!b || b[0] === '#f97316' || /^#f97316$/i.test(b[0])) throw new Error('chain B is keyed ' + JSON.stringify(b) + ' (A is ' + orange + ')');
+    const text = await fresh.inputValue('#gpv-legend-key-text');
+    if (/B \(orange\)/.test(text)) throw new Error('the text starter still says ' + text);
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-20 FC4-24] keys list what is drawn: no Nucleotide on a protein, a spectrum ramp N → C, amino acids present, and plain distances', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await z4Set(fresh, '#gpv-color-mode', 'restype'); await fresh.waitForTimeout(600);
+    const restype = await fresh.inputValue('#gpv-legend-key-text');
+    if (/Nucleotide/.test(restype) || !/^Residue type: /.test(restype)) throw new Error('residue type key: ' + restype);
+    await z4Set(fresh, '#gpv-color-mode', 'spectrum'); await fresh.waitForTimeout(600);
+    const spectrum = await fresh.inputValue('#gpv-legend-key-text');
+    if (!/^Sequence spectrum: N → C \(blue to red ramp\)/.test(spectrum)) throw new Error('spectrum key: ' + JSON.stringify(spectrum));
+    await z4Set(fresh, '#gpv-color-mode', 'amino'); await fresh.waitForTimeout(600);
+    const amino = await fresh.inputValue('#gpv-legend-key-text');
+    if (!/^Amino acid: /.test(amino) || !/D E \(red\)/.test(amino)) throw new Error('amino-acid key: ' + JSON.stringify(amino));
+    await z4Set(fresh, '#gpv-color-mode', 'element'); await fresh.waitForTimeout(600);
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const entry = d.entries()[0]; d.measurementRecords().push({ id: 9401, type: 'distance', points: [{ entryId: entry.id, chain: 'A', resi: 10, atom: 'CA', index: null }, { entryId: entry.id, chain: 'A', resi: 20, atom: 'CA', index: null }] }); });
+    const lines = await fresh.evaluate(() => window.__viewerDebug.legendKeyText(window.__viewerDebug.legendItems('figure')));
+    if (!/^Lines: Distance \([^)]*dashed line\)\.$/.test(lines)) throw new Error('a plain distance is keyed: ' + JSON.stringify(lines));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-17] the drafted figure legend says "determined by" for an experimental structure and describes each panel\'s colouring', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.fill('#gpv-project-method', 'X-ray'); await fresh.dispatchEvent('#gpv-project-method', 'input');
+    await z4Set(fresh, '#gpv-color-mode', 'chain'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.fill('#gpv-view-name', 'Chains'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await z4Set(fresh, '#gpv-color-mode', 'ss'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.fill('#gpv-view-name', 'Folds'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(500);
+    const text = await fresh.inputValue('#gpv-legend-text');
+    if (/predicted with X-ray/.test(text) || !/determined by X-ray/.test(text)) throw new Error('the legend reads: ' + text.slice(0, 200));
+    if (!/Panels: A \(Chains\) coloured by [^;]*chain[^;]*; B \(Folds\) coloured by secondary structure/i.test(text)) throw new Error('no per-panel colouring: ' + text);
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-22] the legend switch, its position and Edit figure labels sit with the key\'s export and its text', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    const together = await fresh.evaluate(() => ['#gpv-export-legend', '#gpv-legend-position', '#gpv-labels-edit'].map(selector => document.querySelector(selector).closest('.viz-controls') === document.querySelector('#gpv-legend-key-text').closest('.viz-controls')));
+    if (together.some(same => !same)) throw new Error('not beside the key: ' + JSON.stringify(together));
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-18] under a GPU cap the estimate says the dpi can drop again and that the download states the dpi written', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await printPlan(fresh, '178', '600', '8');
+    await fresh.evaluate(() => window.__viewerDebug.setExportGpuLimit(3000)); await fresh.waitForTimeout(300);
+    const estimate = await fresh.locator('#gpv-export-estimate').textContent();
+    await fresh.evaluate(() => window.__viewerDebug.setExportGpuLimit(0));
+    if (!/states the dpi written/.test(estimate)) throw new Error('the estimate reads: ' + estimate);
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-6] a residue label set below the text size is named, at its printed size, by the checklist, and the estimate states the labels\' size', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const entry = d.entries()[0]; d.labelRecords().push({ key: 'z4-small', entryId: entry.id, chain: 'A', resi: 10, atom: 'CA', text: 'Small', size: 10 }); });
+    await printPlan(fresh, '178', '300', '8'); await z4Set(fresh, '#gpv-print-text', '8'); await fresh.waitForTimeout(400);
+    const checklist = await fresh.locator('#gpv-check-list').textContent();
+    if (!/residue labels at 6\.7 pt \(size 10\)/.test(checklist)) throw new Error('the checklist reads: ' + checklist.slice(0, 300));
+    const estimate = await fresh.locator('#gpv-export-estimate').textContent();
+    if (!/labels 6\.7 pt/.test(estimate)) throw new Error('the estimate reads: ' + estimate);
+  } finally { await fresh.close(); }
+});
+await step('[z4 FC4-10 FC4-8] the composite has Download composite key: the 3D view\'s colours, the PAE ramp and the profile\'s model lines, each under its panel letter', async () => {
+  const fresh = await freshViewer([join(here, 'fixtures', 'predictors', 'boltz_results_hbdimer.zip')]);
+  try {
+    await fresh.waitForTimeout(2500);
+    await z4Set(fresh, '#gpv-color-mode', 'plddt'); await fresh.waitForTimeout(500);
+    await printPlan(fresh, '178', '300', '8');
+    if (!(await fresh.locator('#gpv-composite-key').count())) throw new Error('no Download composite key button');
+    const zip = await z4Zip(fresh, await freshDownload(fresh, '#gpv-composite-key'));
+    const text = Object.entries(zip.text).find(([name]) => name.endsWith('.txt'))[1];
+    if (!/^Panel A — pLDDT: <50/m.test(text) || !/^Panel B — PAE: 0–\d+ Å \(dark blue to yellow ramp\)/m.test(text) || !/^Panel C — pLDDT: .*\(purple, solid line\)/m.test(text)) throw new Error('the composite key text: ' + text);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* z4-block end */
 
 group('confidence');
 await tab('confidence');
@@ -6877,7 +7150,12 @@ await step('a legend too wide for its panel wraps onto more rows instead of runn
   });
   if (measured.width > measured.available) throw new Error('the legend is wider than the room it has: ' + measured.width.toFixed(0) + ' px in ' + measured.available);
   if (measured.rows.length < 2 || measured.height <= measured.oneRow) throw new Error('the legend did not wrap: ' + JSON.stringify(measured.rows) + ' · height ' + measured.height);
-  if (measured.left < 0 || measured.right > measured.figure.width || measured.top < 0 || measured.bottom > measured.figure.height) throw new Error('the wrapped legend box leaves the panel: ' + JSON.stringify(measured));
+  /* Since 2.53.0 (z4, FC4-5/6/7) a legend is never shrunk: at 35 mm and 8 pt the wrapped pLDDT key is
+     taller than the 23 mm figure, which no wrapping can mend. It must stay inside the panel's width and
+     start inside its top, print at 8 pt, and the checklist must say it does not fit — where before it
+     was shrunk to 55 % (4.8 pt) to fit. */
+  if (measured.left < 0 || measured.right > measured.figure.width || measured.top < 0) throw new Error('the wrapped legend box leaves the panel: ' + JSON.stringify(measured));
+  if (measured.bottom > measured.figure.height && !/The legend does not fit the figure at 8 pt/.test(await page.locator('#gpv-check-list').textContent())) throw new Error('the legend is taller than the figure and the checklist does not say so: ' + JSON.stringify(measured));
   const download = page.waitForEvent('download', { timeout: 120000 }); await page.click('#gpv-svg');
   const svg = await readFile(await (await download).path(), 'utf8');
   const group = (svg.match(/<g id="legend">[\s\S]*?<\/g>/) || [''])[0];
@@ -7482,12 +7760,15 @@ await step('the composite’s pLDDT profile key names the models by what tells t
     await printPlan(fresh, '178', '300', '8');
     await c2Record(fresh);
     await freshDownload(fresh, '#gpv-composite', 180000);
-    const profile = (await c2Drawn(fresh)).svgs.find(svg => /id="models"/.test(svg));
+    /* Since 2.53.0 (z4, FC4-10) the profile's key is drawn above the chart by the figure legend's own
+       drawer (<g id="legend">), with the shaded bands keyed after the model lines. */
+    const profile = (await c2Drawn(fresh)).svgs.find(svg => /<g id="legend">/.test(svg) && /RMSF|pLDDT/.test(svg) && /<g id="chain-/.test(svg));
     if (!profile) throw new Error('no profile with a model key was drawn');
-    const key = profile.slice(profile.indexOf('<g id="models">'), profile.indexOf('</g>', profile.indexOf('<g id="models">')));
+    const key = profile.slice(profile.indexOf('<g id="legend">'), profile.indexOf('</g>', profile.indexOf('<g id="legend">')));
     const xs = [...key.matchAll(/ x="(-?[\d.]+)"/g)].map(match => Number(match[1])); const names = [...key.matchAll(/>([^<]+)<\/text>/g)].map(match => match[1]);
-    if (xs.length !== 4 || Math.min(...xs) < 0) throw new Error('key positions ' + JSON.stringify(xs));
-    if ([...names].sort().join() !== 'model_0,model_1') throw new Error('key names ' + JSON.stringify(names));
+    const width = Number((profile.match(/<svg[^>]* width="([\d.]+)"/) || [])[1]);
+    if (Math.min(...xs) < 0 || Math.max(...xs) > width) throw new Error('key positions ' + JSON.stringify(xs) + ' in ' + width);
+    if (names.filter(name => /^model_/.test(name)).sort().join() !== 'model_0,model_1') throw new Error('key names ' + JSON.stringify(names));
   } finally { await fresh.close(); }
 });
 await step('the report states a prediction only when it holds one, loads 3Dmol with the viewer’s integrity hash, and estimates its size', async () => {
@@ -10651,8 +10932,13 @@ await step('The legend, the legend key and its text name hydrogen bonds and salt
     /* An unknown type is read as a plain measurement; a record with no colour takes its type's. */
     if (state.interactions.join() !== 'hbond,salt,salt,') throw new Error('scene read: ' + JSON.stringify(state.interactions));
     if (state.labels[2] !== '' || !/ Å$/.test(state.labels[0])) throw new Error('labels: ' + JSON.stringify(state.labels));
-    if (!state.legend || state.legend.title !== 'Interactions' || JSON.stringify(state.legend.items) !== JSON.stringify([['#0284c7', 'Hydrogen bond', 'Hydrogen bond (dashed line)', 'dashed'], ['#dc2626', 'Salt bridge', 'Salt bridge (dashed line)', 'dashed']])) throw new Error('legend: ' + JSON.stringify(state.legend));
-    if (state.text !== 'Interactions: Hydrogen bond (blue, dashed line); Salt bridge (red, dashed line).') throw new Error('legend text: ' + state.text);
+    /* Since 2.53.0 (z4, FC4-24) a plain distance drawn on the figure is keyed too — the fourth record,
+       read as a plain measurement, adds "Distance" in its crimson, and the key of lines is titled
+       "Lines". */
+    /* Crimson and the salt bridge's red share the word "red", so both carry their hex. */
+    const distance = '; Distance (red, #e11d48, dashed line)';
+    if (!state.legend || state.legend.title !== 'Lines' || JSON.stringify(state.legend.items) !== JSON.stringify([['#0284c7', 'Hydrogen bond', 'Hydrogen bond (dashed line)', 'dashed'], ['#dc2626', 'Salt bridge', 'Salt bridge (dashed line)', 'dashed'], ['#e11d48', 'Distance', 'Distance (dashed line)', 'dashed']])) throw new Error('legend: ' + JSON.stringify(state.legend));
+    if (state.text !== 'Lines: Hydrogen bond (blue, dashed line); Salt bridge (red, #dc2626, dashed line)' + distance + '.') throw new Error('legend text: ' + state.text);
     if (!/Hydrogen bonds and salt bridges were identified from heavy-atom geometry/.test(state.methods)) throw new Error('methods text has no interaction sentence');
     /* The SVG: the measurement lines and the legend's line swatches, dashed, in both colours. */
     await fresh.click('[data-gpv-tab="publish"]'); await fresh.waitForTimeout(200);
@@ -10671,7 +10957,7 @@ await step('The legend, the legend key and its text name hydrogen bonds and salt
     await fresh.evaluate(() => { const well = document.querySelectorAll('#gpv-measurement-list .gpv-entry [data-control="color"]')[0]; well.value = '#16a34a'; well.dispatchEvent(new Event('input', { bubbles: true })); well.dispatchEvent(new Event('change', { bubbles: true })); });
     await fresh.waitForTimeout(300);
     const recoloured = await fresh.evaluate(() => document.querySelector('#gpv-legend-key-text').value);
-    if (recoloured !== 'Interactions: Hydrogen bond (green, dashed line); Salt bridge (red, dashed line).') throw new Error('after recolouring: ' + recoloured);
+    if (recoloured !== 'Lines: Hydrogen bond (green, dashed line); Salt bridge (red, #dc2626, dashed line)' + distance + '.') throw new Error('after recolouring: ' + recoloured);
     await fresh.evaluate(() => document.querySelectorAll('#gpv-measurement-list .gpv-entry [data-control="default"]')[0].click()); await fresh.waitForTimeout(300);
     const back = await fresh.evaluate(() => ({ color: window.__viewerDebug.measurementRecords()[0].color, disabled: document.querySelectorAll('#gpv-measurement-list .gpv-entry [data-control="default"]')[0].disabled }));
     if (back.color !== '#0284c7' || !back.disabled) throw new Error('Default: ' + JSON.stringify(back));
