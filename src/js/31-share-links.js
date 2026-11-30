@@ -796,8 +796,18 @@
     ['#gpv-print-width', '#gpv-print-aspect', '#gpv-print-dpi', '#gpv-print-text'].forEach(selector => { root.querySelector(selector).closest('label').hidden = !printMode; });
     root.querySelector('#gpv-print-custom').closest('label').hidden = !printMode || root.querySelector('#gpv-print-width').value !== 'custom';
     root.querySelector('#gpv-export-estimate').textContent = printMode
-      ? plan.width + ' × ' + plan.height + ' px · ' + plan.mm + ' × ' + Math.round(plan.heightMm) + ' mm at ' + plan.dpi + ' dpi · text ' + plan.points + ' pt' + (plan.capped ? ' · ' + plan.requestedDpi + ' dpi asked' + exportCapNote(plan) : '')
+      ? plan.width + ' × ' + plan.height + ' px · ' + plan.mm + ' × ' + Math.round(plan.heightMm) + ' mm at ' + plan.dpi + ' dpi · text ' + plan.points + ' pt' + printedLabelSizes(plan) + (plan.capped ? ' · ' + plan.requestedDpi + ' dpi asked' + exportCapNote(plan) + (plan.gpuLimited ? ' — it can drop again if the browser gives the render a smaller buffer; the download\u2019s status line states the dpi written' : '') : '')
       : plan.width + ' × ' + plan.height + ' px · no physical size recorded' + exportCapNote(plan);
+  }
+
+  /* Residue labels keep their own size control (12 is the figure's text size); the estimate says what
+     they print at: " · labels 8 pt" or " · labels 6.7–8 pt". */
+  function printedLabelSizes(plan) {
+    if (!plan.points || typeof labelRecords === 'undefined') return '';
+    const shown = new Set(displayedEntries().map(entry => entry.id));
+    const sizes = [...new Set(labelRecords.filter(label => shown.has(label.entryId)).map(label => Math.round(plan.points * (label.size || 12) / 12 * 10) / 10))].sort((a, b) => a - b);
+    if (!sizes.length) return '';
+    return ' · labels ' + (sizes.length === 1 ? sizes[0] : sizes[0] + '–' + sizes[sizes.length - 1]) + ' pt';
   }
 
   /* Off-screen render target for PNG export.
@@ -1013,9 +1023,10 @@
      colour scheme's entries and make a key of their own when the scheme has none — every figure's
      key lists what is drawn on it, with its colour and line. */
   function legendItems(kind = 'figure') {
-    const scheme = defaultLegendItems(kind); const lines = polarLegendItems(kind);
+    const scheme = defaultLegendItems(kind); const polar = polarLegendItems(kind); const plain = measurementLegendItems(kind);
+    const lines = [...polar, ...plain];
     if (!scheme && !lines.length) return null;
-    const legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: 'Interactions', items: lines };
+    const legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
     const mode = root.querySelector('#gpv-color-mode').value;
     const title = figureLabels[mode + '|title'];
     const renamed = item => {
@@ -1029,6 +1040,24 @@
     /* `full`: every entry, renamed, even when the drawn key stopped at '+N more' — the list the
        legend key's text starter writes out. */
     return { title: title || legend.title, items, full: legend.all ? legend.all.map(renamed) : items, defaults: legend };
+  }
+  /* Plain distances and angles drawn on the figure, keyed as interactions are — "Distance (crimson,
+     dashed line)" — one entry per colour and dash (FC4-24). A measurement with an end on a hidden chain
+     or in a model the figure does not draw is not drawn, so it is not keyed. */
+  function measurementLegendItems(kind = 'figure') {
+    const ids = kind === 'screen' ? displayedEntries().map(entry => entry.id)
+      : kind === 'comparison' ? (panelLegendIds ? [...panelLegendIds] : comparisonPanes().map(pane => pane.entry.id))
+        : figureEntries().map(entry => entry.id);
+    const shown = new Set(ids); const seen = new Map();
+    measurementRecords.forEach(record => {
+      if (record.interaction || !record.points.every(point => shown.has(point.entryId)) || measurementOnHiddenChain(record)) return;
+      if (record.points.some(point => !resolvePoint(point))) return;
+      const color = String(measurementColor(record) || '#e11d48').toLowerCase(); const line = record.dashed === false ? 'solid' : 'dashed';
+      const name = record.type === 'angle' ? 'Angle' : 'Distance';
+      const key = name + '|' + color + '|' + line;
+      if (!seen.has(key)) seen.set(key, [color, name, name + ' (' + line + ' line)', line]);
+    });
+    return [...seen.values()];
   }
   /* The Figure labels key of a legend entry: its scheme and its name ('chain|A', 'entity|α ×2'). A line
      entry (a hydrogen bond or salt bridge, 29) in its type's own colour and dash keeps that plain key;
@@ -1066,12 +1095,13 @@
        one chainColor() override every consumer reads. */
     const row = (key, fallback, swatch, line = null) => {
       const tr = document.createElement('tr'); const th = document.createElement('th'); th.scope = 'row';
-      const isChainSwatch = mode === 'chain' && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback);
+      const isChainSwatch = mode === 'chain' && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback) && !/ \(faded\)$/.test(fallback);
       if (isChainSwatch) {
         const chainId = fallback === '—' ? '' : fallback;
         const picker = document.createElement('input');
         picker.type = 'color'; picker.className = 'form-control-color gpv-chain-color';
-        picker.value = swatch;
+        /* The chain's own colour, not a faded chain's tint the swatch shows. */
+        picker.value = chainColor(chainId);
         picker.setAttribute('aria-label', 'Colour for chain ' + fallback);
         picker.title = 'Set a custom colour for this chain — used everywhere (view, panels, sequence strip, legends, exports). Double-click to reset to the default colour.';
         picker.addEventListener('input', () => { setChainColor(chainId, picker.value); applyStyle(); renderFigureLabelsState(); });
@@ -1127,10 +1157,27 @@
      already names its model, so no model legend), or 'screen'. */
   function defaultLegendItems(kind = 'figure') {
     const mode = root.querySelector('#gpv-color-mode').value;
+    /* A key lists what is drawn (FC4-20, FC4-24): residue type names only the classes the shown
+       polymers have — no "Nucleotide" on a protein — and amino-acid colouring keys the residues
+       present, one entry per colour (RasMol gives Asp and Glu one red). */
+    if ((mode === 'restype' || mode === 'amino') && kind !== 'screen') {
+      const models = kind === 'comparison' && panelLegendIds ? structures.filter(entry => panelLegendIds.has(entry.id) && entry.model) : figureEntries();
+      const residues = models.flatMap(entry => residueRows(entry).flatMap(row => row.residues));
+      if (mode === 'restype') {
+        const legend = residueLegends.restype(kind); const present = new Set(residues.map(atom => residueColor('restype', atom)));
+        const items = legend.items.filter(([color]) => present.has(color));
+        return items.length ? { ...legend, items } : legend;
+      }
+      const groups = new Map();
+      residues.forEach(atom => { const letter = residueLetter(atom.resn); const color = residueColor('amino', atom); if (!groups.has(color)) groups.set(color, new Set()); groups.get(color).add(aminoColors[letter] ? letter : 'other'); });
+      if (!groups.size) return null;
+      return { title: 'Amino acid', items: [...groups.entries()].map(([color, letters]) => [color, [...letters].sort().join(' '), 'Residues ' + [...letters].sort().join(', ')]) };
+    }
     if (residueLegends[mode]) return residueLegends[mode](kind);
-    /* A ramp, not a set of categories: on screen it says which end is which; an export has no key to
-       print for it, as for amino acids. */
-    if (mode === 'spectrum') return kind === 'screen' ? { title: 'Sequence spectrum', items: [[spectrumRampColor(0), 'N', 'N-terminus →'], [spectrumRampColor(0.25), '', ''], [spectrumRampColor(0.5), '', ''], [spectrumRampColor(0.75), '', ''], [spectrumRampColor(1), 'C', 'C-terminus, per chain']] } : null;
+    /* A ramp, not a set of categories: on screen five swatches say which end is which; a figure's key
+       draws the ramp itself, N to C (FC4-24). */
+    if (mode === 'spectrum') return kind === 'screen' ? { title: 'Sequence spectrum', items: [[spectrumRampColor(0), 'N', 'N-terminus →'], [spectrumRampColor(0.25), '', ''], [spectrumRampColor(0.5), '', ''], [spectrumRampColor(0.75), '', ''], [spectrumRampColor(1), 'C', 'C-terminus, per chain']] }
+      : { title: 'Sequence spectrum', items: [[[0, 0.25, 0.5, 0.75, 1].map(spectrumRampColor), 'N → C', 'N-terminus (blue) to C-terminus (red), per chain', 'ramp']] };
     if (mode === 'data') {
       if (!residueData) return { title: 'Per-residue data', items: [['#d1d5db', 'none', 'No per-residue data loaded — Annotate → Per-residue data']] };
       const stops = dataScales[residueData.scale] || dataScales.viridis;
@@ -1185,9 +1232,16 @@
          scheme is, so a chain holding nothing else would be a key to a colour that is nowhere on the
          model — and the Composition panel, which lists the same chains, never listed it either. A
          chain switched off in Composition is not drawn (03), so it has no swatch either. */
-      const chains = [...new Set([...shown, ...panelEntries].flatMap(entry => { const hidden = entry.hiddenChains || []; return entry.atoms.filter(atom => !atom.hetflag && !hidden.includes(atom.chain || '')).map(atom => atom.chain || ''); }))].sort(compareChains);
+      /* A faded chain is drawn as its tint on the paper (03 fadeOptions), so its swatch and colour word
+         are that tint, as a faded model's are (FC4-2). A chain faded in one model and solid in another
+         is two entries: "A" and "A (faded)". */
+      const states = new Map();
+      [...shown, ...panelEntries].forEach(entry => { const hidden = entry.hiddenChains || []; const faded = entry.fadedChains || []; entry.atoms.forEach(atom => { const chain = atom.chain || ''; if (atom.hetflag || hidden.includes(chain)) return; if (!states.has(chain)) states.set(chain, new Set()); states.get(chain).add(Boolean(entry.faded) || faded.includes(chain)); }); });
+      const chains = [...states.keys()].sort(compareChains);
       if (!chains.length) return null;
-      return { title: 'Chain', ...legendNamesOrCount(chains, chain => [chainColor(chain), chain || '—']) };
+      const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+      const keyed = chains.flatMap(chain => { const seen = states.get(chain); return seen.size === 2 ? [{ chain, faded: false }, { chain, faded: true, both: true }] : [{ chain, faded: seen.has(true) }]; });
+      return { title: 'Chain', ...legendNamesOrCount(keyed, item => item.faded ? [mixHex(chainColor(item.chain), paper, 0.72), (item.chain || '—') + (item.both ? ' (faded)' : ''), (item.chain || '—') + ' · faded'] : [chainColor(item.chain), item.chain || '—']) };
     }
     if (mode === 'structure' && kind !== 'comparison') {
       /* Past eight models the key used to vanish — on screen, on every export and from the checklist —
@@ -1210,6 +1264,7 @@
      'solid') for a line drawn on the model. */
   function legendSwatchElement(color, line = null) {
     const swatch = document.createElement('i');
+    if (line === 'ramp') { swatch.className = 'gpv-swatch gpv-swatch-ramp'; swatch.style.background = 'linear-gradient(to right, ' + (Array.isArray(color) ? color : [color]).join(', ') + ')'; swatch.style.width = '3em'; swatch.dataset.line = 'ramp'; return swatch; }
     swatch.className = line ? 'gpv-swatch gpv-swatch-line' : 'gpv-swatch';
     if (line) { swatch.style.borderTopColor = color; swatch.style.borderTopStyle = line === 'solid' ? 'solid' : 'dashed'; swatch.dataset.line = line; }
     else swatch.style.background = color;
@@ -1252,39 +1307,64 @@
      a bottom legend stays clear of the figure's edge — and a label with no room even on a row of
      its own is cut with an ellipsis. Before 2.42.0 a long legend did neither and simply ran off
      the panel, the last swatch and its word falling outside the figure with no warning. */
+  /* The body text of a figure in pixels: the chosen point size at the figure's dpi (12 × the text
+     scale — the text scale is defined so that 12 px of screen text is the chosen size), rounded up to
+     the hundredth, never down — 33.33 px is 8 pt at 300 dpi and 33 px would be 7.9. One size for the
+     legend, the scale bar, panel captions, measurement values and every chart's axis and key text. */
+  function figureBodyPx(scale) {
+    return Math.ceil(12 * scale * 100 - 1e-6) / 100;
+  }
+  /* `kind` is a legend kind ('figure', 'comparison', 'screen') or a legend itself ({ title, items }):
+     the multi-panel figure key and the charts' keys hand in their own entries and are drawn by the
+     same rows. An entry whose fourth element is 'ramp' is a colour ramp — its first element a list of
+     colours, drawn as a bar three swatches wide (a sequence spectrum N → C, a PAE or RMSD scale).
+     `cut` says a label had to be shortened to fit: the caller reports it rather than ship it silently. */
   function legendMetrics(context, scale, kind, vertical, available = Infinity) {
-    const legend = legendItems(kind); if (!legend) return null;
-    const swatch = Math.round(14 * scale); const gap = Math.round(6 * scale); const font = Math.round(13 * scale);
+    const legend = kind && typeof kind === 'object' ? kind : legendItems(kind); if (!legend) return null;
+    const swatch = Math.round(14 * scale); const gap = Math.round(6 * scale); const font = figureBodyPx(scale);
+    const swatchWidth = item => (item[3] === 'ramp' ? swatch * 3 : swatch);
     context.font = '500 ' + font + 'px ' + figureFont();
+    let cut = false;
+    const fit = (text, room) => { const out = truncateToWidth(context, text, room); if (out !== String(text || '')) cut = true; return out; };
     /* Never truncate below one character plus the ellipsis, however narrow the panel. */
     const roomFor = room => Math.max(font, room);
-    const title = truncateToWidth(context, legend.title, roomFor(available - gap * 2));
+    const title = fit(legend.title, roomFor(available - gap * 2));
     const titleWidth = context.measureText(title).width;
     if (vertical) {
       const step = Math.round(swatch * 1.7);
-      const labels = legend.items.map(item => truncateToWidth(context, item[1], roomFor(available - gap * 3 - swatch)));
-      const width = Math.max(titleWidth, ...labels.map(label => swatch + gap + context.measureText(label).width)) + gap * 2;
-      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, textX: swatch + gap, text: label }])]
+      const labels = legend.items.map(item => fit(item[1], roomFor(available - gap * 3 - swatchWidth(item))));
+      const width = Math.max(titleWidth, ...labels.map((label, index) => swatchWidth(legend.items[index]) + gap + context.measureText(label).width)) + gap * 2;
+      const rows = [[{ textX: 0, text: title }], ...labels.map((label, index) => [{ color: legend.items[index][0], line: legend.items[index][3] || null, x: 0, swatchWidth: swatchWidth(legend.items[index]), textX: swatchWidth(legend.items[index]) + gap, text: label }])]
         .map((cells, index) => ({ dy: gap + step * index + step / 2, cells }));
-      return { legend, swatch, gap, font, vertical: true, rows, top: 0, boxWidth: width, width, height: step * (legend.items.length + 1) + gap * 2 };
+      return { legend, swatch, gap, font, vertical: true, rows, top: 0, boxWidth: width, width, height: step * (legend.items.length + 1) + gap * 2, cut };
     }
     const rowStep = swatch * 2;
     const rows = [{ cells: [{ textX: 0, text: title }] }];
     let cursor = titleWidth + gap * 2; let width = cursor;
     legend.items.forEach(item => {
-      let label = item[1]; let itemWidth = swatch + gap + context.measureText(label).width + gap * 2;
+      const wide = swatchWidth(item);
+      let label = item[1]; let itemWidth = wide + gap + context.measureText(label).width + gap * 2;
       /* Wrap first — a shorter legend in more rows reads better than a shrunken one. */
       if (cursor > 0 && cursor + itemWidth > available) { rows.push({ cells: [] }); cursor = 0; }
       if (cursor + itemWidth > available) {
-        label = truncateToWidth(context, label, roomFor(available - cursor - swatch - gap * 3));
-        itemWidth = swatch + gap + context.measureText(label).width + gap * 2;
+        label = fit(label, roomFor(available - cursor - wide - gap * 3));
+        itemWidth = wide + gap + context.measureText(label).width + gap * 2;
       }
-      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, textX: cursor + swatch + gap, text: label });
+      rows[rows.length - 1].cells.push({ color: item[0], line: item[3] || null, x: cursor, swatchWidth: wide, textX: cursor + wide + gap, text: label });
       cursor += itemWidth; width = Math.max(width, cursor);
     });
     /* The last row keeps the centre line the caller asked for; earlier rows stack above it. */
     rows.forEach((row, index) => { row.dy = (index - (rows.length - 1)) * rowStep; });
-    return { legend, swatch, gap, font, vertical: false, rows, top: -swatch - (rows.length - 1) * rowStep, boxWidth: width + gap, width, height: rowStep * rows.length };
+    return { legend, swatch, gap, font, vertical: false, rows, top: -swatch - (rows.length - 1) * rowStep, boxWidth: width + gap, width, height: rowStep * rows.length, cut };
+  }
+  /* A ramp swatch as stripes, left to right, so the canvas and the SVG draw the same bar. */
+  function legendRampStripes(colors, x, width) {
+    const list = Array.isArray(colors) && colors.length ? colors : ['#9ca3af'];
+    const steps = Math.max(list.length, 48);
+    return Array.from({ length: steps }, (_, index) => {
+      const t = steps === 1 ? 0 : index / (steps - 1); const at = t * (list.length - 1); const low = Math.floor(at); const high = Math.min(list.length - 1, low + 1);
+      return { x: x + width * index / steps, width: width / steps + 0.5, color: low === high ? list[low] : mixHex(list[low], list[high], at - low) };
+    });
   }
   function drawPlddtLegend(context, x, y, scale, palette, kind = 'figure', measureOnly = false, vertical = false, available = Infinity) {
     context.save();
@@ -1297,67 +1377,65 @@
     context.fillRect(x - gap, y + metrics.top, metrics.boxWidth, metrics.height); context.globalAlpha = 1;
     metrics.rows.forEach(row => row.cells.forEach(cell => {
       const rowY = y + row.dy;
-      if (cell.color && cell.line) {
+      if (cell.color && (cell.line === 'dashed' || cell.line === 'solid')) {
         const stroke = legendLineDash(swatch, cell.line);
         context.save(); context.strokeStyle = cell.color; context.lineWidth = stroke.width; context.lineCap = 'butt'; context.setLineDash(stroke.dash);
         context.beginPath(); context.moveTo(x + cell.x, rowY); context.lineTo(x + cell.x + swatch, rowY); context.stroke(); context.restore();
-      } else if (cell.color) { context.fillStyle = cell.color; context.fillRect(x + cell.x, rowY - swatch / 2, swatch, swatch); }
+      } else if (cell.color && cell.line === 'ramp') { legendRampStripes(cell.color, x + cell.x, cell.swatchWidth).forEach(stripe => { context.fillStyle = stripe.color; context.fillRect(stripe.x, rowY - swatch / 2, stripe.width, swatch); }); }
+      else if (cell.color) { context.fillStyle = cell.color; context.fillRect(x + cell.x, rowY - swatch / 2, swatch, swatch); }
       context.fillStyle = palette.ink; context.fillText(cell.text, x + cell.textX, rowY);
     }));
     context.restore();
     return metrics.width;
   }
 
-  /* Legend bottom-left, scale bar bottom-right. The legend is drawn at the figure's text scale
-     but shrunk (never below 55 %) when it would not fit the width, and the bar is lifted above
-     the legend band when the two would still collide — in the narrow panels of a multi-panel
-     figure they otherwise print on top of each other. Used by every PNG and SVG export. */
+  /* Legend where the figure asks for it, scale bar bottom-right, and never one over the other.
+     Used by every PNG and SVG export. Since 2.53.0 the legend is never shrunk: it is printed at the
+     figure's text size (figureBodyPx) like every other piece of text, and a legend that does not fit
+     wraps onto more rows; a stack down one side too tall for the panel goes along the bottom, where
+     it wraps. Before, it shrank to as little as 55 % — 4.8 pt in an "8 pt" figure (FC4-5) — and the
+     standalone key, drawn at full size, no longer matched it. */
   const furnitureMeasure = document.createElement('canvas').getContext('2d');
   function legendPlacement() {
     const control = root.querySelector('#gpv-legend-position');
     const value = control ? control.value : 'bottom-left';
     return { value, vertical: value === 'left' || value === 'right', right: /right$/.test(value) || value === 'right', top: value.startsWith('top') };
   }
-  /* Legend where the figure asks for it, scale bar bottom-right, and never one over the other:
-     the legend shrinks (to 55 % at most) if it would not fit, wraps onto extra rows inside the
-     width it has when even the floor is too wide, and the bar is lifted clear when the two
-     rectangles still meet. The width the legend is given travels with the layout as
-     legendAvailable, so the canvas and the SVG drawer wrap it the same way. */
-  /* `fixedText`: wrap but never shrink — the composite's 3D panel, whose legend must print at the
-     figure's text size like every other label in it. */
-  function furnitureLayout(width, height, scale, bar, palette, wanted = legendWanted(), fixedText = false) {
+  /* The legends an export could not fit at its text size, one per panel, read once by the export's
+     status line (32 scaleBarMissNote) and kept for the checklist; null outside an export. */
+  let legendMisses = null; let lastLegendMiss = null;
+  /* A legend that had to cut a label, or that takes more than half the panel's height — it is then a
+     block over the molecule rather than a band beside it. */
+  function legendCrowded(metrics, height, margin) {
+    if (!metrics) return null;
+    if (metrics.cut) return 'cut';
+    return metrics.height > (height - margin * 2) * 0.5 ? 'tall' : null;
+  }
+  /* The width the legend is given travels with the layout as legendAvailable, so the canvas and the
+     SVG drawer wrap it the same way, and so does the standalone key (34a), which is drawn from the
+     same layout so the two match exactly. `fixedText` is kept for callers that still pass it: every
+     legend is fixed-size now. `panel` names the panel in a multi-panel figure's status line. */
+  function furnitureLayout(width, height, scale, bar, palette, wanted = legendWanted(), fixedText = false, panel = '') {
     const margin = Math.round(24 * scale);
     const place = legendPlacement();
     let available = place.vertical ? Math.max(1, width * 0.45) : width - margin * 2;
-    let legendScale = scale; let metrics = null;
-    const fitWidth = vertical => {
-      metrics = legendMetrics(furnitureMeasure, legendScale, 'figure', vertical);
-      if (metrics && metrics.width > available) {
-        legendScale = fixedText ? scale : Math.max(scale * 0.55, scale * available / metrics.width);
-        metrics = legendMetrics(furnitureMeasure, legendScale, 'figure', vertical, available);
-      }
-    };
+    let metrics = null;
     if (wanted) {
-      fitWidth(place.vertical);
-      /* A stack down one side only ever shrank for width, and was centred however tall it was: nine
-         chains at 85 mm ran off the top and bottom of the panel, title and last entries cut, in the PNG
-         and the SVG alike. Shrink it for height as for width, to the same 55 % floor; a key still too
-         tall goes along the bottom instead, where a long list wraps into rows. */
-      const room = height - margin * 2;
-      if (metrics && place.vertical && metrics.height > room) {
-        /* The swatch and gap are whole pixels, so one proportional step can land a pixel or two over;
-           a few more steps settle it before the floor is taken as the answer. */
-        for (let step = 0; !fixedText && step < 4 && metrics && metrics.height > room && legendScale > scale * 0.55; step += 1) {
-          legendScale = Math.max(scale * 0.55, legendScale * room / metrics.height * (step ? 0.98 : 1));
-          metrics = legendMetrics(furnitureMeasure, legendScale, 'figure', true, available);
-        }
-        if (metrics && metrics.height > room) {
-          place.vertical = false; place.top = false;
-          available = width - margin * 2; legendScale = scale;
-          fitWidth(false);
-        }
+      metrics = legendMetrics(furnitureMeasure, scale, 'figure', place.vertical, available);
+      /* A stack down one side taller than the panel goes along the bottom instead, where a long list
+         wraps into rows. */
+      if (metrics && place.vertical && metrics.height > height - margin * 2) {
+        place.vertical = false; place.top = false;
+        available = width - margin * 2;
+        metrics = legendMetrics(furnitureMeasure, scale, 'figure', false, available);
       }
     }
+    const crowded = legendCrowded(metrics, height, margin);
+    if (crowded && exportRendering()) {
+      legendMisses = legendMisses || [];
+      if (!legendMisses.some(miss => miss.panel === panel)) legendMisses.push({ panel, crowded });
+    }
+    const legendScale = scale;
     const legendWidth = metrics ? metrics.width : 0;
     const legendX = place.right ? Math.round(width - margin - legendWidth) : margin;
     /* Wrapped rows stack above the centre line, so a top legend is pushed down by what it grew
@@ -1367,20 +1445,24 @@
       ? Math.round((height - (metrics ? metrics.height : 0)) / 2)
       : place.top ? margin + Math.round(13 * legendScale) + stacked
         : Math.max(height - Math.round(26 * legendScale), metrics ? metrics.swatch + stacked : 0);
-    let barLift = 0;
-    if (bar && metrics) {
-      const barMargin = Math.round(24 * scale); const thickness = Math.max(2, Math.round(3 * scale)); const barFont = Math.round(13 * scale);
+    let barLift = 0; let barRect = null;
+    if (bar) {
+      const barMargin = Math.round(24 * scale); const thickness = Math.max(2, Math.round(3 * scale)); const barFont = figureBodyPx(scale);
       const barLeft = bar.width - barMargin - bar.pixels;
-      const barRect = { left: barLeft - barMargin / 3, right: barLeft + bar.pixels + barMargin / 3, top: bar.height - barMargin - barFont - thickness - barMargin / 3, bottom: bar.height - barMargin + thickness + barMargin / 6 };
-      const legendRect = { left: legendX - metrics.gap, right: legendX + legendWidth, top: legendY + metrics.top, bottom: legendY + metrics.top + metrics.height };
+      barRect = { left: barLeft - barMargin / 3, right: barLeft + bar.pixels + barMargin / 3, top: bar.height - barMargin - barFont - thickness - barMargin / 3, bottom: bar.height - barMargin + thickness + barMargin / 6 };
+    }
+    const legendRect = metrics ? { left: legendX - metrics.gap, right: legendX - metrics.gap + metrics.boxWidth, top: legendY + metrics.top, bottom: legendY + metrics.top + metrics.height } : null;
+    if (barRect && legendRect) {
       const meet = legendRect.left < barRect.right && barRect.left < legendRect.right && legendRect.top < barRect.bottom && barRect.top < legendRect.bottom;
       if (meet) barLift = Math.round(barRect.bottom - legendRect.top + 10 * scale);
     }
-    /* legendTop and legendHeight: the key's box in the panel, for anything that must keep inside it. */
-    return { legendX, legendY, legendScale, legendAvailable: available, barLift, vertical: place.vertical, position: place.value, legendTop: metrics ? legendY + metrics.top : null, legendHeight: metrics ? metrics.height : 0 };
+    if (barRect && barLift) barRect = { ...barRect, top: barRect.top - barLift, bottom: barRect.bottom - barLift };
+    /* legendTop and legendHeight: the key's box in the panel, for anything that must keep inside it;
+       legendRect and barRect: the boxes print-size label placement keeps every label out of (04). */
+    return { legendX, legendY, legendScale, legendAvailable: available, barLift, vertical: place.vertical, position: place.value, legendTop: metrics ? legendY + metrics.top : null, legendHeight: metrics ? metrics.height : 0, legendRect, barRect, crowded, metrics };
   }
-  function drawFurniture(context, width, height, scale, bar, palette, wanted = legendWanted(), fixedText = false) {
-    const layout = furnitureLayout(width, height, scale, bar, palette, wanted, fixedText);
+  function drawFurniture(context, width, height, scale, bar, palette, wanted = legendWanted(), fixedText = false, panel = '') {
+    const layout = furnitureLayout(width, height, scale, bar, palette, wanted, fixedText, panel);
     if (wanted) drawPlddtLegend(context, layout.legendX, layout.legendY, layout.legendScale, palette, 'figure', false, layout.vertical, layout.legendAvailable);
     if (bar) { context.save(); context.translate(0, -layout.barLift); drawScaleBar(context, bar, scale, palette); context.restore(); }
     return layout;
@@ -1406,7 +1488,7 @@
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d');
     context.drawImage(imageValue, 0, 0, width, height);
-    if (legendWanted() || bar) drawFurniture(context, width, height, figureScale(plan), bar, figurePalette(), legendWanted(), plan.fixedText === true);
+    if (legendWanted() || bar) drawFurniture(context, width, height, figureScale(plan), bar, figurePalette(), legendWanted(), true, plan.panel || '');
     return canvas.toDataURL('image/png');
   }
 

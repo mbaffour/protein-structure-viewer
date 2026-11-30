@@ -67,7 +67,8 @@
     const parts = ['<g id="legend"><rect x="' + f(x - gap) + '" y="' + f(y + metrics.top) + '" width="' + f(metrics.boxWidth) + '" height="' + f(metrics.height) + '" fill="' + palette.paper + '" fill-opacity="0.88"/>'];
     metrics.rows.forEach(row => row.cells.forEach(cell => {
       const rowY = y + row.dy;
-      if (cell.color && cell.line) {
+      if (cell.color && cell.line === 'ramp') legendRampStripes(cell.color, x + cell.x, cell.swatchWidth).forEach(stripe => parts.push('<rect x="' + f(stripe.x) + '" y="' + f(rowY - swatch / 2) + '" width="' + f(stripe.width) + '" height="' + f(swatch) + '" fill="' + stripe.color + '"/>'));
+      else if (cell.color && (cell.line === 'dashed' || cell.line === 'solid')) {
         const stroke = legendLineDash(swatch, cell.line);
         parts.push('<line x1="' + f(x + cell.x) + '" y1="' + f(rowY) + '" x2="' + f(x + cell.x + swatch) + '" y2="' + f(rowY) + '" stroke="' + cell.color + '" stroke-width="' + f(stroke.width) + '"' + (stroke.dash.length ? ' stroke-dasharray="' + stroke.dash.map(f).join(' ') + '"' : '') + ' data-legend-line="' + cell.line + '"/>');
       } else if (cell.color) parts.push('<rect x="' + f(x + cell.x) + '" y="' + f(rowY - swatch / 2) + '" width="' + f(swatch) + '" height="' + f(swatch) + '" fill="' + cell.color + '"/>');
@@ -77,8 +78,8 @@
     return { markup: parts.join(''), width: metrics.width, height: metrics.height };
   }
 
-  function svgFurniture(width, height, scale, bar, palette, wanted = legendWanted()) {
-    const layout = furnitureLayout(width, height, scale, bar, palette, wanted);
+  function svgFurniture(width, height, scale, bar, palette, wanted = legendWanted(), panel = '') {
+    const layout = furnitureLayout(width, height, scale, bar, palette, wanted, true, panel);
     const parts = [];
     if (wanted) parts.push(svgLegend(layout.legendX, layout.legendY, layout.legendScale, palette, 'figure', layout.vertical, layout.legendAvailable).markup);
     if (bar) parts.push(layout.barLift ? '<g transform="translate(0 ' + f(-layout.barLift) + ')">' + scaleBarSvg(bar, scale, palette) + '</g>' : scaleBarSvg(bar, scale, palette));
@@ -109,6 +110,8 @@
     measurementRecords.forEach(record => {
       if (!record.points.every(point => shownIds.has(point.entryId))) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
+      /* An end on a hidden chain: not drawn here, as the PNG does not draw it (FC4-1). */
+      if (measurementOnHiddenChain(record)) return;
       const screen = points.map(project);
       /* The record's colour and dash when it has them, the crimson dashed line otherwise; the text and
          its place exactly as drawMeasurements puts them on this panel's PNG, leader line included. */
@@ -145,6 +148,13 @@
       if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color)));
     });
     return parts.join('\n');
+  }
+
+  /* A measurement with an end on a chain switched off in Composition is not drawn on any figure: the
+     chain is hidden "everywhere" (USAGE). The SVG drawer and print-size label placement ask this; the
+     PNG's drawer (03 drawMeasurements) is fixer X's to make agree. */
+  function measurementOnHiddenChain(record) {
+    return record.points.some(point => { const entry = entryById(point.entryId); return Boolean(entry && (entry.hiddenChains || []).includes(point.chain || '')); });
   }
 
   function svgDocument(width, height, background, body) {
@@ -209,7 +219,8 @@
       cellWidth = Math.floor(cellWidth * correction); cellHeight = Math.floor(cellHeight * correction);
     }
     const fontPx = figureTextPx(requested); const textScale = figureScale(requested);
-    const cellPlan = { width: cellWidth, height: cellHeight, textScale, dpi: requested.dpi, points: requested.points, mm: requested.mm ? requested.mm * cellWidth / requested.width : undefined };
+    /* A cell carries no legend or scale bar of its own (the key is in the footer): its labels may use the whole cell. */
+    const cellPlan = { width: cellWidth, height: cellHeight, textScale, dpi: requested.dpi, points: requested.points, mm: requested.mm ? requested.mm * cellWidth / requested.width : undefined, legend: false, bar: false };
     const captions = figureCaptionLayout(panes.map(panelFigureCaption), cellWidth, fontPx);
     const width = columns * cellWidth; const inset = Math.round(cellWidth * 0.025);
     const title = provenanceValues().title;
@@ -290,10 +301,14 @@
 
   /* One lettered panel per model, all rendered from the camera of the main view, so the
      models of a run are framed identically — the figure a reviewer asks for first. */
-  async function downloadModelPanels() {
+  /* The models a per-model figure draws: those shown, or with one shown every model of its source. */
+  function modelPanelEntries() {
     const active = activeEntry();
     const shown = displayedEntries().filter(entry => entry.model);
-    const entries = shown.length >= 2 ? shown : structures.filter(entry => active && entry.collection === active.collection);
+    return shown.length >= 2 ? shown : structures.filter(entry => active && entry.collection === active.collection);
+  }
+  async function downloadModelPanels() {
+    const entries = modelPanelEntries();
     if (entries.length < 2) { announce('Show two models (or open two from one source) to make a per-model figure', 'error'); return; }
     const failures = [];
     entries.forEach(entry => { try { materializeEntry(entry); } catch (error) { failures.push(entry.name); } });

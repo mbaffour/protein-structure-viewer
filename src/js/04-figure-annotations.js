@@ -879,7 +879,10 @@
     const perAngstrom = pixelsPerAngstrom(target);
     if (!perAngstrom) return null;
     const height = dimensions && dimensions.height > 0 ? dimensions.height : 0;
-    return { project: point => target.modelToScreen(point), perAngstrom, perAngstromAt: point => pixelsPerAngstrom(target, point) || perAngstrom, view: target.getView(), scale: overlayScale(dimensions), frameHeight: height };
+    /* Panel-local pixels, as the SVG drawer projects (34 projectorFor): the legend and scale-bar boxes
+       the placement keeps labels out of are measured in the panel's own frame. */
+    const project = projectorFor(target);
+    return { project, perAngstrom, perAngstromAt: point => pixelsPerAngstrom(target, point) || perAngstrom, view: target.getView(), scale: overlayScale(dimensions), frameHeight: height, frameWidth: dimensions && dimensions.width > 0 ? dimensions.width : 0 };
   }
 
   /* What a separation pass moves and avoids: every shown residue label and every shown measurement's
@@ -894,6 +897,7 @@
     measurementRecords.forEach(record => {
       if (!record.points.every(point => shown.has(point.entryId))) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
+      if (measurementOnHiddenChain(record)) return;
       const text = measurementLabelText(record); if (!text) return;
       items.push({ record, kind: 'measurement', entryId: record.points[0].entryId, anchor: measurementAnchor(points, record), text, size: 12 });
     });
@@ -1030,23 +1034,107 @@
 
   /* Where one figure panel's labels belong, worked out in that panel's own camera and text size and
      handed to the drawing pass as a position per label. The figure is a rendering, not an edit:
-     labelRecords is not touched, so exporting never moves a label on screen, and a label the user
-     placed by hand is left where the user put it here exactly as it is there. Null when the panel
-     cannot be projected — then it draws what the screen has rather than guessing. */
+     labelRecords is not touched, so exporting never moves a label on screen. Null when the panel
+     cannot be projected, or when every label already sits clear — then it draws what the screen has.
+
+     Since 2.53.0 the panel's furniture is part of the question: the legend's box and the scale bar's
+     are occupied, and so is the frame's edge, so no label or value prints under the key (FC4-3, FC4-4)
+     or half off the figure (FC4-13). Each label is placed greedily, reference model first, at the
+     nearest free spot on rings around where it would sit — down, up, sideways, diagonally, in steps
+     of its own box — so a pile spreads into the space beside it rather than a column running under the
+     legend; a compared position's label also keeps off its own side chain, with a leader back to it.
+     A label the user dragged keeps its place unless the furniture covers it. What still overlaps is
+     counted for the export's status line (labelPlacementNote). */
   function panelLabelPlacement(target, dimensions, shownIds) {
     const projection = panelProjection(target, dimensions);
     if (!projection) return null;
-    const resolved = separateLabelsIn(projection, { write: false, shown: shownIds });
-    if (!resolved.placed.size) return null;
-    /* Taken only when it is an improvement on what the panel would otherwise have printed. Eleven
-       positions compared at one site is twenty-two boxes of print-size text in a cell that holds
-       six: no placement untangles that, and the greedy one can end up covering more than the
-       labels did where they were. Measured, so the panel is never made worse than it is today —
-       labels and measurement text together, each where it would otherwise sit: its anchor and its
-       own offset. */
-    const items = resolved.items;
-    const covered = positions => labelCoveredArea(items.map(item => labelBoxAt(projection, item, positions(item))));
-    return covered(item => resolved.placed.get(item.record)) < covered(item => shiftBy(item.anchor, item.record.offset)) ? resolved.placed : null;
+    const byId = entriesById();
+    const items = separationItems(byId, shownIds);
+    if (!items.length) return null;
+    const width = projection.frameWidth; const height = projection.frameHeight;
+    const scale = projection.scale; const padding = labelSeparationPadding * scale;
+    const obstacles = panelFurnitureBoxes(target, dimensions);
+    /* The side chains the compared positions are about: a position label is not printed over its own. */
+    items.filter(item => item.kind === 'label' && item.record.kind === 'position').forEach(item => {
+      const entry = byId.get(item.record.entryId); if (!entry) return;
+      const atoms = entry.atoms.filter(atom => sameResidue(atom, item.record.chain, item.record.resi, insertionCodeOf(item.record)) && !/^(N|C|O|H.*)$/.test(atom.atom || ''));
+      const points = atoms.map(atom => projection.project(atom)).filter(point => point && Number.isFinite(point.x));
+      if (!points.length) return;
+      const xs = points.map(point => point.x); const ys = points.map(point => point.y); const grow = 4 * scale;
+      item.ownBox = { left: Math.min(...xs) - grow, right: Math.max(...xs) + grow, top: Math.min(...ys) - grow, bottom: Math.max(...ys) + grow };
+    });
+    const order = new Map(structures.map((entry, index) => [entry.id, index]));
+    const up = screenAxisInModelSpace(projection.view, { x: 0, y: 1, z: 0 });
+    const right = screenAxisInModelSpace(projection.view, { x: 1, y: 0, z: 0 });
+    items.forEach(item => {
+      item.handPlaced = labelOffsetLength(item.record) > 0 && !item.record.autoPlaced;
+      item.base = item.handPlaced ? item.record.offset : null;
+      item.start = shiftBy(item.anchor, item.base);
+      item.perAngstrom = (projection.perAngstromAt && projection.perAngstromAt(item.start)) || projection.perAngstrom;
+      item.box = labelBoxAt(projection, item, item.start);
+      item.order = order.has(item.entryId) ? order.get(item.entryId) : structures.length;
+    });
+    const rect = (box, dx = 0, dy = 0) => (box ? { left: box.x + dx - box.halfWidth, right: box.x + dx + box.halfWidth, top: box.y + dy - box.halfHeight, bottom: box.y + dy + box.halfHeight } : null);
+    const overlap = (a, b, pad = 0) => { const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left) + pad; const tall = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + pad; return wide > 0 && tall > 0 ? wide * tall : 0; };
+    const outside = r => (width && height ? Math.max(0, -r.left) * (r.bottom - r.top) + Math.max(0, r.right - width) * (r.bottom - r.top) + Math.max(0, -r.top) * (r.right - r.left) + Math.max(0, r.bottom - height) * (r.right - r.left) : 0);
+    const cost = (r, placed, own) => placed.reduce((sum, other) => sum + overlap(r, other, padding), 0) + obstacles.reduce((sum, other) => sum + overlap(r, other), 0) + (own ? overlap(r, own) : 0) + outside(r) * 4;
+    /* Where every label is now, scored the same way, to tell whether the placement is needed at all. */
+    const current = items.map(item => ({ item, r: rect(labelBoxAt(projection, item, shiftBy(item.anchor, item.record.offset))) }));
+    const before = current.reduce((sum, entry, index) => (entry.r ? sum + cost(entry.r, current.slice(0, index).map(other => other.r).filter(Boolean), entry.item.ownBox) : sum), 0);
+    if (before <= 0) return null;
+    const sorted = [...items].sort((a, b) => (a.handPlaced === b.handPlaced ? 0 : a.handPlaced ? -1 : 1) || a.order - b.order || (a.kind === b.kind ? 0 : a.kind === 'label' ? -1 : 1));
+    const placed = []; const positions = new Map(); let remaining = 0; let after = 0;
+    sorted.forEach(item => {
+      const r0 = rect(item.box);
+      if (!r0) { positions.set(item.record, item.start); return; }
+      const w = r0.right - r0.left + padding; const h = r0.bottom - r0.top + padding;
+      const candidates = [[0, 0]];
+      for (let k = 1; k <= 8; k += 1) {
+        candidates.push([0, k * h], [0, -k * h], [k * w * 0.6, 0], [-k * w * 0.6, 0], [k * w * 0.6, k * h], [-k * w * 0.6, k * h], [k * w * 0.6, -k * h], [-k * w * 0.6, -k * h]);
+      }
+      /* A label the user placed stays, unless the legend, the bar or the edge covers it. */
+      const pool = item.handPlaced && cost(r0, [], null) === 0 ? [[0, 0]] : candidates;
+      let best = null;
+      for (const [dx, dy] of pool) {
+        const r = { left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy };
+        const score = cost(r, placed, item.ownBox);
+        if (!best || score < best.score - 1e-6) best = { dx, dy, r, score };
+        if (score <= 0) break;
+      }
+      placed.push(best.r); after += best.score; if (best.score > 0) remaining += 1;
+      const step = 1 / item.perAngstrom; const base = item.base || { x: 0, y: 0, z: 0 };
+      positions.set(item.record, { x: item.anchor.x + base.x + (right.x * best.dx - up.x * best.dy) * step, y: item.anchor.y + base.y + (right.y * best.dx - up.y * best.dy) * step, z: item.anchor.z + base.z + (right.z * best.dx - up.z * best.dy) * step });
+    });
+    if (after >= before) return null;
+    if (remaining && exportRendering()) {
+      labelPlacementMisses = labelPlacementMisses || [];
+      labelPlacementMisses.push({ panel: (dimensions && dimensions.panel) || '', remaining });
+    }
+    return positions;
+  }
+  /* The boxes a panel's furniture takes: its legend and its scale bar, laid out exactly as the export
+     will draw them (31 furnitureLayout). A plan says whether its panel has them — `legend` and `bar`
+     false for a comparison cell, whose key is in the footer — and otherwise the figure's settings do. */
+  function panelFurnitureBoxes(target, dimensions) {
+    if (!dimensions || !(dimensions.width > 0)) return [];
+    const wanted = dimensions.legend !== undefined ? Boolean(dimensions.legend) : legendWanted();
+    let bar = null;
+    if (dimensions.bar !== false) {
+      /* Asked quietly: the drawing pass asks again, and that is the call that records a miss. */
+      const misses = scaleBarMisses; scaleBarMisses = null;
+      try { bar = scaleBarSpec(target, dimensions); } finally { scaleBarMisses = misses; }
+    }
+    if (!wanted && !bar) return [];
+    const layout = furnitureLayout(dimensions.width, dimensions.height, figureScale(dimensions), bar, figurePalette(), wanted, true, dimensions.panel || '');
+    return [layout.legendRect, layout.barRect].filter(Boolean);
+  }
+  /* Labels the print placement could not clear, per export: " · 2 labels in panel B still overlap". */
+  let labelPlacementMisses = null;
+  function labelPlacementNote() {
+    const misses = labelPlacementMisses || []; labelPlacementMisses = null;
+    if (!misses.length) return '';
+    const total = misses.reduce((sum, miss) => sum + miss.remaining, 0); const panels = [...new Set(misses.map(miss => miss.panel).filter(Boolean))];
+    return ' · ' + total + ' label' + (total === 1 ? '' : 's') + (panels.length ? ' in panel' + (panels.length === 1 ? ' ' : 's ') + panels.join(', ') : '') + ' could not be placed clear of the others at print size — drag them, or zoom in';
   }
 
   /* How much of itself a set of label boxes covers: the summed area of every overlapping pair. */

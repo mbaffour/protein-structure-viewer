@@ -16,10 +16,30 @@
     };
   }
 
+  /* The chart panels a composite draws after the 3D view, in the order it draws them (B, C, …). */
+  function compositePanelKinds() {
+    const available = compositeAvailability();
+    return ['pae', 'profile', 'contacts', 'rmsf', 'matrix', 'architecture'].filter(kind => available[kind] && root.querySelector('#gpv-composite-' + (kind === 'profile' ? 'profile' : kind)).checked);
+  }
+
   function renderCompositeControls() {
     const available = compositeAvailability();
+    /* A switch that cannot be drawn shows unticked — ticked and greyed out read as "included", and in
+       the dark theme looked on (FC4-16). What the user chose is kept in data-wish and comes back when
+       the panel can be drawn again. The pLDDT profile, until it is touched, is ticked only when every
+       shown model carries pLDDT: among crystal structures one AlphaFold trace is a panel nobody asked
+       for, and tutorial 3's two ticks are then exactly what the figure holds. */
+    const shown = displayedEntries().filter(item => item.model);
     [['#gpv-composite-pae', available.pae], ['#gpv-composite-profile', available.profile], ['#gpv-composite-contacts', available.contacts], ['#gpv-composite-architecture', available.architecture], ['#gpv-composite-matrix', available.matrix], ['#gpv-composite-rmsf', available.rmsf]].forEach(([selector, ok]) => {
-      const control = root.querySelector(selector); control.disabled = !ok; control.closest('label').title = ok ? '' : 'Not available for the current model';
+      const control = root.querySelector(selector);
+      if (!control.dataset.wishBound) {
+        control.dataset.wishBound = '1'; control.dataset.wish = String(control.checked);
+        control.addEventListener('change', () => { control.dataset.wish = String(control.checked); control.dataset.touched = '1'; });
+      }
+      let wish = control.dataset.wish === 'true';
+      if (selector === '#gpv-composite-profile' && !control.dataset.touched) wish = shown.length > 0 && shown.every(item => item.scores.length);
+      control.disabled = !ok; control.checked = ok && wish;
+      control.closest('label').title = ok ? '' : 'Not available for the current model';
     });
     root.querySelector('#gpv-composite').disabled = structures.length === 0;
     /* Runs a tick after every restyle, so a figure rendering panel by panel would enable it again. */
@@ -61,7 +81,59 @@
       context.fillText('0', x + barWidth + Math.round(font * 0.3), bottom);
       context.fillText('Å', x, Math.round(font * 0.8));
     }
-    return { canvas, caption: 'Predicted aligned error, ' + n + ' × ' + n + ' tokens, 0 (dark) to ' + maximum.toFixed(1) + ' Å' };
+    return { canvas, caption: 'Predicted aligned error, ' + n + ' × ' + n + ' tokens, 0 Å (blue) to ' + maximum.toFixed(1) + ' Å (yellow)' };
+  }
+
+  /* The PAE heat map as a figure: the map, residue ticks and titles on both axes, chain boundaries
+     named, and the colour bar in Å — every piece of text at `textPx`, the figure's text size. The
+     PAE PNG used to be the 420-pixel screen canvas, with no scale, axis or resolution (FC4-8). */
+  function paeFigureCanvas(entry, width, textPx, palette = figurePalette()) {
+    const n = entry.confidence.pae.length;
+    const left = Math.round(textPx * 4.2); const top = Math.round(textPx * 0.8); const bottom = Math.round(textPx * 3.4); const barArea = Math.round(textPx * 4.6);
+    const size = Math.max(40, Math.floor(width - left - barArea - textPx * 0.5));
+    const map = drawPaePanel(entry, size, Math.round(textPx * 100) / 100, palette);
+    const canvas = document.createElement('canvas'); canvas.width = Math.ceil(left + map.canvas.width + textPx * 0.5); canvas.height = Math.ceil(top + size + bottom);
+    const context = canvas.getContext('2d');
+    context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(map.canvas, left, top);
+    context.strokeStyle = palette.ink; context.lineWidth = Math.max(1, textPx / 14); context.strokeRect(left, top, size, size);
+    const tokens = paeTokenIds(entry); const residues = tokens.residueIds || []; const chains = tokens.chainIds || [];
+    const label = index => String(residues[index] !== undefined ? residues[index] : index + 1);
+    context.fillStyle = palette.ink; context.font = '500 ' + textPx + 'px ' + figureFont();
+    /* Ticks no closer than four label widths. */
+    context.textBaseline = 'top'; context.textAlign = 'center';
+    const most = Math.max(2, Math.floor(size / (textPx * 4)));
+    const step = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(candidate => n / candidate <= most) || 5000;
+    for (let index = step - 1; index < n; index += step) {
+      const at = (index + 0.5) * size / n;
+      context.fillRect(left + at, top + size, Math.max(1, textPx / 14), textPx * 0.3);
+      context.fillText(label(index), left + at, top + size + textPx * 0.4);
+      context.save(); context.textAlign = 'right'; context.textBaseline = 'middle';
+      context.fillRect(left - textPx * 0.3, top + at, textPx * 0.3, Math.max(1, textPx / 14));
+      context.fillText(label(index), left - textPx * 0.4, top + at); context.restore();
+    }
+    /* Chain names at the centre of each chain's block, under the ticks. */
+    const blocks = []; chains.forEach((chain, index) => { if (!blocks.length || blocks[blocks.length - 1].chain !== chain) blocks.push({ chain, start: index, end: index }); else blocks[blocks.length - 1].end = index; });
+    const chainText = blocks.length > 1 ? blocks.map(block => block.chain).join(' · ') : '';
+    context.textAlign = 'center'; context.textBaseline = 'top';
+    context.fillText('Scored residue' + (blocks.length > 1 ? ' (chains ' + chainText + ')' : ''), left + size / 2, top + size + textPx * 1.9);
+    context.save(); context.translate(textPx * 0.9, top + size / 2); context.rotate(-Math.PI / 2); context.textBaseline = 'middle'; context.fillText('Aligned residue', 0, 0); context.restore();
+    return { canvas, caption: map.caption, size, maximum: finiteNumber(entry.confidence.paeMaximum) || matrixMaximum(entry.confidence.pae) };
+  }
+  /* The PAE heat map's key: its colour ramp, 0 to the maximum, in Å. */
+  function paeKey(entry) {
+    if (!entry || !entry.confidence || !Array.isArray(entry.confidence.pae) || !entry.confidence.pae.length) return null;
+    const maximum = finiteNumber(entry.confidence.paeMaximum) || matrixMaximum(entry.confidence.pae);
+    const colours = [0, 0.25, 0.5, 0.75, 1].map(t => { const c = paeColor(maximum * t, maximum); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); });
+    return { title: 'PAE', items: [[colours, '0–' + maximum.toFixed(0) + ' Å', 'Predicted aligned error, 0 Å (blue) to ' + maximum.toFixed(1) + ' Å (yellow)', 'ramp']] };
+  }
+  async function downloadPaeFigure() {
+    const entry = activeEntry();
+    if (!entry || !paeKey(entry)) { announce('This model has no PAE to draw', 'error'); return; }
+    const layout = chartPlan(); const plan = layout.plan;
+    const made = paeFigureCanvas(entry, layout.width, layout.textPx);
+    downloadBlob(await pngWithDpi(made.canvas.toDataURL('image/png'), plan.dpi), 'image/png', exportFileName('predicted-aligned-error', plan, 'png'));
+    updateStatus('PAE figure PNG downloaded · ' + made.canvas.width + ' × ' + made.canvas.height + (plan.dpi ? ' at ' + plan.dpi + ' dpi (' + Math.round(made.canvas.width / plan.dpi * 25.4) + ' mm wide), text ' + plan.points + ' pt' : '') + ' · colour bar in Å, residue axes');
   }
 
   /* The caption strip under a row of panels, as the figure builder lays it out (35): the letter in bold
@@ -105,7 +177,8 @@
   /* The text size of a print figure in pixels: the chosen points at the figure's dpi, or the screen
      export's 12 px scaled with its width. */
   function figureTextPx(plan) {
-    return Math.max(10, Math.round(plan.dpi ? plan.points / 72 * plan.dpi : 12 * figureScale(plan)));
+    /* Rounded up, never down: 33 px at 300 dpi is 7.9 pt in an "8 pt" figure. */
+    return Math.max(10, figureBodyPx(figureScale(plan)));
   }
 
   async function downloadCompositeFigure() {
@@ -139,24 +212,58 @@
          legend and labels were halved at two columns), and the charts are laid out at the size of the
          box they are drawn into, with their text at that size — drawn 1:1 (`natural`), never shrunk to
          fit. A chart that cannot hold its text in the cell makes its row taller instead. */
-      const panelPlan = { ...requested, width: cell, height: cellHeight, mm: requested.mm ? requested.mm / columns : undefined, fixedText: true };
-      const uri = await withLegend(await renderPublicationImage(null, panelPlan), panelPlan);
+      const panelPlan = { ...requested, width: cell, height: cellHeight, mm: requested.mm ? requested.mm / columns : undefined, fixedText: true, panel: 'A' };
+      /* Panel A keeps its legend clear of the molecule (FC4-15): a row legend gets a band of its own
+         under the image (over it, when the legend sits at the top) and the molecule is drawn, with the
+         screen's camera, in what is left — at two columns the key was printed over its lower half. A
+         stacked side legend is drawn as before. */
+      const panelScale = figureScale(panelPlan);
+      const band = legendWanted() ? furnitureLayout(cell, cellHeight, panelScale, null, palette, true) : null;
+      const banded = Boolean(band && band.metrics && !band.vertical);
+      const bandHeight = banded ? Math.ceil(band.metrics.height + 12 * panelScale) : 0;
+      const atTop = banded && legendPlacement().top;
+      const imagePlan = { ...panelPlan, height: Math.max(40, cellHeight - bandHeight), legend: banded ? false : undefined };
+      let uri;
+      if (banded) {
+        const rendered = await loadImage(await renderPublicationImage(null, imagePlan));
+        const cellCanvas = document.createElement('canvas'); cellCanvas.width = cell; cellCanvas.height = cellHeight;
+        const cellContext = cellCanvas.getContext('2d'); cellContext.fillStyle = palette.paper; cellContext.fillRect(0, 0, cell, cellHeight);
+        const imageTop = atTop ? bandHeight : 0;
+        cellContext.drawImage(rendered, 0, imageTop, cell, imagePlan.height);
+        const bar = scaleBarSpec(exportViewer, imagePlan, 'A');
+        if (bar) { cellContext.save(); cellContext.translate(0, imageTop); drawScaleBar(cellContext, bar, panelScale, palette); cellContext.restore(); }
+        const boxTop = atTop ? Math.round(6 * panelScale) : imagePlan.height + Math.round(6 * panelScale);
+        drawPlddtLegend(cellContext, band.legendX, boxTop - band.metrics.top, panelScale, palette, 'figure', false, false, band.legendAvailable);
+        uri = cellCanvas.toDataURL('image/png');
+      } else uri = await withLegend(await renderPublicationImage(null, imagePlan), imagePlan);
       /* "coloured by pLDDT confidence", not "plddt": only a leading capital that starts a word is lowered. */
-      panels.push({ image: await loadImage(uri), whole: true, caption: displayName(entry) + (root.querySelector('#gpv-color-mode').value !== 'structure' ? ', coloured by ' + root.querySelector('#gpv-color-mode').selectedOptions[0].textContent.replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()) : '') });
+      /* Panel A names the models it draws — four superposed globins are not "1hho.cif" (FC4-15). */
+      const drawnModels = displayedEntries().filter(item => item.model);
+      const subject = drawnModels.length > 1 ? drawnModels.length + ' superposed models (' + drawnModels.map(displayName).join(', ') + ')' : displayName(entry);
+      panels.push({ image: await loadImage(uri), whole: true, caption: subject + (root.querySelector('#gpv-color-mode').value !== 'structure' ? ', coloured by ' + root.querySelector('#gpv-color-mode').selectedOptions[0].textContent.replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()) : '') });
       const pad = Math.round(cell * 0.03); const box = { width: cell - 2 * pad, height: cellHeight - 2 * pad };
       const labelPx = requested.dpi ? requested.points / 72 * requested.dpi : 12 * figureScale(requested);
       const fit = { ...box, scale: labelPx / 11 };
       const inner = Math.round(labelPx * 0.4);
-      if (wanted.pae) { const pae = drawPaePanel(entry, Math.min(box.height, box.width - Math.round(labelPx * 4.6)), Math.round(labelPx), palette); panels.push({ image: pae.canvas, natural: true, caption: pae.caption }); }
+      const keyLayout = { textPx: labelPx, legendScale: labelPx / 12 };
+      if (wanted.pae) { const pae = paeFigureCanvas(entry, box.width, labelPx, palette); panels.push({ image: pae.canvas, natural: true, caption: pae.caption }); }
       if (wanted.profile) {
         const profile = plddtProfileSvg(fit);
-        if (profile) { const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(profile.svg)); panels.push({ image, natural: true, caption: 'Per-residue pLDDT' + (displayedEntries().filter(item => item.scores.length).length > 1 ? ' of the displayed models' : ''), aspect: profile.width / profile.height }); }
+        if (profile) {
+          /* Its key names every model it plots, in the figure legend's own drawer, and the caption says
+             which shown models it leaves out for having no pLDDT (FC4-10). */
+          const keyed = chartWithKey(profile, plddtProfileKey(profile.entries), keyLayout);
+          const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(keyed.svg));
+          const without = profileEntries().filter(item => !item.scores.length);
+          panels.push({ image, natural: true, caption: 'Per-residue pLDDT of ' + profile.entries.map(displayName).join(', ') + (without.length ? ' (' + without.map(displayName).join(', ') + (without.length === 1 ? ' has' : ' have') + ' no pLDDT)' : '') });
+        }
       }
       if (wanted.contacts) {
         /* Ticks and titles at the text size (11-unit ticks, as the profile's), the grid sized to the
            width that is left — up to square, the row growing to hold it: a map squeezed into the cell's
            height left its title no room at all at 8 pt. */
-        const canvas = document.createElement('canvas'); const textScale = labelPx / 11;
+        /* The map's smallest text is its 10-unit tick labels: at labelPx / 10 they are the text size. */
+        const canvas = document.createElement('canvas'); const textScale = labelPx / 10;
         const n = contactResult.rowA.residues.length; const m = contactResult.rowB.residues.length;
         const gridWidth = Math.max(20, box.width - 96 * textScale); const gridHeight = Math.max(gridWidth, box.height - 118 * textScale);
         const side = Math.min(gridWidth / m, gridHeight / n);
@@ -164,20 +271,39 @@
         panels.push({ image: canvas, natural: true, caption: contactCaption() });
       }
       if (wanted.rmsf) {
-        const profile = rmsfProfileSvg(fit);
-        if (profile) { const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(profile.svg)); panels.push({ image, natural: true, caption: 'Per-residue Cα RMSF across ' + ensembleSpread.count + ' aligned models' }); }
+        /* rmsfProfileSvg fits its text to the height it is given: give it the height that keeps the
+           text at the figure's size, and its band key above it, as the standalone RMSF figure has. */
+        const chains = new Set([...ensembleSpread.values.keys()].map(tag => agreementTagParts(tag).chain)).size;
+        const profile = rmsfProfileSvg({ ...fit, height: Math.max(fit.height, Math.ceil((50 + (Math.min(12, chains) - 1) * 30 + Math.min(12, chains) * 40) * fit.scale)) });
+        if (profile) { const keyed = chartWithKey(profile, rmsfProfileKey(), keyLayout); const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(keyed.svg)); panels.push({ image, natural: true, caption: 'Per-residue Cα RMSF across ' + ensembleSpread.count + ' aligned models' }); }
       }
       if (wanted.matrix) {
         /* Model names at the text size (10-unit labels); a matrix too short for its values takes the width. */
+        /* The side that keeps every name whole (the label column is 28 % of the side) and every value at
+           the text size (a value is 32 % of its cell), as far as the cell's width allows. The medoid
+           carries its ★ as the matrix table does (FC4-10). */
         const scale = labelPx / 10; const n = rmsdMatrix.names.length;
-        const side = Math.min(box.width - inner * 2, Math.max(box.height - inner * 2, Math.round(labelPx * (4 + 2.5 * n))));
+        const medoid = rmsdMedoid();
+        furnitureMeasure.font = '500 ' + Math.round(10 * scale) + 'px ' + figureFont();
+        const nameWidth = Math.max(...rmsdMatrix.short.map(name => furnitureMeasure.measureText(name).width)) + 8 * scale;
+        const sideWanted = Math.max(Math.round(labelPx * (4 + 2.5 * n)), Math.ceil(nameWidth / 0.28), Math.ceil(Math.min(nameWidth, 120 * scale) + n * labelPx * 3.2 + 40 * scale));
+        const side = Math.min(box.width - inner * 2, Math.max(box.height - inner * 2, sideWanted));
         const canvasM = document.createElement('canvas'); const metrics = rmsdMatrixMetrics(side, scale); canvasM.width = metrics.width + inner * 2; canvasM.height = metrics.height + inner * 2;
         const contextM = canvasM.getContext('2d'); contextM.fillStyle = palette.paper; contextM.fillRect(0, 0, canvasM.width, canvasM.height);
-        drawRmsdMatrix(contextM, inner, inner, side, scale, palette);
-        panels.push({ image: canvasM, natural: true, caption: 'Pairwise Cα RMSD between ' + n + ' models' + (rmsdMatrix.fitRegion ? ', fitted on ' + rmsdMatrix.fitRegion : '') + (rmsdMatrix.byPosition ? ', identical chains matched by position' : '') });
+        const drawnMatrix = drawRmsdMatrix(contextM, inner, inner, side, scale, palette);
+        /* The medoid's ★ in its own diagonal cell, which is otherwise blank (FC4-10); the caption and
+           the key name it as well. */
+        if (medoid) {
+          const at = drawnMatrix.cell / 2;
+          contextM.save(); contextM.font = '600 ' + Math.max(drawnMatrix.font, labelPx) + 'px ' + figureFont(); contextM.fillStyle = palette.ink; contextM.textBaseline = 'middle'; contextM.textAlign = 'center';
+          contextM.fillText('★', inner + drawnMatrix.gridX + medoid.index * drawnMatrix.cell + at, inner + drawnMatrix.gridY + medoid.index * drawnMatrix.cell + at);
+          contextM.restore();
+        }
+        panels.push({ image: canvasM, natural: true, caption: 'Pairwise Cα RMSD between ' + n + ' models' + (rmsdMatrix.fitRegion ? ', fitted on ' + rmsdMatrix.fitRegion : '') + (rmsdMatrix.byPosition ? ', identical chains matched by position' : '') + (medoid ? '; ★ medoid ' + rmsdMatrix.names[medoid.index] : '') });
       }
       if (wanted.architecture) {
-        const model = architectureModel(entry); const scale = labelPx / 11;
+        /* Its smallest text is the 9-unit domain names outside their boxes. */
+        const model = architectureModel(entry); const scale = labelPx / 9;
         const canvasA = document.createElement('canvas'); canvasA.width = box.width; canvasA.height = architectureHeight(model, scale) + inner * 2;
         const contextA = canvasA.getContext('2d'); contextA.fillStyle = palette.paper; contextA.fillRect(0, 0, canvasA.width, canvasA.height);
         drawArchitecture(contextA, 0, inner, box.width, model, scale, palette);

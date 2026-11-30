@@ -32,7 +32,7 @@
     const rows = Math.ceil(total / columns);
     const cellWidth = Math.floor(requested.width / columns);
     const cellHeight = Math.max(1, Math.floor(cellWidth * requested.height / Math.max(1, requested.width)));
-    const fontPx = Math.max(10, Math.round(requested.dpi ? requested.points / 72 * requested.dpi : 12 * figureScale(requested)));
+    const fontPx = figureTextPx(requested);
     /* Captions wrap onto up to three lines when they do not fit beside the letter; the strip is as
        tall as the longest caption in the figure needs, so every row lines up. Past three the last
        line ends in an ellipsis and `cut` marks it, so the estimate and the status can say so — Make
@@ -54,9 +54,12 @@
     const cellPlan = { width: cellWidth, height: cellHeight, dpi: requested.dpi, points: requested.points, textScale: requested.textScale, mm: requested.mm ? requested.mm / columns : undefined };
     /* The optional architecture row spans the figure width under the panels and reads the
        domains of the model on screen. */
+    /* The architecture row's smallest text (domain names outside their boxes) is 9 units: drawn at
+       12/9 of the text scale it prints at the figure's text size, not three quarters of it. */
     const scale = figureScale(cellPlan); const architecture = options.architecture ? architectureModel(activeEntry()) : null;
-    const architectureRow = architecture ? architectureHeight(architecture, scale) + Math.round(24 * scale) : 0;
-    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, scale, width: columns * cellWidth, height: rows * (cellHeight + captionHeight) + architectureRow, cellPlan, shortened };
+    const architectureScale = scale * 12 / 9;
+    const architectureRow = architecture ? architectureHeight(architecture, architectureScale) + Math.round(24 * scale) : 0;
+    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, architectureScale, scale, width: columns * cellWidth, height: rows * (cellHeight + captionHeight) + architectureRow, cellPlan, shortened };
   }
   function shortenedCaptionsNote(layout) {
     return layout.shortened.length ? ' · caption' + (layout.shortened.length === 1 ? ' of panel ' : 's of panels ') + layout.shortened.join(', ') + ' shortened to fit three lines' : '';
@@ -125,14 +128,17 @@
         const x = (index % layout.columns) * layout.cellWidth; const y = Math.floor(index / layout.columns) * (layout.cellHeight + layout.captionHeight);
         /* No corner text in any panel, PNG or SVG: it is a title for one figure, and the PNG printed it
            once per panel while the SVG never had it. */
-        const uri = await renderPublicationImage(null, layout.cellPlan, kind === 'png', false, false);
         const letter = String.fromCharCode(65 + index); const captionLines = layout.captionLines(panels[index]);
-        const wanted = options.legends && legendItems('figure') !== null; const bar = options.legends ? scaleBarSpec(exportViewer, layout.cellPlan, letter) : null;
+        /* The panel's plan says which furniture it carries, so its labels are placed clear of that legend
+           and bar (04 panelLabelPlacement) — the same answer for the PNG and the SVG. */
+        const panelPlan = { ...layout.cellPlan, panel: letter, legend: options.legends && legendItems('figure') !== null, bar: options.legends ? undefined : false };
+        const uri = await renderPublicationImage(null, panelPlan, kind === 'png', false, false);
+        const wanted = panelPlan.legend; const bar = options.legends ? scaleBarSpec(exportViewer, panelPlan, letter) : null;
         const firstLine = y + layout.cellHeight + Math.round(layout.fontPx * 1.1); const lineStep = Math.round(layout.fontPx * 1.3);
         const textX = x + layout.inset + layout.letterWidth;
         if (kind === 'png') {
           context.drawImage(await loadImage(uri), x, y, layout.cellWidth, layout.cellHeight);
-          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted); context.restore();
+          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted, true, letter); context.restore();
           context.fillStyle = palette.ink; context.textBaseline = 'middle';
           if (options.letters) { context.font = '700 ' + Math.round(layout.fontPx * 1.3) + 'px ' + figureFont(); context.fillText(letter, x + layout.inset, firstLine); }
           context.font = '500 ' + layout.fontPx + 'px ' + figureFont();
@@ -140,8 +146,8 @@
         } else {
           parts.push(svgImage(uri, x, y, layout.cellWidth, layout.cellHeight));
           /* The models this panel's image was drawn with (FC-7). */
-          const overlay = overlaySvg(exportViewer, exportShown || new Set(), layout.cellPlan, false);
-          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted) + '</g>');
+          const overlay = overlaySvg(exportViewer, exportShown || new Set(), panelPlan, false);
+          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted, letter) + '</g>');
           if (options.letters) parts.push(svgText(x + layout.inset, firstLine, layout.fontPx * 1.3, 700, letter));
           captionLines.forEach((line, lineIndex) => parts.push(svgText(textX, firstLine + lineIndex * lineStep, layout.fontPx, 500, line)));
         }
@@ -151,8 +157,8 @@
       }
       if (layout.architecture) {
         const top = layout.rows * (layout.cellHeight + layout.captionHeight) + Math.round(12 * layout.scale);
-        if (kind === 'png') drawArchitecture(context, layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.scale, palette);
-        else parts.push(svgArchitecture(layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.scale, palette).markup);
+        if (kind === 'png') drawArchitecture(context, layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette);
+        else parts.push(svgArchitecture(layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette).markup);
       }
       const stem = 'protein-figure-' + panels.length + '-panel' + (panels.length === 1 ? '' : 's');
       if (kind === 'png') downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), layout.requested.dpi), 'image/png', exportFileName(stem, layout.requested, 'png'));
@@ -257,7 +263,7 @@
     measurementRecords.forEach(record => {
       if (!record.points.every(point => point.entryId === entry.id)) return;
       const points = record.points.map(resolvePoint);
-      if (points.some(point => !point)) return;
+      if (points.some(point => !point) || measurementOnHiddenChain(record)) return;
       const color = measurementColor(record); const dashed = record.dashed !== false;
       shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
       if (record.type === 'angle') shapes.push({ kind: 'line', start: xyz(points[1]), end: xyz(points[2]), color: color || '#e11d48', dashed });
@@ -265,10 +271,12 @@
       const position = shiftBy(anchor, record.offset);
       /* A hydrogen bond or salt bridge says what it is in the report, where there is no legend beside
          it: "H-bond · 2.81 Å". Drawn without its value (more than 40 at once), it is the type alone. */
-      const words = record.interaction && !String(record.text || '').trim() ? [polarTypeName(record.interaction, 'short'), record.showValue === false ? '' : measurementText(record)].filter(Boolean).join(' · ') : measurementLabelText(record);
+      /* With its value hidden (more than 40 drawn at once) the line is drawn bare, as on screen and in
+         every export (FA4-4): the report's key names what the line is. */
+      const words = record.interaction && !String(record.text || '').trim() ? (record.showValue === false ? '' : polarTypeName(record.interaction, 'short') + ' · ' + measurementText(record)) : measurementLabelText(record);
       /* A moved label keeps a thin leader back to what it measures, as on screen. */
       if (leaderLength(anchor, position) > leaderMinimum) shapes.push({ kind: 'line', start: xyz(anchor), end: xyz(position), color: color || '#e11d48', dashed: false, width: 1 });
-      shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1 });
+      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1 });
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen' || !record.points.every(point => point.entryId === entry.id)) return;
@@ -431,6 +439,10 @@
          a crystal structure alone was introduced as a prediction. */
       predicted: chosen.some(reportPredicted),
       screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0 })),
+      /* The figure's key for every colour scheme the report offers, with its text starter (FC4-9,
+         FA4-8): the report shows the one for the scheme its own Colors select is on, interaction and
+         distance lines included. */
+      keys: reportFigureKeys(chosen),
       seconds: Number(root.querySelector('#gpv-video-length').value) || 5,
       generated: new Date().toISOString().slice(0, 10),
       version: viewerVersion
@@ -458,6 +470,24 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     announce('HTML report downloaded · ' + chosen.length + ' model' + (chosen.length === 1 ? '' : 's') + ' · ' + formatBytes(blob.size));
+  }
+
+  /* Each scheme's key as the figure would draw it for the report's models: the colour select is set
+     for the reading only (nothing restyles; defaultLegendItems reads the control), and the models are
+     the report's (figureEntries reads exportShown). */
+  function reportFigureKeys(chosen) {
+    const select = root.querySelector('#gpv-color-mode'); const before = select.value; const shownBefore = exportShown;
+    const keys = {};
+    exportShown = new Set(chosen.map(entry => entry.id));
+    try {
+      ['plddt', 'structure', 'chain', 'charge', 'hydrophobicity', 'restype', 'amino', 'ss', 'annotated', 'data', 'spectrum', 'element'].forEach(mode => {
+        if (![...select.options].some(option => option.value === mode)) return;
+        select.value = mode;
+        const legend = legendItems('figure'); if (!legend) return;
+        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line]) => [color, label, line || null]), text: legendKeyText(legend) };
+      });
+    } finally { select.value = before; exportShown = shownBefore; }
+    return keys;
   }
 
   /* The report is a standalone page: no build step, one CDN script, and every
@@ -518,7 +548,7 @@ kbd{font:inherit;padding:0 5px;border:1px solid currentColor;border-radius:4px;f
 <button id='spin'>Spin</button><button id='fit'>Fit</button><button id='fullscreen'>Full screen</button><button id='png'>Download PNG</button><button id='video'>Record video</button>
 </div>
 <div id='caption' hidden></div>
-<div class='legend' id='legend'><span><i class='swatch vlow'></i>&lt;50</span><span><i class='swatch low'></i>50–70</span><span><i class='swatch conf'></i>70–90</span><span><i class='swatch vhigh'></i>≥90</span></div><div class='legend' id='domain-legend' hidden></div>
+<div class='legend' id='legend'><span><i class='swatch vlow'></i>&lt;50</span><span><i class='swatch low'></i>50–70</span><span><i class='swatch conf'></i>70–90</span><span><i class='swatch vhigh'></i>≥90</span></div><div class='legend' id='domain-legend' hidden></div><div class='legend' id='figure-key' hidden></div><p class='meta' id='figure-key-text' hidden></p>
 <div id='view'></div>
 <div id='status'><span id='name'></span><span id='score'></span><span id='model-confidence'></span><span id='position'></span></div>
 <div id='pae-wrap' hidden><canvas id='pae' width='360' height='360' aria-label='Predicted aligned error heatmap'></canvas><div id='pae-detail'>Predicted aligned error (Å)</div></div>
@@ -797,6 +827,27 @@ function dataColorFor(s, a) {
   if (v === undefined) return '#d1d5db';
   return gradientAt(residueDataset.stops, (v - residueDataset.min) / ((residueDataset.max - residueDataset.min) || 1));
 }
+/* The figure's key for the scheme the Colors select is on, as the viewer draws it: squares, dashed or
+   solid lines, ramps; and its text starter under it. The older pLDDT and domain legends give way to it. */
+function refreshFigureKey() {
+  const host = el('figure-key'), text = el('figure-key-text'); if (!host) return;
+  const mode = el('colors').value; const key = (initial.keys || {})[mode];
+  /* pLDDT, annotated domains and per-residue data keep the report's own legends (which follow its
+     panels); the figure key adds the lines drawn on the model there. Every other scheme takes the key. */
+  const own = ['plddt', 'annotated', 'data'].includes(mode);
+  const items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid') : key.items) : [];
+  host.replaceChildren(); host.hidden = !items.length; text.hidden = !key; text.textContent = key ? key.text : '';
+  if (!items.length) return;
+  if (!own) el('legend').hidden = true;
+  const title = document.createElement('strong'); title.textContent = own ? 'Lines' : key.title; host.append(title);
+  items.forEach(([color, label, line]) => {
+    const span = document.createElement('span'); const swatch = document.createElement('i'); swatch.className = 'swatch';
+    if (line === 'ramp') { swatch.style.background = 'linear-gradient(to right,' + color.join(',') + ')'; swatch.style.width = '36px'; }
+    else if (line) { swatch.style.background = 'none'; swatch.style.height = '0'; swatch.style.width = '18px'; swatch.style.borderTop = '3px ' + (line === 'solid' ? 'solid' : 'dashed') + ' ' + color; swatch.dataset.line = line; }
+    else swatch.style.background = color;
+    span.append(swatch, label); host.append(span);
+  });
+}
 function refreshDomainLegend() {
   const host = el('domain-legend'); if (!host) return;
   const mode = el('colors').value; const show = mode === 'annotated' || mode === 'data';
@@ -906,7 +957,7 @@ function guide(i) {
   cameras.forEach((cam, k) => { if (cam && panes[k + 1]) { panes[k + 1].viewer.setView(cam); panes[k + 1].viewer.render(); } });
   if (!cameras.length) syncNow(panes[0]);
   focusPane(panes[0]);
-  el('legend').hidden = el('colors').value !== 'plddt';
+  el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); refreshFigureKey();
   const caption = el('caption'); caption.hidden = false;
   caption.textContent = String.fromCharCode(65 + Number(i)) + ' · ' + v.name + (v.caption ? ' — ' + v.caption : '');
 }
@@ -966,7 +1017,7 @@ el('previous').onclick = () => { stop(); shift(-1); };
 el('next').onclick = () => { stop(); shift(1); };
 el('play').onclick = play;
 el('style').onchange = refreshAll;
-el('colors').onchange = () => { refreshAll(); el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); };
+el('colors').onchange = () => { refreshAll(); el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); refreshFigureKey(); };
 refreshDomainLegend();
 el('hetero').onchange = () => refreshAll();
 el('background').onchange = applyBackground;
@@ -992,6 +1043,7 @@ if (initial.camera && panes[0]) { const own = panes[0].viewer.getView(); panes[0
 syncNow(panes[0]);
 focusPane(panes[0]);
 el('legend').hidden = el('colors').value !== 'plddt';
+refreshFigureKey();
 applyBackground();
 <\/script></main></body></html>`;
   }

@@ -63,12 +63,21 @@
     if (mode === 'fromresidue' && !distanceColourTarget()) colourText = distanceColourCaption();
     const representation = { cartoon: 'Cartoon representation', stick: 'Stick representation', sphere: 'Space-filling representation', line: 'Line representation' }[root.querySelector('#gpv-style').value] || 'Representation';
     const sentences = [];
-    sentences.push((provenance.title ? provenance.title + '. ' : '') + representation + ' of ' + (shown.length ? shown.map(displayName).join(', ') : 'the model') + (provenance.method ? ' predicted with ' + provenance.method : '') + (provenance.source ? ' (' + provenance.source + ')' : '') + ', ' + colourText + '.');
+    sentences.push((provenance.title ? provenance.title + '. ' : '') + representation + ' of ' + (shown.length ? shown.map(displayName).join(', ') : 'the model') + (provenance.method ? (shown.length && shown.every(entry => !reportPredicted(entry)) ? ' determined by ' : ' predicted with ') + provenance.method : '') + (provenance.source ? ' (' + provenance.source + ')' : '') + ', ' + colourText + '.');
     const cut = hideBelow();
     if (cut && shown.some(entry => entry.scores.length)) sentences.push('Residues with pLDDT below ' + cut + ' are not shown.');
     const hetero = root.querySelector('#gpv-hetero').value;
     if (hetero !== 'hide' && shown.some(entry => entry.atoms.some(atom => atom.hetflag && !isWater(atom)))) sentences.push('Ligands and ions are drawn as ' + (hetero === 'sphere' ? 'spheres' : 'sticks') + '; water is omitted.');
     if (alignmentResults.length) sentences.push('Models were superposed on ' + alignmentResults[0].reference + ' by ' + alignmentResults[0].method + (alignmentResults[0].fitRegion ? ', fitting on ' + alignmentResults[0].fitRegion : '') + ' (' + alignmentResults.map(result => result.name + ': ' + result.count + ' Cα pairs, RMSD ' + result.rmsd.toFixed(2) + ' Å' + (result.fitRegion ? '; fitted region ' + result.fitCount + ' Cα, RMSD ' + result.fitRmsd.toFixed(2) + ' Å' : '')).join('; ') + ').');
+    /* A built figure whose panels are coloured differently describes each panel's colouring, not only
+       the one on screen (FC4-17). */
+    const builtPanels = figurePanelsSelected();
+    const panelModes = builtPanels.map(view => view.colorMode || mode);
+    if (builtPanels.length > 1 && new Set(panelModes).size > 1) {
+      const select = root.querySelector('#gpv-color-mode');
+      const schemeName = value => { const option = [...select.options].find(item => item.value === value); return option ? option.textContent.replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase()) : value; };
+      sentences.push('Panels: ' + builtPanels.map((view, index) => String.fromCharCode(65 + index) + ' (' + view.name + ') coloured by ' + schemeName(panelModes[index])).join('; ') + '.');
+    }
     /* A deviation panel in the figure needs its own sentence even when the main view is coloured
        some other way: the reader is looking at colours the surrounding text never explains. */
     if (alignmentResults.length && figurePanelsSelected().some(view => view.colorMode === 'deviation')) sentences.push('One panel is coloured by Cα deviation from ' + alignmentResults[0].reference + ' after superposition — the distance between each residue’s Cα and the one the alignment pairs it with — in five bands (<1 Å blue, 1–2 Å green, 2–4 Å yellow, 4–8 Å orange, ≥8 Å red; unmatched residues grey), so a residue’s colour is how far it moved.');

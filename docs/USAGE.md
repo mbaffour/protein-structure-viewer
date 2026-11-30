@@ -590,10 +590,14 @@ right, up, down — and the offset is stored in model coordinates, so the label 
 when the model rotates. Callouts also take a leader length in Å. **Reset** puts a label back.
 
 **pLDDT profile.** **pLDDT profile SVG** and **pLDDT profile PNG** (Confidence tab) plot per-residue
-confidence for every displayed model that carries pLDDT — one panel per chain, one line per model in
-the model's colour, the four confidence bands shaded behind, residue numbers along the axis, and a
-legend of model names. The figure title comes from *Provenance*. The SVG is fully editable; the PNG is
-rendered at twice the nominal size. Up to eight models and twelve chains are plotted.
+confidence for every displayed model that carries pLDDT — in the synchronized multi-view, every
+panel's model too — one panel per chain, one line per model in the model's colour, the four confidence
+bands shaded behind, residue numbers along the axis, and above them a key drawn by the figure legend's
+own drawer: every model's line under its full name and the bands in the tint they are shaded. Both
+follow the Publish plan: the chosen width, dpi (written into the PNG) and font, with every piece of
+text at the chosen point size. Up to eight models and twelve chains are plotted. **Download PAE PNG**
+writes the PAE heat map as a figure at the same plan: residue ticks and titles on both axes (the chains
+named), chain boundaries, and a colour bar from 0 to its maximum in Å.
 
 **Ligand sites.** With a model that carries ligands or ions shown, choose a contact cutoff (default
 4.5 Å) and press **Analyse ligand sites**. Each ligand or ion group gets a row: its atom count, the
@@ -878,8 +882,13 @@ family alignment, so read the coverage first: a column supported by eleven seque
 114 mm, 178 mm double column, or a custom width), an aspect ratio, a resolution of 300 or 600 dpi,
 and a text size in points — and **Pixels**, a fixed size times a supersampling factor. In print mode
 the estimate line gives the pixel dimensions and the physical size, the PNG carries its dpi in the
-file (a `pHYs` chunk, which is what journal figure checkers read), and every residue label, callout,
-measurement value, legend and caption is drawn so its text prints at the chosen point size. The
+file (a `pHYs` chunk, which is what journal figure checkers read), and the chosen point size is the
+size of the figure's own text: the legend, the scale-bar label, panel captions (letters are 1.3 × it),
+measurement values, and the axis and key text of every chart (pLDDT and RMSF profiles, PAE heat map,
+RMSD matrix, contact map, architecture bar) — rounded up, never down, so an "8 pt" figure has nothing
+at 7.9 pt. Residue labels and annotations keep their own size control (a label of size 12 prints at the
+chosen size, size 10 at 10/12 of it), and the estimate line states what the labels print at
+(`labels 6.7–8 pt`); the checklist names any text that prints below the chosen size. The
 **figure font** (Arial/Helvetica by default, Times, or the system font) applies to all of them and to
 SVG text. **Figure format → TIFF** makes the download button write a baseline uncompressed RGBA TIFF
 with the resolution set instead of a PNG; it is large (about 4 bytes per pixel) but it is what some
@@ -909,8 +918,9 @@ download remains.
 per-residue Cα root-mean-square fluctuation across the aligned models — the quantity *Model agreement*
 colouring paints — as one panel per chain: residue number along the bottom, RMSF in ångströms up the
 side, the agreement bands as pale stripes behind the trace so the stretches the models agree on are
-read at a glance, and the y-axis ceiling set just above the largest value. The SVG is editable text
-and paths; the PNG is rendered at the output width and resolution. The same plot can be ticked into the
+read at a glance, and the y-axis ceiling set just above the largest value, with the trace and the bands
+keyed above it. The SVG and the PNG follow the Publish plan — width, dpi and font, text at the chosen
+point size. The same plot can be ticked into the
 composite figure as the ensemble counterpart of the pLDDT profile.
 
 **Pairwise RMSD matrix.** **Compute matrix** under *Pairwise RMSD* superposes every shown model onto
@@ -1095,13 +1105,24 @@ neighbourhood, the panel is named **Sites** and captioned with the set readout, 
 on exports: any of the four corners, or stacked as a column down the **left** or **right** side, which
 is what a tall single-panel figure usually wants. It applies to the publication PNG and TIFF, the figure
 SVG, each panel of a figure built from saved views, and the composite figure, and it is part of the
-scene. Wherever the legend and the scale bar would meet, the bar is lifted clear; a legend too wide for
-the figure is shrunk, to 55 % of the figure's text size at most, and a legend that still does not fit —
-many bands or chains in the narrow panel of a multi-panel figure, or a single-column figure — wraps onto
-as many rows as it needs rather than running off the edge, so the box grows taller but never wider than
-the panel. An entry with no room even on a row of its own has its label cut with an ellipsis, which is
-at least visible and deliberate; rename it shorter under *Figure labels* if that matters. The PNG and
-the SVG wrap identically.
+scene. Wherever the legend and the scale bar would meet, the bar is lifted clear. Since 2.53.0 a legend is
+never shrunk: it prints at the chosen text size like the rest of the figure's text, and a legend too wide
+for the figure — many bands or chains in the narrow panel of a multi-panel figure, or a single-column
+figure — wraps onto as many rows as it needs, so the box grows taller but never wider than the panel; a
+stack down one side too tall for the panel goes along the bottom. An entry with no room even on a row of
+its own has its label cut with an ellipsis. When a legend still cuts a label, or takes more than half its
+panel's height, the export's status line and the checklist say which panel — widen the figure, move the
+legend to the bottom, or rename entries shorter under *Figure labels*. The PNG and the SVG wrap
+identically.
+
+**Nothing under the legend.** At print size every residue label and measurement value is placed for the
+panel it prints in: the legend's box, the scale bar's box and the frame's edge are occupied, so no label
+or value prints under the key or half off the figure, and a pile of labels (the values of a dozen
+hydrogen bonds at an interface) spreads into the free space around it — down, up, sideways — each with a
+leader back to what it names, rather than a column. A compared position's label keeps off its own side
+chain. A label you dragged keeps its place unless the furniture covers it. The placement is the
+figure's alone: the labels on screen do not move. Labels that still could not be placed clear are
+counted in the status line.
 
 **Domain labels and the architecture bar.** With domains defined (Annotate → Domains) or found
 (Confidence → PAE domains), **Label domains** writes each domain's name on the structure: one residue
@@ -1182,11 +1203,14 @@ background — a transparent figure gives a transparent key. It writes the forma
 format** (PNG and TIFF with the resolution, PDF at its physical size, JPEG, WebP), named
 `<figure title>-legend-key.png` (`protein-figure-legend-key.png` without a title). **Download legend key
 SVG** writes the same key with editable text. The key is drawn by the code that draws the legend on
-every exported figure, so the two match swatch for swatch and letter for letter, with two differences.
-The key is always a single row wrapping at its own width — the figure's width, or 1200 px of
-screen-size text if that is narrower — where the figure's legend may be shrunk to fit a panel or
-stacked down a side. On a transparent background the key has no panel behind it, where the figure's
-legend keeps its light panel to stay legible over the molecule. The box under the buttons
+every exported figure, from the same layout — the same text size, the same width to wrap in, the same row
+or stack — so the key and the figure's legend are one drawing, swatch for swatch, row for row and at one
+type size. The one difference: on a transparent background the key has no panel behind it, where the
+figure's legend keeps its light panel to stay legible over the molecule. A line drawn on the model is
+keyed as a line — hydrogen bonds and salt bridges, and plain distances and angles (`Distance (crimson,
+dashed line)`); a ramp (the sequence spectrum, N → C) as a bar; residue-type colouring names only the
+classes the shown polymers have, amino-acid colouring the residues present (one entry per colour); a
+faded chain or model is keyed in the tint it is drawn in. The box under the buttons
 says the same key in words, ready to paste into the figure legend and edit — `Model: model_a (purple);
 model_b (cyan); model_c (orange).` or `pLDDT: <50 (orange); 50–70 (yellow); 70–90 (light blue); ≥90
 (dark blue).` Each colour is named by the nearest of a few dozen colour words measured perceptually
@@ -1194,11 +1218,20 @@ model_b (cyan); model_c (orange).` or `pLDDT: <50 (orange); 50–70 (yellow); 70
 key that stops at `+N more` is written out in full. **Copy legend text** copies it. The image, the SVG
 and the text are drawn at the moment you ask, so they follow the colour scheme, the models shown, their
 colours and the Figure labels — there is no stored copy to go stale. A colour scheme with nothing to
-name (element colouring, a single model in its own colour, amino-acid colours) greys the buttons out
-and the box says why. **Download all views (ZIP)** puts the key in the ZIP as `legend-key.png` and
-`legend-key.svg` — one pair per distinct key, named after the first view that uses it, when views are
-coloured differently. The figure builder and the composite figure draw each panel's legend from the same
-key, so they need no separate file.
+name (element colouring, a single model in its own colour) greys the buttons out and the box says why.
+**Download all views (ZIP)** puts the key in the ZIP as `legend-key.png` and `legend-key.svg` — one pair
+per distinct key, named after the first view that uses it, when views are coloured differently. The
+**Colour legend on exports** switch (place on figure), **Legend position** and **Edit figure labels**
+sit with the key's buttons and its text box.
+
+**Figure keys for multi-panel figures.** The built figure (**Download figure key**), the composite
+(**Download composite key**), the comparison (**Download comparison key**) and the per-model figure
+(**Download per-model key**) each have a key of their own, worked out when you press it from the panels
+as they are then: one image with a block per distinct key, headed by the letters of the panels it
+applies to (`Panels B, C`), each drawn exactly as that panel's legend — the 3D views' colours, the PAE
+and RMSD scales as ramps, the profiles' model lines and shaded bands, the domains of the architecture
+bar. One ZIP holds it in the **Figure format**, as SVG, and as `…-legend-text.txt`, a text starter per
+panel (`Panel A — Chain: A (blue); …`).
 
 **Video.** Record a 5, 10, or 15 second WebM of the structure spinning. Chrome and Firefox support
 this; Safari does not, and the viewer will say so.
@@ -1224,7 +1257,7 @@ size, puts the letter and caption in a strip under each cell, and writes the res
 file; **Download built figure SVG** does the same with vector captions, labels, legends and scale bars.
 A corner title (Annotate → screen text) belongs to one figure and is printed in no panel of a built
 figure, PNG or SVG; add it as a caption or in the layout program. A legend placed down one side of a
-panel shrinks to fit the panel's height and, if it still cannot, goes along the bottom.
+panel that is too tall for it goes along the bottom, at the same text size.
 A caption wraps onto up to three lines; one longer than that ends in an ellipsis, and the estimate
 line and the download's status say which panel's caption was shortened.
 The cells share the aspect ratio set under *Output* and are sized so the whole figure is exactly the
@@ -1258,7 +1291,11 @@ every panel forward and backward or cycle automatically, spin and fit them toget
 background and the colour scheme (including residue charge, hydrophobicity, residue type, amino acid
 and secondary structure), show ligands as sticks or spheres or hide them, follow your guided views,
 read pLDDT and PAE for the focused panel, and export a stitched lettered PNG or a composite video of
-their own. Chains you hid stay hidden in the report. Under every panel a sequence strip shows the model's
+their own. Chains you hid stay hidden in the report, and so do measurements with an end on one. The
+report shows the figure's colour key for the scheme its own colour select is on — the same entries,
+swatches and lines as the figure's legend, hydrogen bonds, salt bridges and distances named — with the
+key's text starter under it. A hydrogen bond or salt bridge whose value is hidden (more than 40 drawn at
+once) is a bare line in the report, as everywhere else. Under every panel a sequence strip shows the model's
 residues in the panel's colour scheme, one row per chain, hidden chains dimmed: hover to read chain,
 residue and pLDDT, click to zoom that panel to the residue. The report reads residues as the viewer
 does: insertion codes from an mmCIF file (100, 100A and 100B are three residues), and a modified
@@ -1395,21 +1432,28 @@ model, the **pLDDT profile** of the displayed models, and the **contact or dista
 been computed in the Compare tab. Each panel is rendered fresh at output resolution, never scaled up
 from the screen, and carries a caption; the file carries its resolution. The pLDDT and RMSF profiles
 are laid out at the size of their cell with their axis text at the chosen point size, and the PAE
-heatmap has a colour bar from 0 to its maximum in Å. Every caption, panel letter, panel A's legend and
-the labels of the contact map, RMSD matrix and architecture bar print at the chosen text size; captions
+heatmap has a colour bar from 0 to its maximum in Å. Every caption, panel letter, panel A's legend, the profiles' keys (the RMSF profile keeps its band key,
+the pLDDT profile names every model it plots, and its caption names any shown model without pLDDT) and
+the labels of the contact map, RMSD matrix (the medoid marked ★) and architecture bar print at the
+chosen text size. Panel A names every model it shows and gives its legend a band of its own under the
+molecule, which is drawn with the screen's camera in the rest of the cell; captions
 wrap onto up to three lines, and a chart that cannot hold its text in its cell makes its row taller
 (the status says so) rather than shrinking the text. At a print size the figure is the width chosen,
 however many columns (the status gives the printed width); a pixel export keeps each cell at least
 300 px wide. Choose one, two or three
-columns. Panels that are not available for the current model are greyed out with the reason in their
-tooltip. The result is the confidence figure most AlphaFold papers need, assembled in one step; open
+columns. Panels that are not available for the current model are greyed out and unticked, with the
+reason in their tooltip, and come back as you left them when they become available; the pLDDT profile
+starts ticked only when every shown model carries pLDDT. The result is the confidence figure most AlphaFold papers need, assembled in one step; open
 it in Illustrator or Inkscape for the final layout if the journal needs a different arrangement.
 
 ## Publication checklist
 
 At the foot of the Publish tab. The viewer reads its own settings and lists, with a tick, a warning
 or a note, what a journal's figure guide or a careful reviewer would raise: a pixel export that
-carries no physical size; resolution below 300 dpi; text under 7 pt at the printed width; chain,
+carries no physical size; resolution below 300 dpi; text under 7 pt at the printed width, and any text
+that prints below the chosen size (it ticks "Text 8 pt" only when nothing in the figure is smaller, and
+names what is — `residue labels at 6.7 pt (size 10)`); a legend that cannot fit its panel at the text
+size; chain,
 entity or domain colours that are not colour-blind safe; a colour scheme whose legend is switched
 off; a scale bar in perspective projection, where its length depends on depth; a scale bar the last export
 had to leave out of a panel because it did not fit there (the export's status names the panel; choose a
