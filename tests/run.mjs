@@ -8904,6 +8904,11 @@ await step('the legend sits where the figure asks: a bottom row, or a stack down
   await tab('appearance'); const mode = await page.inputValue('#gpv-color-mode');
   await page.selectOption('#gpv-color-mode', 'plddt'); await page.waitForTimeout(400);
   await tab('publish');
+  /* At 178 mm, whatever size earlier steps left: a stack down one side taller than the panel goes
+     along the bottom instead (that is the rule, and USAGE says so), and with the two highlight rows
+     the key has carried since 2.53.0 an 85 mm panel is too short for the eight-row stack. */
+  const sizeBefore = { mode: await page.inputValue('#gpv-export-mode'), width: await page.inputValue('#gpv-print-width') };
+  await page.selectOption('#gpv-export-mode', 'print'); await page.selectOption('#gpv-print-width', '178'); await page.waitForTimeout(300);
   const legendOf = async () => {
     const download = page.waitForEvent('download', { timeout: 120000 }); await page.click('#gpv-svg');
     const svg = await readFile(await (await download).path(), 'utf8');
@@ -8924,6 +8929,9 @@ await step('the legend sits where the figure asks: a bottom row, or a stack down
   const scene = await page.evaluate(() => window.__viewerDebug.sceneSettings().legendPosition);
   if (scene !== 'right') throw new Error('the scene does not carry the legend position: ' + scene);
   await page.selectOption('#gpv-legend-position', 'bottom-left'); await page.waitForTimeout(200);
+  await page.selectOption('#gpv-print-width', sizeBefore.width); await page.selectOption('#gpv-export-mode', sizeBefore.mode); await page.waitForTimeout(200);
+  const sizeAfter = { mode: await page.inputValue('#gpv-export-mode'), width: await page.inputValue('#gpv-print-width') };
+  if (JSON.stringify(sizeAfter) !== JSON.stringify(sizeBefore)) throw new Error('the export size was not put back: ' + JSON.stringify(sizeAfter) + ' against ' + JSON.stringify(sizeBefore));
   await tab('appearance'); await page.selectOption('#gpv-color-mode', mode); await page.waitForTimeout(300); await tab('publish');
   console.log('       ' + (bottom.headings ? (1 + bottom.headings) + ' rows (the scheme, ' + bottom.headings + ' heading' + (bottom.headings === 1 ? '' : 's') + ') from y ' : 'one row at y ') + bottom.rows[0].toFixed(0) + ' · stacked over ' + side.rows.length + ' rows on the right');
 });
