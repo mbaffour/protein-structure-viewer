@@ -10909,7 +10909,11 @@ html>body{padding:0}</style>
     [['#gpv-composite-pae', available.pae], ['#gpv-composite-profile', available.profile], ['#gpv-composite-contacts', available.contacts], ['#gpv-composite-architecture', available.architecture], ['#gpv-composite-matrix', available.matrix], ['#gpv-composite-rmsf', available.rmsf]].forEach(([selector, ok]) => {
       const control = root.querySelector(selector);
       if (!control.dataset.wishBound) {
-        control.dataset.wishBound = '1'; control.dataset.wish = String(control.checked);
+        /* The wish starts from the markup's own tick, not from what the box shows now: Firefox puts
+           form controls back as they were across a reload, and a switch that showed unticked only
+           because its panel could not be drawn then came back as "the user unticked this" — the
+           composite silently lost its contact map. */
+        control.dataset.wishBound = '1'; control.dataset.wish = String(control.defaultChecked);
         control.addEventListener('change', () => { control.dataset.wish = String(control.checked); control.dataset.touched = '1'; });
       }
       let wish = control.dataset.wish === 'true';

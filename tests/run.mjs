@@ -641,6 +641,11 @@ await step('the composite figure stitches the 3D view, the pLDDT profile and the
   await tab('publish'); await page.selectOption('#gpv-export-mode', 'print'); await page.selectOption('#gpv-print-width', '178'); await page.waitForTimeout(400);
   const controls = await page.evaluate(() => ({ profile: document.querySelector('#gpv-composite-profile').disabled, contacts: document.querySelector('#gpv-composite-contacts').disabled, button: document.querySelector('#gpv-composite').disabled }));
   if (controls.profile || controls.contacts || controls.button) throw new Error(JSON.stringify(controls));
+  /* Both switches are ticked in the markup and nobody has touched them. Earlier steps reload the
+     page while the contact map cannot be drawn, and Firefox restores form controls across a reload:
+     the switch must not come back as a choice to leave the panel out (2.53.0). */
+  const ticked = await page.evaluate(() => ({ profile: document.querySelector('#gpv-composite-profile').checked, contacts: document.querySelector('#gpv-composite-contacts').checked }));
+  if (!ticked.profile || !ticked.contacts) throw new Error('a composite switch lost its tick: ' + JSON.stringify(ticked));
   const download = page.waitForEvent('download', { timeout: 180000 }); await page.click('#gpv-composite');
   const png = await readFile(await (await download).path());
   const width = png.readUInt32BE(16); const height = png.readUInt32BE(20);
@@ -7696,7 +7701,10 @@ await step('figure labels rename the legend on screen, in the SVG, in the legend
   if (await page.locator('[data-gpv-panel="publish"]').isHidden()) throw new Error('the legend button did not open the Publish tab');
   if (await page.locator('#gpv-labels-wrap').isHidden()) throw new Error('the labels editor is hidden');
   const defaults = await page.locator('#gpv-labels-rows th').allTextContents();
-  if (defaults.length !== 3 || !/PAE domains \(heuristic\)/.test(defaults[0]) || defaults[1].trim() !== 'D1' || defaults[2].trim() !== 'D2') throw new Error('rows: ' + JSON.stringify(defaults));
+  /* The scheme's own rows come first. Since 2.53.0 the legend also names the residues an earlier
+     step highlighted or coloured (the domain step before this one highlights both domains), so
+     anything after the three scheme rows has to be one of those blocks under its heading. */
+  if (defaults.length < 3 || !/PAE domains \(heuristic\)/.test(defaults[0]) || defaults[1].trim() !== 'D1' || defaults[2].trim() !== 'D2' || (defaults.length > 3 && !/^(Coloured|Highlighted)$/.test(defaults[3].trim()))) throw new Error('rows: ' + JSON.stringify(defaults));
   await page.fill('#gpv-labels-rows input[data-gpv-label-key="domain|title"]', 'Lobes');
   await page.fill('#gpv-labels-rows input[data-gpv-label-key="domain|D1"]', 'N-lobe'); await page.locator('#gpv-labels-rows input[data-gpv-label-key="domain|D1"]').blur(); await page.waitForTimeout(300);
   const legend = (await page.locator('#gpv-plddt-legend').textContent()) || '';
@@ -8902,11 +8910,13 @@ await step('the legend sits where the figure asks: a bottom row, or a stack down
     const group = (svg.match(/<g id="legend">[\s\S]*?<\/g>/) || [''])[0];
     if (!group) throw new Error('the SVG carries no legend group');
     const rows = [...new Set([...group.matchAll(/<text[^>]*\sy="([-\d.]+)"/g)].map(match => Number(match[1])))];
-    return { rows, x: Number((group.match(/<rect x="([-\d.]+)"/) || [])[1]) };
+    /* Highlighted and coloured residues (2.53.0) are listed under a heading of their own, and each
+       heading starts a row: the scheme stays one row, plus one per heading drawn. */
+    return { rows, headings: (group.match(/>(Coloured|Highlighted)</g) || []).length, x: Number((group.match(/<rect x="([-\d.]+)"/) || [])[1]) };
   };
   await page.selectOption('#gpv-legend-position', 'bottom-left'); await page.waitForTimeout(200);
   const bottom = await legendOf();
-  if (bottom.rows.length !== 1) throw new Error('the bottom legend is not a single row: ' + JSON.stringify(bottom.rows));
+  if (bottom.rows.length !== 1 + bottom.headings) throw new Error('the bottom legend is not one row for the scheme and one per heading (' + bottom.headings + '): ' + JSON.stringify(bottom.rows));
   await page.selectOption('#gpv-legend-position', 'right'); await page.waitForTimeout(200);
   const side = await legendOf();
   if (side.rows.length < 3) throw new Error('the side legend did not stack: ' + JSON.stringify(side.rows));
@@ -8915,7 +8925,7 @@ await step('the legend sits where the figure asks: a bottom row, or a stack down
   if (scene !== 'right') throw new Error('the scene does not carry the legend position: ' + scene);
   await page.selectOption('#gpv-legend-position', 'bottom-left'); await page.waitForTimeout(200);
   await tab('appearance'); await page.selectOption('#gpv-color-mode', mode); await page.waitForTimeout(300); await tab('publish');
-  console.log('       one row at y ' + bottom.rows[0].toFixed(0) + ' · stacked over ' + side.rows.length + ' rows on the right');
+  console.log('       ' + (bottom.headings ? (1 + bottom.headings) + ' rows (the scheme, ' + bottom.headings + ' heading' + (bottom.headings === 1 ? '' : 's') + ') from y ' : 'one row at y ') + bottom.rows[0].toFixed(0) + ' · stacked over ' + side.rows.length + ' rows on the right');
 });
 await step('a scale bar of known length appears in the figure SVG', async () => {
   await page.selectOption('#gpv-image-format', 'png'); await page.waitForTimeout(150);

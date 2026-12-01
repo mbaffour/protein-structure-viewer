@@ -270,8 +270,9 @@ models"), and an ensemble's model reads "2k39.pdb · model 3", not
 - **The composite figure.** Panel A names every model it shows and keeps its legend in a band of its own
   clear of the molecule; the pLDDT profile panel keys every model and its caption names shown models
   without pLDDT; the RMSF panel keeps its band key; the matrix panel marks the medoid ★; switches that
-  cannot be drawn show unticked (and come back as left), and the pLDDT profile starts ticked only when
-  every shown model has pLDDT.
+  cannot be drawn show unticked (and come back as left — also after a reload in Firefox, which restores
+  form controls and so brought the contact map switch back unticked), and the pLDDT profile starts
+  ticked only when every shown model has pLDDT.
 - **Compare.** *Use medoid as reference* is disabled and reset together with the matrix when the shown
   models change, and the matrix state line says why it was cleared. Go to on a nucleotide lands on its
   C1′, so the readout and the residue marker report one atom's pLDDT.
