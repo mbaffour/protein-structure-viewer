@@ -8,7 +8,10 @@
     '#gpv-position-figure-deviation', '#gpv-ipsae-pae', '#gpv-ipsae-dist',
     /* Depth cueing, the surface, the Okabe–Ito palette, Low confidence and the legend on exports: USAGE
        promised these were remembered and they came back at their defaults. */
-    '#gpv-fog', '#gpv-surface', '#gpv-safe-palette', '#gpv-hide-below', '#gpv-export-legend'
+    '#gpv-fog', '#gpv-surface', '#gpv-safe-palette', '#gpv-hide-below', '#gpv-export-legend',
+    /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen; and the Action of a
+       selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
+    '#gpv-interface-histidine', '#gpv-selection-action'
   ];
 
   function savePreferences() {
@@ -261,6 +264,7 @@
     updateStatus('Residue labels cleared');
   });
   root.querySelector('#gpv-add-selection').addEventListener('click', addSelection);
+  root.querySelector('#gpv-selection-action').addEventListener('change', relabelHighlightButtons);
   root.querySelector('#gpv-selection-range').addEventListener('keydown', event => { if (event.key === 'Enter') addSelection(); });
   root.querySelector('#gpv-clear-selections').addEventListener('click', () => { if (selectionRecords.length) remember('clearing selections'); selectionRecords = []; renderSelectionList(); applyStyle(); updateStatus('Selections cleared'); });
   root.querySelector('#gpv-measure').addEventListener('click', toggleMeasurement);
@@ -302,8 +306,8 @@
   root.querySelector('#gpv-report-offline').addEventListener('change', updateReportEstimate);
   root.querySelector('#gpv-confidence-csv').addEventListener('click', downloadConfidenceCsv);
   root.querySelector('#gpv-profile-svg').addEventListener('click', downloadProfileSvg);
-  root.querySelector('#gpv-rmsf-svg').addEventListener('click', downloadRmsfProfileSvg);
-  root.querySelector('#gpv-rmsf-png').addEventListener('click', () => { downloadRmsfProfilePng().catch(error => announce('Could not render the RMSF profile: ' + error.message, 'error')); });
+  root.querySelector('#gpv-rmsf-svg').addEventListener('click', () => { downloadChartFigure('rmsf', true); });
+  root.querySelector('#gpv-rmsf-png').addEventListener('click', () => { downloadChartFigure('rmsf', false).catch(error => announce('Could not render the RMSF profile: ' + error.message, 'error')); });
   root.querySelector('#gpv-profile-png').addEventListener('click', () => { downloadProfilePng().catch(error => announce('Could not render the profile: ' + error.message, 'error')); });
   root.querySelector('#gpv-hide-below').addEventListener('change', () => { applyStyle(); updateStatus(hideBelow() ? 'Residues with pLDDT below ' + hideBelow() + ' hidden in the viewer, panels and exports' : 'Every residue shown'); });
   root.querySelector('#gpv-color-mode').addEventListener('change', () => {
@@ -311,17 +315,13 @@
     if (mode === 'deviation' && !alignmentResults.length) announce('Deviation colouring stays grey until you align: Compare → Align visible');
     if (mode === 'agreement' && !ensembleSpread) announce('Model agreement stays grey until you align: Compare → Align visible');
     if (mode === 'fromresidue' && !distanceColourTarget()) announce(distanceColourHint + ' — distance colouring stays grey until a residue is selected');
+    /* Okabe–Ito's eight colours repeat past eight entities or chains: say how many share one (08). */
+    const repeats = paletteRepeatNote(); if (repeats) announce(repeats);
   });
   root.querySelector('#gpv-interface-run').addEventListener('click', analyseInterfaces);
   root.querySelector('#gpv-interface-csv').addEventListener('click', downloadInterfaceCsv);
   root.querySelector('#gpv-interface-cutoff').addEventListener('input', () => { root.querySelector('#gpv-interface-cutoff-value').textContent = Number(root.querySelector('#gpv-interface-cutoff').value).toFixed(1) + ' Å'; });
-  root.querySelector('#gpv-pae-png').addEventListener('click', () => {
-    const link = document.createElement('a');
-    link.href = root.querySelector('#gpv-pae').toDataURL('image/png');
-    link.download = 'predicted-aligned-error.png';
-    link.click();
-    updateStatus('PAE heatmap PNG downloaded');
-  });
+  root.querySelector('#gpv-pae-png').addEventListener('click', () => { downloadPaeFigure().catch(error => announce('Could not render the PAE figure: ' + error.message, 'error')); });
   root.querySelector('#gpv-save-scene').addEventListener('click', saveScene);
   root.querySelector('#gpv-save-session').addEventListener('click', downloadSessionFile);
   root.querySelector('#gpv-model-panels').addEventListener('click', downloadModelPanels);

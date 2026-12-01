@@ -9,7 +9,7 @@
    the residue set within <cutoff> Å of <chain>, the inter-chain contact map and the full Cα–Cα distance
    matrix of the same chain pair and of its first chain against itself, every residue's contacts on that
    first chain with their closest atom pairs and the distance from three of its residues to every residue
-   (2.51.0), and the
+   (2.51.0), the hydrogen bonds and salt bridges of that chain pair (2.53.0), and the
    buried surface area of the chain interfaces (Shrake–Rupley, against Bio.PDB.SASA). Exits non-zero when any value disagrees beyond
    the tolerances below. Requires the suite's node_modules and vendor/ (run npm test once). */
 import { chromium } from 'playwright';
@@ -187,6 +187,27 @@ if (reference.residue_contacts) {
   }
 }
 
+/* hydrogen bonds and salt bridges on model 0 (added 2.53.0): the viewer's list for the contact-map chain
+   pair (__viewerDebug.polarInteractions, histidine neutral — the definitions in VALIDATION.md) against
+   the Biopython implementation in reference.py: the same atom pairs (in either order) for each kind, and
+   the distances to 0.005 Å. */
+if (reference.interactions) {
+  const ri = reference.interactions;
+  const seen = await page.evaluate(([a, b]) => { const d = window.__viewerDebug; const entry = d.entries().find(item => /_model_0\./.test(item.name)); return entry ? d.polarInteractions(entry.id, a, b, false) : null; }, ri.chains);
+  const label = 'interactions ' + ri.chains.join('–');
+  if (!seen) { rows.push({ label, viewer: NaN, reference: ri.hbonds.length + ri.salt_bridges.length, delta: NaN, ok: false }); failed += 1; }
+  else {
+    const keyed = list => new Map(list.map(row => [[row[0] + '|' + row[1] + '|' + row[2], row[3] + '|' + row[4] + '|' + row[5]].sort().join(' ~ '), row[6]]));
+    [['hbonds', 'hydrogen bonds'], ['salt_bridges', 'salt bridges']].forEach(([kind, words]) => {
+      const mine = keyed(seen[kind]); const theirs = keyed(ri[kind]);
+      const same = mine.size === theirs.size && [...theirs.keys()].every(key => mine.has(key));
+      rows.push({ label: label + ' · ' + words + ' (atom-pair set)', viewer: mine.size, reference: theirs.size, delta: same ? 0 : NaN, ok: same }); if (!same) failed += 1;
+      let worst = 0; theirs.forEach((d, key) => { if (mine.has(key)) worst = Math.max(worst, Math.abs(mine.get(key) - d)); });
+      check(label + ' · ' + words + ' · largest distance difference (Å)', worst, 0, 0.005);
+    });
+  }
+}
+
 /* buried surface area of the chain interfaces on model 0 (Confidence tab → Interfaces).
    Shrake–Rupley is a sampling method: the viewer's 92 golden-spiral points and Biopython's 92 points
    are different quasi-uniform sets, so the two agree only to the sampling error of the point count.
@@ -269,7 +290,10 @@ for (const msa of (reference.msa || [])) {
   await page.setChecked('#gpv-msa-weights', true);
 }
 
-/* Kabsch superposition of every model onto model 0 and per-residue RMSF */
+/* Kabsch superposition of every model onto model 0 and per-residue RMSF — a run of one model has
+   nothing to superpose (Align visible stays disabled), so those comparisons are skipped and said so. */
+if (expected < 2) console.log('  note: one model in this folder — RMSD and RMSF need two or more, so they are not compared');
+else {
 await page.click('[data-gpv-tab="compare"]');
 await page.selectOption('#gpv-alignment-mode', 'identifier');
 await page.evaluate(() => { const entry = window.__viewerDebug.entries().find(item => /_model_0\./.test(item.name)); const select = document.querySelector('#gpv-reference'); select.value = String(entry.id); select.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -285,8 +309,9 @@ if (spread) {
   const lookup = new Map(spread.entries);
   Object.entries(reference.rmsf.sample).forEach(([tag, value]) => check('RMSF ' + tag.replace('|', ':') + ' (Å)', lookup.get(tag), value, tolerance.rmsf));
 } else { rows.push({ label: 'RMSF', viewer: NaN, reference: reference.rmsf.count, delta: NaN, ok: false }); failed += 1; }
+}
 
-/* mean Cα pLDDT per model — after alignment, which parses every model of an archive (they load lazily) */
+/* mean Cα pLDDT per model — after alignment, which parses every model of an archive (they load lazily; one model is parsed already) */
 const plddt = await page.evaluate(() => window.__viewerDebug.entries().map(entry => ({ name: entry.name, mean: entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length, atoms: entry.atoms ? entry.atoms.length : 0, pae: entry.confidence && entry.confidence.pae ? entry.confidence.pae.length : 0 })));
 plddt.forEach(item => { const index = modelIndex(item.name); if (Number.isFinite(index) && reference.plddt_mean_ca[index] !== undefined) check('mean Cα pLDDT · model ' + index, item.mean, reference.plddt_mean_ca[index], tolerance.plddt); });
 console.log('PAE matrices attached: ' + plddt.map(item => item.pae).join(', '));

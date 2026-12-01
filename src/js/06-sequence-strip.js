@@ -47,7 +47,11 @@
     return sequenceEntries()[0] || null;
   }
 
-  function sequenceColor(entry, atom) {
+  /* `paint`: the model's Colour residues lookup (03 paintLookup), built once by a caller that colours a
+     whole row; a painted residue's cell is its record's colour, as its ribbon is. */
+  function sequenceColor(entry, atom, paint = paintLookup(entry)) {
+    const painted = paint ? paint(atom) : undefined;
+    if (painted) return painted;
     const mode = root.querySelector('#gpv-color-mode').value;
     if (mode === 'chain') return chainColor(atom.chain);
     if (mode === 'entity') return entityColor(entry, atom);
@@ -62,8 +66,10 @@
     return entry.scores.length ? plddtColor(Number(atom.b || 0)) : entry.color;
   }
 
+  /* The hint names the residue, so its pLDDT is the residue's confidence atom's — a nucleotide's C1′,
+     not the P its strip cell stands for (J3-2), as Composition, the FASTA and the profile read it. */
   function describeResidue(entry, atom) {
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + Number(atom.b).toFixed(1) : '';
+    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + residueConfidence(entry, atom).toFixed(1) : '';
     return residueName(atom, 'prose') + confidence;
   }
 
@@ -80,9 +86,10 @@
       .forEach(record => (Array.isArray(record.icodes) ? selectionResidueKeys(record) : record.residues.map(resi => 'any|' + resi)).forEach(key => highlighted.set(key, record.color)));
     const threshold = entry.scores.length ? hideBelow() : 0;
     const chainHidden = (entry.hiddenChains || []).includes(row.chain);
+    const paint = paintLookup(entry);
     row.residues.forEach((atom, index) => {
       const x = index * cell;
-      context.fillStyle = sequenceColor(entry, atom);
+      context.fillStyle = sequenceColor(entry, atom, paint);
       context.globalAlpha = chainHidden || (threshold && Number(atom.b) < threshold) ? 0.22 : 1;
       context.fillRect(x, 4, Math.max(0.5, cell - gap), 12);
       context.globalAlpha = 1;
@@ -90,7 +97,7 @@
       const mark = highlighted.get(residueNumber(atom)) || highlighted.get('any|' + atom.resi);
       if (mark) { context.fillStyle = mark; context.fillRect(x, 18, Math.max(0.5, cell - gap), 3); }
       if (cell >= 9) {
-        const fill = sequenceColor(entry, atom);
+        const fill = sequenceColor(entry, atom, paint);
         context.fillStyle = /^#[0-9a-f]{6}$/i.test(fill) && hexLuminance(fill) > 0.5 ? '#111827' : '#ffffff';
         context.font = '600 9px ' + (labelColors.getPropertyValue('--font-mono').trim() || 'monospace'); context.textAlign = 'center'; context.textBaseline = 'middle';
         context.fillText(residueLetter(atom.resn), x + cell / 2, 10.5);
@@ -233,7 +240,9 @@
     const shownModels = multi ? displayedEntries().filter(entry => entry.model).length : 1;
     const modelsNote = shownModels > entries.length ? 'first ' + entries.length + ' of ' + shownModels + ' models' : entries.length + ' models';
     root.querySelector('#gpv-sequence-title').textContent = (multi ? modelsNote : displayName(entries[0])) + ' · ' + total + ' residues' + colourNote + cutNote + chainNote;
-    const key = shown.map(item => item.entry.id + ':' + item.row.chain + ((item.entry.hiddenChains || []).includes(item.row.chain) ? '!' : '') + ((item.entry.fadedChains || []).includes(item.row.chain) ? '~' : '')).join(',');
+    /* The display name is part of the key: a Rename changes nothing else here, and the rows kept the
+       file name after one (FC4-21). */
+    const key = shown.map(item => item.entry.id + ':' + item.row.chain + ((item.entry.hiddenChains || []).includes(item.row.chain) ? '!' : '') + ((item.entry.fadedChains || []).includes(item.row.chain) ? '~' : '') + '@' + displayName(item.entry)).join(',');
     rows.classList.toggle('is-multi', multi);
     if (rows.dataset.key !== key) {
       rows.replaceChildren(); rows.dataset.key = key;
@@ -265,7 +274,7 @@
     if (!details.open) { host.replaceChildren(); host.dataset.key = ''; return; }
     /* Distance colouring changes with the selected residue, so the letters are redrawn when it does. */
     const mode = root.querySelector('#gpv-color-mode').value;
-    const key = shown.map(item => item.entry.id + ':' + item.row.chain).join(',') + '|' + mode + '|' + hideBelow() + '|' + alignmentResults.length + (mode === 'fromresidue' ? '|' + distanceColourKey() : '');
+    const key = shown.map(item => item.entry.id + ':' + item.row.chain + '@' + displayName(item.entry)).join(',') + '|' + mode + '|' + hideBelow() + '|' + alignmentResults.length + (mode === 'fromresidue' ? '|' + distanceColourKey() : '');
     if (host.dataset.key === key) return;
     host.dataset.key = key; host.replaceChildren();
     shown.forEach(({ entry, row }) => {
@@ -296,7 +305,7 @@
         const next = letters[Math.max(0, Math.min(letters.length - 1, index + moves[event.key]))];
         event.target.tabIndex = -1; next.tabIndex = 0; next.focus();
       });
-      const threshold = entry.scores.length ? hideBelow() : 0;
+      const threshold = entry.scores.length ? hideBelow() : 0; const paint = paintLookup(entry);
       for (let start = 0; start < row.residues.length; start += 50) {
         const line = document.createElement('div'); line.className = 'gpv-seq-line';
         const gutter = document.createElement('span'); gutter.className = 'gpv-seq-gutter'; gutter.textContent = String(row.residues[start].resi);
@@ -304,7 +313,7 @@
         row.residues.slice(start, start + 50).forEach((atom, offset) => {
           if (offset && offset % 10 === 0) line.append(' ');
           const span = document.createElement('span'); span.className = 'gpv-aa'; span.textContent = residueLetter(atom.resn);
-          const fill = sequenceColor(entry, atom);
+          const fill = sequenceColor(entry, atom, paint);
           span.style.background = fill;
           span.style.color = /^#[0-9a-f]{6}$/i.test(fill) && hexLuminance(fill) > 0.5 ? '#111827' : '#ffffff';
           if (threshold && Number(atom.b) < threshold) span.classList.add('is-hidden');

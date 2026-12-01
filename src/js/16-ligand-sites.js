@@ -45,7 +45,9 @@
       /* Site residues by chain, number and insertion code: 57 and 57A are two residues of the site. */
       group.atoms.forEach(target => grid.near(target).forEach(i => { const atom = protein[i]; if (squaredDistance(atom, target) <= limit) { const tag = residueCodeTag(atom); if (!residues.has(tag)) residues.set(tag, atom); } }));
       const site = [...residues.values()].sort((a, b) => compareChains(a.chain || '', b.chain || '') || a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0));
-      const plddt = entry.scores.length && site.length ? mean(site.map(atom => Number(atom.b) || 0)) : null;
+      /* Each site residue's pLDDT is its Cα's (or a nucleotide's C1′), as everywhere else — not that of
+         whichever heavy atom the search met first, which differs once a predictor writes per-atom pLDDT. */
+      const plddt = entry.scores.length && site.length ? mean(site.map(atom => residueConfidence(entry, atom))) : null;
       let pae = null;
       if (tokenIndex && matrix) {
         const ligandTokens = tokenIndex.get(group.chain + '|' + group.resi) || [];
@@ -82,19 +84,19 @@
       const tr = document.createElement('tr');
       const name = document.createElement('th'); name.textContent = siteLabel(row.group); name.title = siteResidueList(row.site); tr.append(name);
       [[String(row.group.atoms.length), 'text-end'], [String(row.site.length), 'text-end'], [row.plddt === null ? '—' : row.plddt.toFixed(1), 'text-end'], [row.pae === null ? '—' : row.pae.toFixed(2), 'text-end']].forEach(([value, className]) => { const td = document.createElement('td'); td.className = className; td.textContent = value; tr.append(td); });
-      const action = document.createElement('td'); const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.textContent = 'Highlight';
+      const action = document.createElement('td'); const highlight = document.createElement('button'); highlight.className = 'btn btn-ghost'; highlight.type = 'button'; highlight.dataset.gpvHighlight = 'Highlight'; highlight.textContent = highlightButtonText('Highlight');
       highlight.disabled = !row.site.length;
       highlight.addEventListener('click', () => {
         /* With the site's insertion codes, so a site lined by 57 and 57A does not light 57B too; and a
            press that would only repeat rows already there is refused, as the card's Highlight is. */
-        const color = root.querySelector('#gpv-selection-color').value;
+        const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
         const byChain = new Map(); row.site.forEach(atom => { const chain = atom.chain || ''; if (!byChain.has(chain)) byChain.set(chain, []); byChain.get(chain).push(atom); });
         const wanted = newHighlightRecords(entry.id, [...byChain].map(([chain, atoms]) => ({ chain, ...selectionResidues(atoms) })), color);
-        if (!wanted.length) { updateStatus(siteLabel(row.group) + ' site is already highlighted · ' + row.site.length + ' residues'); return; }
+        if (!wanted.length) { updateStatus(siteLabel(row.group) + ' site is already ' + highlightVerb(action) + ' · ' + row.site.length + ' residues'); return; }
         remember('ligand site');
-        wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'highlight', color }));
+        wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action, color }));
         renderSelectionList(); applyStyle();
-        updateStatus(siteLabel(row.group) + ' site highlighted · ' + row.site.length + ' residues');
+        updateStatus(siteLabel(row.group) + ' site ' + highlightVerb(action, color) + ' · ' + row.site.length + ' residues');
       });
       action.append(highlight); tr.append(action); body.append(tr);
     });

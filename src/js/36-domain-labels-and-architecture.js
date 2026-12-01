@@ -144,7 +144,9 @@
   async function downloadArchitecture(kind) {
     const entry = activeEntry(); const model = architectureModel(entry);
     if (!model) { announce('No domains to draw: define domains in Annotate, or find PAE domains in Confidence', 'error'); return; }
-    const plan = exportDimensions(); const scale = figureScale(plan); const palette = figurePalette(); const pad = Math.round(16 * scale);
+    /* Its smallest text, the domain names outside their boxes, is 9 units: at 12/9 of the text scale it
+       prints at the chosen text size (2.53.0; it printed at three quarters of it). */
+    const plan = exportDimensions(); const scale = figureScale(plan) * 12 / 9; const palette = figurePalette(); const pad = Math.round(16 * figureScale(plan));
     const width = plan.width; const height = architectureHeight(model, scale) + pad * 2;
     if (kind === 'png') {
       const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const context = canvas.getContext('2d');

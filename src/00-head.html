@@ -935,7 +935,7 @@ html>body{padding:0}</style>
     <div class="viz-controls gpv-presets"><span class="text-small text-muted">Presets</span><button class="btn" type="button" id="gpv-preset-thesis" data-tooltip="White background, orthographic cartoon, legend on exports, 1800 × 1200 at 2×">Thesis figure</button><button class="btn" type="button" id="gpv-preset-slide" data-tooltip="Dark background, perspective cartoon, colour by chain">Dark slide</button><button class="btn" type="button" id="gpv-preset-review" data-tooltip="pLDDT colouring with the legend, every residue shown, ligands as sticks">Confidence review</button></div>
     <div class="viz-controls">
       <label class="form-label">Representation<select class="form-select" id="gpv-style"><option value="cartoon">Cartoon</option><option value="stick">Sticks</option><option value="sphere">Spheres</option><option value="line">Lines</option></select></label>
-      <label class="form-label">Colour scheme<select class="form-select" id="gpv-color-mode"><option value="structure">Per structure</option><option value="chain">Per chain</option><option value="entity">Per entity (identical sequences)</option><option value="plddt">pLDDT confidence</option><option value="deviation">Cα deviation after alignment</option><option value="fromresidue" title="Colour every residue of the selected residue’s model by the distance of its closest heavy atom to that residue: ≤4, 4–6, 6–10, 10–20 and over 20 Å, the residue itself in the accent colour. Click a residue first; changing the selection recolours">Distance from selected residue</option><option value="agreement">Model agreement (Cα RMSF)</option><option value="domain">PAE domains</option><option value="annotated">Annotated domains</option><option value="data">Per-residue data</option><option value="charge">Residue charge</option><option value="hydrophobicity">Hydrophobicity (Kyte–Doolittle)</option><option value="restype">Residue type</option><option value="amino">Amino acid</option><option value="ss">Secondary structure</option><option value="spectrum">Sequence spectrum</option><option value="element">Element</option></select></label>
+      <label class="form-label">Colour scheme<select class="form-select" id="gpv-color-mode"><option value="structure">Per structure</option><option value="chain">Per chain</option><option value="entity">Per entity</option><option value="plddt">pLDDT confidence</option><option value="deviation">Cα deviation after alignment</option><option value="fromresidue" title="Colour every residue of the selected residue’s model by the distance of its closest heavy atom to that residue: ≤4, 4–6, 6–10, 10–20 and over 20 Å, the residue itself in the accent colour. Click a residue first; changing the selection recolours">Distance from selected residue</option><option value="agreement">Model agreement (Cα RMSF)</option><option value="domain">PAE domains</option><option value="annotated">Annotated domains</option><option value="data">Per-residue data</option><option value="charge">Residue charge</option><option value="hydrophobicity">Hydrophobicity (Kyte–Doolittle)</option><option value="restype">Residue type</option><option value="amino">Amino acid</option><option value="ss">Secondary structure</option><option value="spectrum">Sequence spectrum</option><option value="element">Element</option></select></label>
       <label class="form-label">Low confidence<select class="form-select" id="gpv-hide-below" data-tooltip="Hide residues whose pLDDT is below the threshold — in the viewer, every panel and every export"><option value="0">Show every residue</option><option value="50">Hide pLDDT below 50</option><option value="70">Hide pLDDT below 70</option></select></label>
       <label class="form-label">Ligands and ions<select class="form-select" id="gpv-hetero" data-tooltip="How hetero groups — ligands, cofactors, ions, glycans — are drawn; water is never shown"><option value="stick">Sticks and spheres</option><option value="sphere">Spheres</option><option value="hide">Hidden</option></select></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-safe-palette" type="checkbox"><span class="form-check-label">Colour-blind-safe palette (Okabe–Ito) for chains and domains</span></label>
@@ -966,7 +966,7 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-position-set-run" data-tooltip="Compare every position in the list across the shown models in one press — a binding site or an interface is several residues — and measure one neighbourhood table covering all of them">Compare these positions</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-sticks" type="checkbox" checked><span class="form-check-label">Side chains at compared positions</span></label>
       <label class="form-label">Neighbourhood (Å)<input class="form-control" id="gpv-position-cutoff" type="number" min="3" max="12" step="0.5" value="5" data-tooltip="Residues of the reference model with any heavy atom this close to the compared residue are the neighbourhood whose movement is measured"></label>
-      <button class="btn" type="button" id="gpv-position-highlight" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
+      <button class="btn" type="button" id="gpv-position-highlight" data-gpv-highlight="Highlight neighbourhood" disabled data-tooltip="Highlight the neighbourhood of the compared position on the reference model">Highlight neighbourhood</button>
       <button class="btn btn-ghost" type="button" id="gpv-position-csv" disabled data-tooltip="Cα deviation of the site and of every neighbour, one column per model">Download effect CSV</button>
       <button class="btn" type="button" id="gpv-position-figure" disabled data-tooltip="Build a figure around the compared position: an overview of the superposed models with the site marked, and a close-up with the side chains, one label per model, and the reference drawn solid against the others faded — saved as figure panels in Publish">Make site figure</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-position-figure-deviation" type="checkbox" checked><span class="form-check-label" data-tooltip="Add a third panel to the site figure: the same close-up, every model solid and coloured by how far each residue moved from the reference (blue under 1 Å to red 8 Å and over), with the band scale as its legend. Needs a superposition — align the models first, or the figure comes back as the usual two panels">Deviation panel</span></label>
@@ -979,7 +979,7 @@ html>body{padding:0}</style>
       <label class="form-label gpv-current-label">Selection model<select class="form-select" id="gpv-selection-model" disabled><option>No models loaded</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-selection-chain" type="text" placeholder="A"></label>
       <label class="form-label">Residues<input class="form-control" id="gpv-selection-range" type="text" placeholder="20-45 or 20,24,31"></label>
-      <label class="form-label">Action<select class="form-select" id="gpv-selection-action"><option value="highlight">Highlight</option><option value="hide">Hide</option></select></label>
+      <label class="form-label">Action<select class="form-select" id="gpv-selection-action" data-tooltip="What Add selection, Drag to select and every Highlight button make: sticks in the colour below over the colour scheme, the residues themselves drawn in that colour (cartoon, sticks, surface and all), or — for Add selection — the residues hidden"><option value="highlight">Highlight (sticks)</option><option value="paint">Colour residues</option><option value="hide">Hide</option></select></label>
       <label class="form-label">Highlight colour<input class="form-control form-control-color" id="gpv-selection-color" type="color" value="#f97316"></label>
       <button class="btn" type="button" id="gpv-add-selection" disabled>Add selection</button>
       <button class="btn" type="button" id="gpv-box-select" disabled aria-pressed="false" data-tooltip="While on, a drag across the model draws a box instead of turning it: every residue inside is highlighted in the colour above, and you can label them all. With a mouse, Shift + drag does the same without the toggle. Esc stops">Drag to select</button>
@@ -989,12 +989,12 @@ html>body{padding:0}</style>
       <label class="form-label">Near<select class="form-select" id="gpv-near-target"><option value="hetero">Ligands and ions</option><option value="chain">A chain…</option><option value="residue">The selected residue</option></select></label>
       <label class="form-label">Chain<input class="form-control" id="gpv-near-chain" type="text" placeholder="B" maxlength="4"></label>
       <label class="form-label">Within (Å)<input class="form-control" id="gpv-near-cutoff" type="number" min="2" max="12" step="0.5" value="4.5"></label>
-      <button class="btn" type="button" id="gpv-near-run" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
+      <button class="btn" type="button" id="gpv-near-run" data-gpv-highlight="Highlight nearby residues" disabled data-tooltip="Highlight residues of the current model with any heavy atom within the cutoff of the target, in the highlight colour above">Highlight nearby residues</button>
       <button class="btn btn-ghost" type="button" id="gpv-near-copy" disabled data-tooltip="Copy the nearby residue list to the clipboard">Copy residue list</button>
     </div>
     <div class="viz-controls">
       <label class="form-label">Sequence motif<input class="form-control" id="gpv-motif" type="text" placeholder="N[^P][ST]  or  RGD  or  C.{2,4}C" maxlength="80" aria-label="Sequence motif as a regular expression over one-letter codes"></label>
-      <button class="btn" type="button" id="gpv-motif-run" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
+      <button class="btn" type="button" id="gpv-motif-run" data-gpv-highlight="Highlight motif" disabled data-tooltip="Highlight every match of the pattern in every chain of the current model, in the highlight colour above">Highlight motif</button>
       <span class="text-muted text-small" id="gpv-motif-state">Regular expression over one-letter codes; X stands for unknown residues.</span>
     </div>
     <div class="gpv-list" id="gpv-selection-list" aria-label="Structure selections"></div>
@@ -1106,7 +1106,7 @@ html>body{padding:0}</style>
         <label class="form-label">Cutoff (Å)<input class="form-control" id="gpv-contact-cutoff" type="number" min="3" max="15" step="0.5" value="4.5"></label>
         <label class="form-label">View<select class="form-select" id="gpv-contact-view" data-tooltip="Contacts within cutoff: the pairs closer than the cutoff. All distances: every pair coloured by its Cα–Cα distance, 0 Å dark to the largest distance (at most 40 Å) light"><option value="contacts">Contacts within cutoff</option><option value="distances">All distances</option></select></label>
         <button class="btn" type="button" id="gpv-contact-run" disabled data-tooltip="Residue pairs of the two chains with atoms closer than the cutoff, and the Cα–Cα distance of every pair, as a map: rows are the first chain, columns the second">Compute map</button>
-        <button class="btn" type="button" id="gpv-contact-highlight" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
+        <button class="btn" type="button" id="gpv-contact-highlight" data-gpv-highlight="Highlight interface" disabled data-tooltip="Highlight every interface residue of both chains in the 3D view">Highlight interface</button>
         <button class="btn" type="button" id="gpv-contact-png" disabled data-tooltip="The map as shown — contacts or all distances — with axes, title and scale at 300 dpi">Download map PNG</button>
         <button class="btn" type="button" id="gpv-contact-csv" disabled data-tooltip="One row per residue pair within the cutoff, with the closest atom distance">Download contacts CSV</button>
         <button class="btn" type="button" id="gpv-contact-distances" disabled data-tooltip="Every residue pair of the map, contacts or not: Cα–Cα distance and, within the cutoff, the closest heavy-atom distance. At most 2 000 000 rows">Download distances CSV</button>
@@ -1158,15 +1158,17 @@ html>body{padding:0}</style>
     </div>
     <div class="table-responsive" id="gpv-site-wrap" hidden><table class="table table-sm" aria-label="Ligand binding sites of the current model"><thead><tr><th>Ligand</th><th class="text-end">Atoms</th><th class="text-end">Site residues</th><th class="text-end">Site mean pLDDT</th><th class="text-end">Ligand–site PAE (Å)</th><th></th></tr></thead><tbody id="gpv-site-rows"></tbody></table></div>
     <h3 class="gpv-subheading">Interfaces</h3>
-    <p class="text-muted text-small gpv-hint">Geometry of the model as loaded: inter-chain heavy-atom contacts and buried surface area (Shrake–Rupley, 1.4 Å probe, 92 points per atom). A predicted interface is a hypothesis about an interaction, not evidence of one — read it next to the chain-pair ipTM and PAE above.</p>
+    <p class="text-muted text-small gpv-hint">Geometry of the model as loaded: inter-chain heavy-atom contacts, buried surface area (Shrake–Rupley, 1.4 Å probe, 92 points per atom), and hydrogen bonds and salt bridges by geometry (heavy atoms only: donor–acceptor 2.2–3.5 Å with both angles ≥ 90°; a charged N–O pair 2.2–4.0 Å; searched whatever the contact cutoff). A predicted interface is a hypothesis about an interaction, not evidence of one — read it next to the chain-pair ipTM and PAE above.</p>
     <div class="viz-controls">
       <label class="form-label gpv-current-label">Model<select class="form-select" id="gpv-interface-model" disabled><option>No models loaded</option></select></label>
       <label class="form-label gpv-slider-label">Contact cutoff <span id="gpv-interface-cutoff-value">4.0 Å</span><input class="form-range" id="gpv-interface-cutoff" type="range" min="3" max="6" step="0.5" value="4"></label>
       <button class="btn" type="button" id="gpv-interface-run" disabled><i data-icon="crosshair" aria-hidden="true"></i>Analyse interfaces</button>
       <button class="btn" type="button" id="gpv-interface-csv" disabled>Download interface CSV</button>
+      <button class="btn" type="button" id="gpv-interface-polar-csv" disabled title="One row per hydrogen bond and salt bridge of every analysed chain pair: the two atoms, the type, the distance, which atom donates and whether the roles were assigned by element">Download interactions CSV</button>
+      <label class="form-check gpv-check text-small" title="Off: histidine is neutral, its ND1 and NE2 make hydrogen bonds only. On: they count as cations for salt bridges too"><input class="form-check-input" type="checkbox" id="gpv-interface-histidine"><span class="form-check-label">Count histidine as charged</span></label>
       <span class="text-muted text-small" id="gpv-interface-state"></span>
     </div>
-    <div class="table-responsive" id="gpv-contacts-wrap" hidden><table class="table table-sm" aria-label="Inter-chain interface geometry"><thead><tr><th>Chain pair</th><th class="text-end">Atom contacts</th><th class="text-end">Residue pairs</th><th class="text-end">Interface residues</th><th class="text-end">Buried surface (Å²)</th><th></th></tr></thead><tbody id="gpv-contacts-rows"></tbody></table></div>
+    <div class="table-responsive" id="gpv-contacts-wrap" hidden><table class="table table-sm gpv-contacts-table" role="table" aria-label="Inter-chain interface geometry"><thead role="rowgroup"><tr role="row"><th role="columnheader">Chain pair</th><th class="text-end" role="columnheader">Atom contacts</th><th class="text-end" role="columnheader">Residue pairs</th><th class="text-end" role="columnheader">Interface residues</th><th class="text-end" role="columnheader">Buried surface (Å²)</th><th class="text-end" role="columnheader" title="Hydrogen bonds by geometry: donor–acceptor 2.2–3.5 Å, both heavy-atom angles ≥ 90°">H-bonds</th><th class="text-end" role="columnheader" title="Salt bridges: a charged N 2.2–4.0 Å from a charged O, one per residue pair">Salt bridges</th><th role="columnheader"></th></tr></thead><tbody id="gpv-contacts-rows" role="rowgroup"></tbody></table></div>
   </section>
 
   <section class="gpv-tool-panel" data-gpv-panel="publish" hidden>
@@ -1190,9 +1192,13 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-legend-key" disabled data-tooltip="A small image of the figure's colour key on its own — every entry with its exact colour and name, in the figure font and text size, in the Figure format chosen above — to place beside the figure or in its legend">Download legend key</button>
       <button class="btn" type="button" id="gpv-legend-key-svg" disabled data-tooltip="The same colour key as an SVG with editable text, drawn by the code that draws the legend on the figure SVG">Download legend key SVG</button>
       <button class="btn" type="button" id="gpv-compare-image" disabled data-tooltip="Stitch every synchronized panel into one lettered figure at the chosen size">Download comparison PNG</button>
+      <button class="btn" type="button" id="gpv-compare-key" disabled data-tooltip="The comparison figure's key on its own: every colour and line its panels draw, headed by the panel letters, in the Figure format and as SVG, with the legend text — one ZIP">Download comparison key</button>
       <button class="btn" type="button" id="gpv-model-panels" disabled data-tooltip="One lettered panel per model, every panel rendered from the current camera — the five models of an AlphaFold run side by side, identically framed">Download one panel per model</button>
+      <button class="btn" type="button" id="gpv-model-panels-key" disabled data-tooltip="The per-model figure's key on its own, headed by the panel letters, in the Figure format and as SVG, with the legend text — one ZIP">Download per-model key</button>
       <textarea class="form-control gpv-legend-text" id="gpv-legend-key-text" rows="2" readonly aria-label="Legend text starter" placeholder="Load a model to name the colours of its key"></textarea>
       <button class="btn btn-ghost" type="button" id="gpv-legend-key-copy" disabled data-tooltip="Copy the sentence above — every key entry with its colour in words — to paste into the figure legend and edit">Copy legend text</button>
+      <!-- The key's switch, place and names beside its export and its text (FC4-22): one export, one text box, one switch. -->
+      <label class="form-check form-switch"><input class="form-check-input" id="gpv-export-legend" type="checkbox" checked><span class="form-check-label">Colour legend on exports</span></label><label class="form-label">Legend position<select class="form-select" id="gpv-legend-position" data-tooltip="Where the legend sits on exports and on each panel of a built figure; the side positions stack it as a column"><option value="bottom-left" selected>Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="left">Left side, stacked</option><option value="right">Right side, stacked</option></select></label><button class="btn" type="button" id="gpv-labels-edit" data-tooltip="Rename the legend title and entries as they will read on the figure — domain, entity, chain or model names — without changing the data">Edit figure labels</button>
     </div>
     <div class="viz-controls gpv-composite" aria-label="Composite figure">
       <span class="text-small text-muted">Composite figure</span>
@@ -1204,8 +1210,8 @@ html>body{padding:0}</style>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-composite-rmsf" type="checkbox" checked><span class="form-check-label">RMSF profile</span></label>
       <label class="form-label">Columns<select class="form-select" id="gpv-composite-columns"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
       <button class="btn" type="button" id="gpv-composite" disabled data-tooltip="One lettered figure at the chosen print size: the 3D view first, then the confidence panels you tick — the PAE heatmap, the pLDDT profile and the contact map when they are available">Download composite figure</button>
+      <button class="btn" type="button" id="gpv-composite-key" disabled data-tooltip="The composite's key on its own: a block per panel's key — the 3D view's colours, the PAE and RMSD scales, the profiles' lines and bands — headed by the panel letters, in the Figure format and as SVG, with the legend text — one ZIP">Download composite key</button>
       <button class="btn" type="button" id="gpv-compare-svg" disabled data-tooltip="The stitched comparison figure with vector captions and annotations">Download comparison SVG</button>
-      <label class="form-check form-switch"><input class="form-check-input" id="gpv-export-legend" type="checkbox" checked><span class="form-check-label">Colour legend on exports</span></label><label class="form-label">Legend position<select class="form-select" id="gpv-legend-position" data-tooltip="Where the legend sits on exports and on each panel of a built figure; the side positions stack it as a column"><option value="bottom-left" selected>Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="left">Left side, stacked</option><option value="right">Right side, stacked</option></select></label><button class="btn" type="button" id="gpv-labels-edit" data-tooltip="Rename the legend title and entries as they will read on the figure — domain, entity, chain or model names — without changing the data">Edit figure labels</button>
       <label class="form-label">Video length<select class="form-select" id="gpv-video-length"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></label>
       <button class="btn" type="button" id="gpv-video" disabled data-tooltip="Record the viewport spinning once, as a WebM file">Record spin video</button>
     </div>
@@ -1253,10 +1259,11 @@ html>body{padding:0}</style>
       <label class="form-label">Panel columns<select class="form-select" id="gpv-panel-columns"><option value="auto">Auto</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
       <label class="form-label">Captions<select class="form-select" id="gpv-builder-captions"><option value="both" selected>Name and caption</option><option value="name">Name only</option><option value="caption">Caption only</option><option value="none">None</option></select></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-letters" type="checkbox" checked><span class="form-check-label">Panel letters</span></label>
-      <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-legends" type="checkbox" checked><span class="form-check-label">Legend and scale bar on each panel</span></label>
+      <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-legends" type="checkbox" checked><span class="form-check-label">Legend (in a band under the panels) and scale bar</span></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-builder-architecture" type="checkbox"><span class="form-check-label">Domain architecture row under the panels</span></label>
       <button class="btn" type="button" id="gpv-contact-sheet" disabled data-tooltip="One lettered figure of the ticked views at the chosen output width and resolution, dpi written into the file">Download built figure PNG</button>
       <button class="btn" type="button" id="gpv-builder-svg" disabled data-tooltip="The same figure with vector captions, labels, legends and scale bars — editable in Illustrator or Inkscape">Download built figure SVG</button>
+      <button class="btn" type="button" id="gpv-builder-key" disabled data-tooltip="The built figure's key on its own: one block per distinct panel key, headed by the panel letters it applies to, at the figure's text size, in the Figure format and as SVG, with the legend text per panel — one ZIP">Download figure key</button>
       <span class="text-muted text-small" id="gpv-builder-estimate"></span>
     </div>
     <div class="viz-controls">
@@ -1290,6 +1297,7 @@ html>body{padding:0}</style>
       <h3>In the 3D view</h3>
       <ul>
         <li>Drag to rotate, scroll to zoom, right-drag or two-finger drag to pan.</li>
+        <li><em>Annotate → Selections → Action</em>: <strong>Highlight (sticks)</strong> draws sticks over the colour scheme; <strong>Colour residues</strong> draws the residues themselves in the <em>Highlight colour</em> over any colour scheme — in every export, the sequence strip and the report, and listed in the colour key under <em>Coloured</em>; <strong>Hide</strong> hides them. Every Highlight button follows the choice, and each row of the list can switch action, change colour and take a name for the key in place.</li>
         <li>Click any atom to inspect its residue: a small card opens at it with the residue, chain, pLDDT, secondary structure and how many residues sit within the Annotate tab's <em>Within (Å)</em> distance — type a label and press <kbd>Enter</kbd>, or press <strong>Measure to…</strong> and click a second residue for the distance — Cα–Cα, or the closest pair of heavy atoms when the card's <em>Measure</em> choice says <em>closest atoms</em> (remembered). The neighbour count, or <strong>Contacts</strong>, lists those residues nearest first with their closest atoms and Cα–Cα distance: hover a row to name it on the view, click it to measure it, or use <strong>Measure all</strong> (one undo step), <strong>Highlight</strong> or <strong>Copy</strong>. <em>Appearance → Colour scheme → Distance from selected residue</em> colours the model by each residue's closest heavy-atom distance to the selected one. A small marker keeps naming the selected residue on the view (never in an export). Click a label without dragging it to edit its text.</li>
         <li>Use <strong>Figure annotations</strong> in the Annotate tab to draw arrows, lines, residue markers, and text callouts by clicking atoms, and to add corner titles. They follow rotation and alignment and are included in PNG exports and reports.</li>
         <li>Turn on <strong>Synchronized multi-view</strong> in the Compare tab to show up to six models in linked viewports. Dragging, spinning, or rocking any one of them moves them all.</li>
@@ -1363,6 +1371,7 @@ html>body{padding:0}</style>
         <li><strong>Download comparison PNG</strong> stitches the current panels into one lettered figure at the export size you chose; the <strong>SVG</strong> variants keep labels, arrows, captions, and the legend as editable vector layers over the rendered molecule.</li>
         <li>Every residue label and annotation is editable in its list row — text, colour, and size — and can be nudged with the arrow buttons; it moves in screen space and stays put when the model turns. Callouts also take a leader length.</li>
         <li><strong>Interfaces</strong> in the Confidence tab counts inter-chain contacts and buried surface area for a model, and can highlight the interface residues. Read it next to ipTM and PAE; a predicted contact is not an observed one.</li>
+        <li><strong>Hydrogen bonds and salt bridges</strong>: Interfaces counts them per chain pair and <em>Show interactions</em> draws them as dashed lines (blue and red) with their side chains (and any backbone atom that takes part) as sticks; the residue card tags each contact and its <em>Polar contacts</em> draws one residue's. By geometry, heavy atoms only — the legend and the methods text name them.</li>
         <li>Tick <em>Embed 3Dmol.js for offline use</em> before sharing a report that must open without internet; drop the PAE detail to <em>Compact</em> or <em>Omit</em> to keep it small.</li>
         <li>Keep <em>Report contents</em> on <em>Models currently shown</em> for a small file reviewers can open on a laptop; switch to <em>Every loaded model</em> for an archive.</li>
       </ul>
@@ -1427,6 +1436,12 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-edit-copy .form-control { width: 100%; }
   #generic-protein-viewer .gpv-edit-tools { display: inline-flex; gap: 6px; align-items: center; flex: 0 0 auto; }
   #generic-protein-viewer .gpv-edit-tools .form-select { width: auto; padding-right: 26px; }
+  /* A selection row (2.53.0): its words on a line of their own, then what it draws, its colour, its name
+     in the key, Label residues and Remove, wrapping as the panel narrows. */
+  #generic-protein-viewer #gpv-selection-list .gpv-entry { flex-wrap: wrap; }
+  #generic-protein-viewer #gpv-selection-list .gpv-entry-name { flex: 1 1 100%; }
+  #generic-protein-viewer .gpv-selection-tools { flex: 1 1 260px; min-width: 0; }
+  #generic-protein-viewer .gpv-selection-tools .gpv-selection-row-name { flex: 1 1 100px; min-width: 0; }
   #generic-protein-viewer .gpv-edit-tools .form-control-color { width: 34px; padding: 2px; }
   #generic-protein-viewer .gpv-edit-tools input[type=number] { width: 68px; padding: 2px 6px; }
   #generic-protein-viewer #gpv-annotation-list .gpv-entry-name { flex: 1 1 220px; }
@@ -1436,6 +1451,21 @@ html>body{padding:0}</style>
   /* The on-canvas label editor: a popover inside the stage, placed by script next to its residue. */
   #generic-protein-viewer .gpv-label-editor { position: absolute; z-index: 5; display: grid; gap: 6px; width: 240px; max-width: calc(100% - 8px); max-height: calc(100% - 8px); overflow: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--popover-foreground); background: var(--popover); box-shadow: 0 6px 20px -8px rgb(0 0 0 / 35%); cursor: auto; }
   #generic-protein-viewer #gpv-contact-wrap.is-stale canvas { opacity: 0.4; }
+  #generic-protein-viewer #gpv-contacts-wrap.is-stale table { opacity: 0.55; }
+  /* The Interfaces table is a grid of seven columns whose rows' actions take a line of their own under
+     the numbers (2.53.0): the chain pair stays in view in a 320 px panel and the table never scrolls
+     sideways. The rows and groups are display: contents, so every cell is a cell of one grid and the
+     columns line up; the roles in the markup keep it a table to assistive technology. Selected through
+     its wrap so that it outranks the workspace layout's rule for side-panel tables (display: block). */
+  #generic-protein-viewer #gpv-contacts-wrap { overflow-x: visible; }
+  #generic-protein-viewer #gpv-contacts-wrap > .gpv-contacts-table { display: grid; overflow: visible; grid-template-columns: minmax(3.2em, max-content) repeat(6, minmax(0, 1fr)); column-gap: 6px; }
+  #generic-protein-viewer .gpv-contacts-table :is(thead, tbody, tr) { display: contents; }
+  #generic-protein-viewer .gpv-contacts-table :is(th, td) { display: block; min-width: 0; padding-inline: 0; overflow-wrap: normal; }
+  #generic-protein-viewer .gpv-contacts-table thead th { font-size: 0.82em; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+  #generic-protein-viewer .gpv-contacts-table thead th:last-child { display: none; }
+  #generic-protein-viewer .gpv-contacts-table tbody :is(th, td):not(.gpv-contacts-actions) { border-bottom: 0; padding-bottom: 2px; }
+  #generic-protein-viewer .gpv-contacts-table td.gpv-contacts-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px 6px; border-bottom: 1px solid var(--border); }
+  #generic-protein-viewer .gpv-contacts-table tbody tr:last-child td.gpv-contacts-actions { border-bottom: 0; }
   #generic-protein-viewer .gpv-copy-fallback { display: flex; align-items: flex-end; gap: 8px; margin-top: 6px; } #generic-protein-viewer .gpv-copy-fallback[hidden] { display: none; } #generic-protein-viewer .gpv-copy-fallback .form-label { flex: 1 1 auto; margin: 0; }
   #generic-protein-viewer .gpv-label-editor[hidden], #generic-protein-viewer .gpv-label-editor .btn[hidden] { display: none; }
   #generic-protein-viewer .gpv-label-editor-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1473,6 +1503,8 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-contact-atoms, #generic-protein-viewer .gpv-contact-ca { color: var(--muted-foreground); }
   /* The tag on a covalently joined contact (peptide bond, disulfide): quiet, inside the name cell. */
   #generic-protein-viewer .gpv-contact-bond { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted-foreground); font-size: 0.75em; white-space: nowrap; }
+  #generic-protein-viewer .gpv-contact-bond.gpv-contact-hbond { border-color: #0284c7; color: #0284c7; }
+  #generic-protein-viewer .gpv-contact-bond.gpv-contact-salt { border-color: #dc2626; color: #dc2626; }
   #generic-protein-viewer .gpv-residue-contacts-empty { color: var(--muted-foreground); }
   /* Measure to… is armed: the next click on a residue is its second point. */
   #generic-protein-viewer .gpv-stage.is-measuring-to { cursor: crosshair; }
@@ -1526,6 +1558,8 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; color: var(--muted-foreground); }
   #generic-protein-viewer .gpv-legend span { display: inline-flex; align-items: center; gap: 5px; }
   #generic-protein-viewer .gpv-swatch { width: 12px; height: 12px; display: inline-block; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  /* A legend entry for a line drawn on the model (a hydrogen bond, a salt bridge): a short line in its colour and dash. */
+  #generic-protein-viewer .gpv-swatch.gpv-swatch-line { width: 14px; height: 0; border-radius: 0; border-top-width: 3px; background: none; vertical-align: 3px; }
   #generic-protein-viewer .gpv-vlow { background: #ff7d45; }
   #generic-protein-viewer .gpv-low { background: #ffdb13; }
   #generic-protein-viewer .gpv-confident { background: #65cbf3; }

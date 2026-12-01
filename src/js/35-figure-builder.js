@@ -2,7 +2,11 @@
      Saved views are the panels. Each ticked view is rendered from its own camera, colour
      scheme and model selection at the same text size; the cells share the figure's aspect
      ratio and are sized so the whole figure is the chosen output width. Panel letters and
-     captions go in a strip under each cell; legend and scale bar sit inside the cell. */
+     captions go in a strip under each cell; the scale bar sits inside the cell. The legend is never
+     drawn over a panel's image (at the no-shrink text size an 8 pt key covered half a 60 mm panel):
+     a panel's legend is drawn in a band between its image and its caption, every panel of a row
+     sharing the band's height, and when every panel has the same key it is drawn once, centred
+     under the last row of panels (above the architecture row). */
   function figurePanelsSelected() { return savedViews.filter(view => view.inFigure !== false); }
   /* A view's letter in the built figure — the ticked views in order, A, B, C… — or a dash when it is
      not in the figure. One lettering for the saved-views list, the builder and both captions files,
@@ -26,13 +30,15 @@
     if (typeof options.legends === 'boolean') root.querySelector('#gpv-builder-legends').checked = options.legends;
     if (typeof options.architecture === 'boolean') root.querySelector('#gpv-builder-architecture').checked = options.architecture;
   }
-  function figureLayout(count, panels = []) {
+  /* `legends`: each panel's legend (or null) as the download found it with that panel's view applied;
+     without them (the estimate) the layout has no legend bands. */
+  function figureLayout(count, panels = [], legends = null) {
     const requested = exportDimensions(); const options = builderOptions(); const total = Math.max(1, count);
     const columns = Math.max(1, Math.min(total, options.columns === 'auto' ? panelColumns(total) : Number(options.columns) || 2));
     const rows = Math.ceil(total / columns);
     const cellWidth = Math.floor(requested.width / columns);
     const cellHeight = Math.max(1, Math.floor(cellWidth * requested.height / Math.max(1, requested.width)));
-    const fontPx = Math.max(10, Math.round(requested.dpi ? requested.points / 72 * requested.dpi : 12 * figureScale(requested)));
+    const fontPx = figureTextPx(requested);
     /* Captions wrap onto up to three lines when they do not fit beside the letter; the strip is as
        tall as the longest caption in the figure needs, so every row lines up. Past three the last
        line ends in an ellipsis and `cut` marks it, so the estimate and the status can say so — Make
@@ -54,9 +60,64 @@
     const cellPlan = { width: cellWidth, height: cellHeight, dpi: requested.dpi, points: requested.points, textScale: requested.textScale, mm: requested.mm ? requested.mm / columns : undefined };
     /* The optional architecture row spans the figure width under the panels and reads the
        domains of the model on screen. */
+    /* The architecture row's smallest text (domain names outside their boxes) is 9 units: drawn at
+       12/9 of the text scale it prints at the figure's text size, not three quarters of it. */
     const scale = figureScale(cellPlan); const architecture = options.architecture ? architectureModel(activeEntry()) : null;
-    const architectureRow = architecture ? architectureHeight(architecture, scale) + Math.round(24 * scale) : 0;
-    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, scale, width: columns * cellWidth, height: rows * (cellHeight + captionHeight) + architectureRow, cellPlan, shortened };
+    const architectureScale = scale * 12 / 9;
+    const architectureRow = architecture ? architectureHeight(architecture, architectureScale) + Math.round(24 * scale) : 0;
+    const legendLayout = builderLegendLayout(legends, { options, rows, columns, cellWidth, inset, fontPx, scale });
+    /* Each row: its image, its legend band (0 without one), its captions. */
+    const rowTops = []; let cursor = 0;
+    for (let row = 0; row < rows; row += 1) { rowTops.push(cursor); cursor += cellHeight + legendLayout.bands[row] + captionHeight; }
+    const footerTop = cursor;
+    const height = cursor + legendLayout.footer + architectureRow;
+    return { requested, options, columns, rows, cellWidth, cellHeight, fontPx, inset, letterWidth, captionWidth, captionLines, lines, captionHeight, architecture, architectureRow, architectureScale, scale, width: columns * cellWidth, height, cellPlan, shortened, rowTops, footerTop, legendLayout };
+  }
+  /* Where a built figure's legends go: one shared key, drawn once in a band of the
+     figure's whole width under the last row, when every panel has the same one; otherwise each panel's
+     key in a band under its image, as wide as its cell less the furniture margin, the band as tall as
+     the row's tallest key. Always a row legend (it wraps); never shrunk. `placed` lists what is drawn
+     with the width it was given, so the figure key (34a) is drawn from the very same layout. */
+  function builderLegendLayout(legends, { options, rows, columns, cellWidth, inset, fontPx, scale }) {
+    const empty = { bands: new Array(rows).fill(0), footer: 0, shared: false, placed: [] };
+    if (!legends || !options.legends || !legends.some(Boolean)) return empty;
+    const pad = Math.round(fontPx * 0.5);
+    const signature = legend => JSON.stringify([legend.title, legend.items]);
+    const letter = index => String.fromCharCode(65 + index);
+    const shared = legends.every(legend => legend && signature(legend) === signature(legends[0]));
+    if (shared) {
+      const available = columns * cellWidth - inset * 2;
+      const metrics = legendMetrics(furnitureMeasure, scale, legends[0], false, available);
+      if (!metrics) return empty;
+      return { ...empty, footer: Math.ceil(metrics.height) + pad * 2, shared: true, pad, placed: [{ panels: legends.map((legend, index) => letter(index)), indices: legends.map((legend, index) => index), legend: legends[0], metrics, available }] };
+    }
+    const margin = Math.round(24 * scale); const available = Math.max(1, cellWidth - margin * 2);
+    const bands = new Array(rows).fill(0); const placed = [];
+    legends.forEach((legend, index) => {
+      if (!legend) return;
+      const metrics = legendMetrics(furnitureMeasure, scale, legend, false, available); if (!metrics) return;
+      const row = Math.floor(index / columns);
+      bands[row] = Math.max(bands[row], Math.ceil(metrics.height) + pad * 2);
+      placed.push({ panels: [letter(index)], indices: [index], legend, metrics, available });
+    });
+    return { bands, footer: 0, shared: false, pad, placed };
+  }
+  /* The box (x of the first swatch, y of the centre line the drawers take) of a placed legend. */
+  function builderLegendOrigin(layout, item) {
+    const { metrics } = item; const pad = layout.legendLayout.pad;
+    if (layout.legendLayout.shared) return { x: Math.round((layout.width - metrics.boxWidth) / 2) + metrics.gap, y: layout.footerTop + pad - metrics.top };
+    const index = item.indices[0]; const column = index % layout.columns; const row = Math.floor(index / layout.columns);
+    return { x: column * layout.cellWidth + Math.round((layout.cellWidth - metrics.boxWidth) / 2) + metrics.gap, y: layout.rowTops[row] + layout.cellHeight + pad - metrics.top };
+  }
+  /* A legend cut to fit its band is named in the status line, as one cut on a panel is (32). */
+  function builderLegendMisses(layout) {
+    if (!exportRendering()) return;
+    layout.legendLayout.placed.forEach(item => {
+      if (!item.metrics.cut) return;
+      legendMisses = legendMisses || [];
+      const panel = item.panels.join(', ');
+      if (!legendMisses.some(miss => miss.panel === panel)) legendMisses.push({ panel, crowded: 'cut' });
+    });
   }
   function shortenedCaptionsNote(layout) {
     return layout.shortened.length ? ' · caption' + (layout.shortened.length === 1 ? ' of panel ' : 's of panels ') + layout.shortened.join(', ') + ' shortened to fit three lines' : '';
@@ -101,58 +162,80 @@
     if (!savedViews.length) { estimate.textContent = 'Save a view above to start a figure.'; return; }
     if (!panels.length) { estimate.textContent = 'No view is ticked.'; return; }
     const layout = figureLayout(panels.length, panels);
-    estimate.textContent = panels.length + ' panel' + (panels.length === 1 ? '' : 's') + ' · ' + layout.columns + ' column' + (layout.columns === 1 ? '' : 's') + ' · ' + layout.width + ' × ' + layout.height + ' px' + (layout.requested.dpi ? ' · ' + layout.requested.mm + ' mm wide at ' + layout.requested.dpi + ' dpi · text ' + layout.requested.points + ' pt' : '') + exportCapText(layout.requested) + ' · each panel ' + layout.cellWidth + ' × ' + layout.cellHeight + ' px' + (layout.architecture ? ' · architecture row ' + layout.architectureRow + ' px' : layout.options.architecture ? ' · no domains for an architecture row' : '') + shortenedCaptionsNote(layout);
+    estimate.textContent = panels.length + ' panel' + (panels.length === 1 ? '' : 's') + ' · ' + layout.columns + ' column' + (layout.columns === 1 ? '' : 's') + ' · ' + layout.width + ' × ' + layout.height + ' px' + (layout.options.legends ? ' and the legend band' : '') + (layout.requested.dpi ? ' · ' + layout.requested.mm + ' mm wide at ' + layout.requested.dpi + ' dpi · text ' + layout.requested.points + ' pt' : '') + exportCapText(layout.requested) + ' · each panel ' + layout.cellWidth + ' × ' + layout.cellHeight + ' px' + (layout.architecture ? ' · architecture row ' + layout.architectureRow + ' px' : layout.options.architecture ? ' · no domains for an architecture row' : '') + shortenedCaptionsNote(layout);
   }
   async function downloadFigure(kind) {
     const panels = figurePanelsSelected();
     const button = root.querySelector(kind === 'svg' ? '#gpv-builder-svg' : '#gpv-contact-sheet'); const idle = button.textContent;
     if (!panels.length) { announce('Tick at least one saved view for the figure', 'error'); return; }
     const finish = beginExport(); if (!finish) return;
-    const layout = figureLayout(panels.length, panels); const options = layout.options; const palette = figurePalette();
+    /* The layout without legends gives the cells; the one with them (after every panel is rendered and
+       its legend read with its own view applied) gives the bands and the figure's height. */
+    const cells = figureLayout(panels.length, panels); const options = cells.options; const palette = figurePalette();
+    let layout = cells;
     const done = setBusy('Rendering figure…'); button.disabled = true; button.textContent = 'Rendering…'; await afterPaint();
     const restore = captureViewState();
     /* Said last, after the on-screen view is back: putting it back restyles the models, whose status
        line ('Ready') would otherwise replace what was written. */
     let outcome = null;
     const canvas = kind === 'png' ? document.createElement('canvas') : null; let context = null;
-    if (canvas) { canvas.width = layout.width; canvas.height = layout.height; context = canvas.getContext('2d'); context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height); }
-    const parts = []; const scale = figureScale(layout.cellPlan);
+    const parts = []; const scale = figureScale(cells.cellPlan);
     const svgText = (x, y, size, weight, value) => '<text x="' + f(x) + '" y="' + f(y) + '" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(size) + '" font-weight="' + weight + '" fill="' + palette.ink + '">' + svgEscape(value) + '</text>';
     try {
+      const rendered = [];
       for (let index = 0; index < panels.length; index += 1) {
         button.textContent = 'Rendering ' + (index + 1) + ' / ' + panels.length + '…'; await afterPaint();
         applyViewState(panels[index], { panels: false });
-        const x = (index % layout.columns) * layout.cellWidth; const y = Math.floor(index / layout.columns) * (layout.cellHeight + layout.captionHeight);
         /* No corner text in any panel, PNG or SVG: it is a title for one figure, and the PNG printed it
            once per panel while the SVG never had it. */
-        const uri = await renderPublicationImage(null, layout.cellPlan, kind === 'png', false, false);
-        const letter = String.fromCharCode(65 + index); const captionLines = layout.captionLines(panels[index]);
-        const wanted = options.legends && legendItems('figure') !== null; const bar = options.legends ? scaleBarSpec(exportViewer, layout.cellPlan, letter) : null;
-        const firstLine = y + layout.cellHeight + Math.round(layout.fontPx * 1.1); const lineStep = Math.round(layout.fontPx * 1.3);
-        const textX = x + layout.inset + layout.letterWidth;
-        if (kind === 'png') {
-          context.drawImage(await loadImage(uri), x, y, layout.cellWidth, layout.cellHeight);
-          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted); context.restore();
-          context.fillStyle = palette.ink; context.textBaseline = 'middle';
-          if (options.letters) { context.font = '700 ' + Math.round(layout.fontPx * 1.3) + 'px ' + figureFont(); context.fillText(letter, x + layout.inset, firstLine); }
-          context.font = '500 ' + layout.fontPx + 'px ' + figureFont();
-          captionLines.forEach((line, lineIndex) => context.fillText(line, textX, firstLine + lineIndex * lineStep));
-        } else {
-          parts.push(svgImage(uri, x, y, layout.cellWidth, layout.cellHeight));
-          /* The models this panel's image was drawn with (FC-7). */
-          const overlay = overlaySvg(exportViewer, exportShown || new Set(), layout.cellPlan, false);
-          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, bar, palette, wanted) + '</g>');
-          if (options.letters) parts.push(svgText(x + layout.inset, firstLine, layout.fontPx * 1.3, 700, letter));
-          captionLines.forEach((line, lineIndex) => parts.push(svgText(textX, firstLine + lineIndex * lineStep, layout.fontPx, 500, line)));
-        }
+        const letter = String.fromCharCode(65 + index);
+        /* The legend is drawn under the image, not on it, so a panel's labels have the whole image —
+           only the scale bar is kept clear of (04 panelLabelPlacement), the same answer for PNG and SVG. */
+        const panelPlan = { ...cells.cellPlan, panel: letter, legend: false, bar: options.legends ? undefined : false };
+        const uri = await renderPublicationImage(null, panelPlan, kind === 'png', false, false);
+        /* Read after the render, when the figure's models (exportShown) are this panel's own. */
+        const legend = options.legends ? figureKeyCopy(legendItems('figure')) : null;
+        const bar = options.legends ? scaleBarSpec(exportViewer, panelPlan, letter) : null;
+        /* The models this panel's image was drawn with (FC-7). */
+        const overlay = kind === 'png' ? null : overlaySvg(exportViewer, exportShown || new Set(), panelPlan, false);
+        rendered.push({ letter, legend, bar, image: kind === 'png' ? await loadImage(uri) : null, uri, overlay });
         /* Back to the on-screen state after each panel, so views with synchronized panels do not
            leave a WebGL context behind per panel (browsers drop the oldest context past their limit). */
         applyViewState(restore, { panels: false });
       }
+      layout = figureLayout(panels.length, panels, rendered.map(item => item.legend));
+      builderLegendMisses(layout);
+      if (canvas) { canvas.width = layout.width; canvas.height = layout.height; context = canvas.getContext('2d'); context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height); }
+      rendered.forEach((item, index) => {
+        const row = Math.floor(index / layout.columns);
+        const x = (index % layout.columns) * layout.cellWidth; const y = layout.rowTops[row];
+        const captionLines = layout.captionLines(panels[index]);
+        const firstLine = y + layout.cellHeight + layout.legendLayout.bands[row] + Math.round(layout.fontPx * 1.1); const lineStep = Math.round(layout.fontPx * 1.3);
+        const textX = x + layout.inset + layout.letterWidth;
+        if (kind === 'png') {
+          context.drawImage(item.image, x, y, layout.cellWidth, layout.cellHeight);
+          context.save(); context.translate(x, y); drawFurniture(context, layout.cellWidth, layout.cellHeight, scale, item.bar, palette, false, true, item.letter); context.restore();
+          context.fillStyle = palette.ink; context.textBaseline = 'middle';
+          if (options.letters) { context.font = '700 ' + Math.round(layout.fontPx * 1.3) + 'px ' + figureFont(); context.fillText(item.letter, x + layout.inset, firstLine); }
+          context.font = '500 ' + layout.fontPx + 'px ' + figureFont();
+          captionLines.forEach((line, lineIndex) => context.fillText(line, textX, firstLine + lineIndex * lineStep));
+        } else {
+          parts.push(svgImage(item.uri, x, y, layout.cellWidth, layout.cellHeight));
+          parts.push('<g transform="translate(' + f(x) + ' ' + f(y) + ')">' + item.overlay + svgFurniture(layout.cellWidth, layout.cellHeight, scale, item.bar, palette, false, item.letter) + '</g>');
+          if (options.letters) parts.push(svgText(x + layout.inset, firstLine, layout.fontPx * 1.3, 700, item.letter));
+          captionLines.forEach((line, lineIndex) => parts.push(svgText(textX, firstLine + lineIndex * lineStep, layout.fontPx, 500, line)));
+        }
+      });
+      /* The legends in their bands, by the figure legend's own drawers. */
+      layout.legendLayout.placed.forEach(item => {
+        const at = builderLegendOrigin(layout, item);
+        if (kind === 'png') drawPlddtLegend(context, at.x, at.y, scale, palette, item.legend, false, false, item.available);
+        else parts.push(svgLegend(at.x, at.y, scale, palette, item.legend, false, item.available).markup.replace('<g id="legend">', '<g class="legend" data-panels="' + svgEscape(item.panels.join(',')) + '">'));
+      });
       if (layout.architecture) {
-        const top = layout.rows * (layout.cellHeight + layout.captionHeight) + Math.round(12 * layout.scale);
-        if (kind === 'png') drawArchitecture(context, layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.scale, palette);
-        else parts.push(svgArchitecture(layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.scale, palette).markup);
+        const top = layout.footerTop + layout.legendLayout.footer + Math.round(12 * layout.scale);
+        if (kind === 'png') drawArchitecture(context, layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette);
+        else parts.push(svgArchitecture(layout.inset, top, layout.width - layout.inset * 2, layout.architecture, layout.architectureScale, palette).markup);
       }
       const stem = 'protein-figure-' + panels.length + '-panel' + (panels.length === 1 ? '' : 's');
       if (kind === 'png') downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), layout.requested.dpi), 'image/png', exportFileName(stem, layout.requested, 'png'));
@@ -255,7 +338,7 @@
     const xyz = point => ({ x: round(point.x), y: round(point.y), z: round(point.z) });
     const shapes = [];
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => point.entryId === entry.id)) return;
+      if (!record.points.every(point => point.entryId === entry.id) || measurementHiddenChain(record)) return;
       const points = record.points.map(resolvePoint);
       if (points.some(point => !point)) return;
       const color = measurementColor(record); const dashed = record.dashed !== false;
@@ -263,9 +346,14 @@
       if (record.type === 'angle') shapes.push({ kind: 'line', start: xyz(points[1]), end: xyz(points[2]), color: color || '#e11d48', dashed });
       const anchor = measurementAnchor(points, record);
       const position = shiftBy(anchor, record.offset);
+      /* A hydrogen bond or salt bridge says what it is in the report, where there is no legend beside
+         it: "H-bond · 2.81 Å". Drawn without its value (more than 40 at once), it is the type alone. */
+      /* With its value hidden (more than 40 drawn at once) the line is drawn bare, as on screen and in
+         every export (FA4-4): the report's key names what the line is. */
+      const words = record.interaction && !String(record.text || '').trim() ? (record.showValue === false ? '' : polarTypeName(record.interaction, 'short') + ' · ' + measurementText(record)) : measurementLabelText(record);
       /* A moved label keeps a thin leader back to what it measures, as on screen. */
       if (leaderLength(anchor, position) > leaderMinimum) shapes.push({ kind: 'line', start: xyz(anchor), end: xyz(position), color: color || '#e11d48', dashed: false, width: 1 });
-      shapes.push({ kind: 'label', position: xyz(position), text: measurementLabelText(record), color: color || '#111827', size: 1 });
+      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1 });
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen' || !record.points.every(point => point.entryId === entry.id)) return;
@@ -358,13 +446,17 @@
         prepareStructureAtoms(entry, atoms);
       } catch (error) { atoms = []; }
     }
-    const icodes = []; const polymerAtoms = [];
+    const icodes = []; const polymerAtoms = []; const chains = [];
+    /* A chain id the file used twice: the later copy is A_2 on the viewer's atoms (03b chainCopies) and
+       plain A again in 3Dmol's own parse — carried by index, as the insertion codes are. */
+    const renamed = entry.chainCopies && entry.chainCopies.found && entry.chainCopies.found.rename;
     atoms.forEach((atom, index) => {
       if (entry.format === 'cif' && insertionCodeOf(atom)) icodes.push([index, insertionCodeOf(atom)]);
       if (atom.polymerHetatm) polymerAtoms.push(index);
+      if (renamed && renamed.size && renamed.get(atom.serial) === atom.chain) chains.push([index, atom.chain]);
     });
     if (scratch) releaseExportViewer();
-    return { ...(icodes.length ? { icodes } : {}), ...(polymerAtoms.length ? { polymerAtoms } : {}) };
+    return { ...(icodes.length ? { icodes } : {}), ...(polymerAtoms.length ? { polymerAtoms } : {}), ...(chains.length ? { chains } : {}) };
   }
 
   async function downloadReport() {
@@ -396,6 +488,11 @@
       rank: entry.rank,
       hiddenChains: entry.hiddenChains || [],
       fadedChains: entry.fadedChains || [], faded: Boolean(entry.faded),
+      /* Colour residues rows (2.53.0), in order — the report paints them as the viewer does. */
+      paint: selectionRecords.filter(record => record.action === 'paint' && record.entryId === entry.id && record.residues.length).map(record => ({ chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
+      /* Highlight and Hide rows (2.53.0), in order: the report draws the sticks and hides the ranges as
+         every viewer of the page does (03 applySelections). */
+      selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -428,6 +525,10 @@
          a crystal structure alone was introduced as a prediction. */
       predicted: chosen.some(reportPredicted),
       screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0 })),
+      /* The figure's key for every colour scheme the report offers, with its text starter (FC4-9,
+         FA4-8): the report shows the one for the scheme its own Colors select is on, interaction and
+         distance lines included. */
+      keys: reportFigureKeys(chosen),
       seconds: Number(root.querySelector('#gpv-video-length').value) || 5,
       generated: new Date().toISOString().slice(0, 10),
       version: viewerVersion
@@ -455,6 +556,26 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     announce('HTML report downloaded · ' + chosen.length + ' model' + (chosen.length === 1 ? '' : 's') + ' · ' + formatBytes(blob.size));
+  }
+
+  /* Each scheme's key as the figure would draw it for the report's models: the colour select is set
+     for the reading only (nothing restyles; defaultLegendItems reads the control), and the models are
+     the report's (figureEntries reads exportShown). */
+  function reportFigureKeys(chosen) {
+    const select = root.querySelector('#gpv-color-mode'); const before = select.value; const shownBefore = exportShown;
+    const keys = {};
+    exportShown = new Set(chosen.map(entry => entry.id));
+    try {
+      ['plddt', 'structure', 'chain', 'charge', 'hydrophobicity', 'restype', 'amino', 'ss', 'annotated', 'data', 'spectrum', 'element'].forEach(mode => {
+        if (![...select.options].some(option => option.value === mode)) return;
+        select.value = mode;
+        const legend = legendItems('figure'); if (!legend) return;
+        /* The fourth element names a coloured set's entries and heading (2.53.0), which the report keeps
+           under every scheme, as it keeps the lines. */
+        keys[mode] = { title: legend.title, items: legend.items.map(([color, label, , line, , , , set]) => [color, label, line || null, set || null]), text: legendKeyText(legend) };
+      });
+    } finally { select.value = before; exportShown = shownBefore; }
+    return keys;
   }
 
   /* The report is a standalone page: no build step, one CDN script, and every
@@ -515,7 +636,7 @@ kbd{font:inherit;padding:0 5px;border:1px solid currentColor;border-radius:4px;f
 <button id='spin'>Spin</button><button id='fit'>Fit</button><button id='fullscreen'>Full screen</button><button id='png'>Download PNG</button><button id='video'>Record video</button>
 </div>
 <div id='caption' hidden></div>
-<div class='legend' id='legend'><span><i class='swatch vlow'></i>&lt;50</span><span><i class='swatch low'></i>50–70</span><span><i class='swatch conf'></i>70–90</span><span><i class='swatch vhigh'></i>≥90</span></div><div class='legend' id='domain-legend' hidden></div>
+<div class='legend' id='legend'><span><i class='swatch vlow'></i>&lt;50</span><span><i class='swatch low'></i>50–70</span><span><i class='swatch conf'></i>70–90</span><span><i class='swatch vhigh'></i>≥90</span></div><div class='legend' id='domain-legend' hidden></div><div class='legend' id='figure-key' hidden></div><p class='meta' id='figure-key-text' hidden></p>
 <div id='view'></div>
 <div id='status'><span id='name'></span><span id='score'></span><span id='model-confidence'></span><span id='position'></span></div>
 <div id='pae-wrap' hidden><canvas id='pae' width='360' height='360' aria-label='Predicted aligned error heatmap'></canvas><div id='pae-detail'>Predicted aligned error (Å)</div></div>
@@ -592,6 +713,11 @@ function styleSpec(s) {
   if (mode === 'annotated') { const lookup = domainLookupFor(s); options = { colorfunc: a => { const r = lookup.get((a.chain || '') + '|' + a.resi); return r ? r.color : '#9ca3af'; } }; }
   if (mode === 'spectrum') options = { colorfunc: a => spectrumColorOf(s, a) };
   if (mode === 'element') options = { colorscheme: 'default' };
+  const paint = paintFor(s);
+  if (paint) {
+    const colorOf = options.colorfunc || (options.color ? (() => options.color) : options.colorscheme ? (a => $3Dmol.getColorFromStyle(a, { colorscheme: 'default' }).getHex()) : null);
+    if (colorOf) options = { colorfunc: a => paint(a) || colorOf(a) };
+  }
   if (s.faded) {
     const paper = paperColor(); const colorOf = options.colorfunc || (options.color ? () => options.color : null);
     if (colorOf) options = { colorfunc: a => mixHex(colorOf(a), paper, 0.72) };
@@ -648,9 +774,10 @@ function show(pane, preserveView) {
   /* What the viewer read and 3Dmol's parser does not (03b): mmCIF insertion codes, and the HETATM
      residues bonded into their chain, which are residues, not ligands. By atom index, before anything
      reads the atoms. */
-  if (Array.isArray(s.icodes) || Array.isArray(s.polymerAtoms)) {
+  if (Array.isArray(s.icodes) || Array.isArray(s.polymerAtoms) || Array.isArray(s.chains)) {
     const atoms = m.selectedAtoms({});
     (s.icodes || []).forEach(([i, code]) => { if (atoms[i]) atoms[i].icode = code; });
+    (s.chains || []).forEach(([i, chain]) => { if (atoms[i]) atoms[i].chain = chain; });
     (s.polymerAtoms || []).forEach(i => { if (atoms[i]) atoms[i].hetflag = false; });
   }
   if (Array.isArray(s.coords)) m.selectedAtoms({}).forEach((a, i) => { if (s.coords.length >= i * 3 + 3) { a.x = s.coords[i * 3]; a.y = s.coords[i * 3 + 1]; a.z = s.coords[i * 3 + 2]; } });
@@ -660,6 +787,7 @@ function show(pane, preserveView) {
   m.setStyle({ hetflag: true }, het === 'hide' ? {} : het === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } });
   m.setStyle({ resn: ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'] }, {});
   if (Array.isArray(s.hiddenChains) && s.hiddenChains.length) m.setStyle({ chain: s.hiddenChains }, {});
+  styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
   (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
   (s.shapes || []).forEach(sh => {
@@ -794,6 +922,31 @@ function dataColorFor(s, a) {
   if (v === undefined) return '#d1d5db';
   return gradientAt(residueDataset.stops, (v - residueDataset.min) / ((residueDataset.max - residueDataset.min) || 1));
 }
+/* The figure's key for the scheme the Colors select is on, as the viewer draws it: squares, dashed or
+   solid lines, ramps; and its text starter under it. The older pLDDT and domain legends give way to it. */
+function refreshFigureKey() {
+  const host = el('figure-key'), text = el('figure-key-text'); if (!host) return;
+  const mode = el('colors').value; const key = (initial.keys || {})[mode];
+  /* pLDDT, annotated domains and per-residue data keep the report's own legends (which follow its
+     panels); the figure key adds the lines drawn on the model there. Every other scheme takes the key. */
+  const own = ['plddt', 'annotated', 'data'].includes(mode);
+  /* Under those, the lines and the coloured residues (2.53.0); a coloured set that comes first is the key's title. */
+  let items = key ? (own ? key.items.filter(item => item[2] === 'dashed' || item[2] === 'solid' || item[3]) : key.items) : [];
+  let heading = own ? 'Lines' : (key ? key.title : '');
+  if (own && items.length && items[0][2] === 'heading') { heading = items[0][1]; items = items.slice(1); }
+  host.replaceChildren(); host.hidden = !items.length; text.hidden = !key; text.textContent = key ? key.text : '';
+  if (!items.length) return;
+  if (!own) el('legend').hidden = true;
+  const title = document.createElement('strong'); title.textContent = heading; host.append(title);
+  items.forEach(([color, label, line]) => {
+    if (line === 'heading') { const sub = document.createElement('strong'); sub.textContent = label; host.append(sub); return; }
+    const span = document.createElement('span'); const swatch = document.createElement('i'); swatch.className = 'swatch';
+    if (line === 'ramp') { swatch.style.background = 'linear-gradient(to right,' + color.join(',') + ')'; swatch.style.width = '36px'; }
+    else if (line) { swatch.style.background = 'none'; swatch.style.height = '0'; swatch.style.width = '18px'; swatch.style.borderTop = '3px ' + (line === 'solid' ? 'solid' : 'dashed') + ' ' + color; swatch.dataset.line = line; }
+    else swatch.style.background = color;
+    span.append(swatch, label); host.append(span);
+  });
+}
 function refreshDomainLegend() {
   const host = el('domain-legend'); if (!host) return;
   const mode = el('colors').value; const show = mode === 'annotated' || mode === 'data';
@@ -836,7 +989,34 @@ function spectrumFor(s, m) {
   s.spectrum = map; return map;
 }
 function spectrumColorOf(s, a) { return (s.spectrum && s.spectrum.get((a.chain || '') + '|' + a.resi + '|' + icodeOf(a))) || s.color; }
+/* Highlight rows as sticks over everything drawn, then Hide rows cleared after every highlight, as the
+   viewer styles a model (2.53.0). A highlight stays off a hidden chain and takes a faded model's tint. */
+function styleSelections(m, s) {
+  const rows = Array.isArray(s.selections) ? s.selections : []; if (!rows.length) return;
+  const hidden = s.hiddenChains || [], faded = s.fadedChains || [], paper = paperColor();
+  const spec = (r, extra) => { const sel = { resi: r.residues }; if (r.chain) sel.chain = r.chain; const keys = Array.isArray(r.icodes) ? new Set(r.residues.map((v, i) => v + (r.icodes[i] || ''))) : null; sel.predicate = a => (!keys || keys.has(a.resi + icodeOf(a))) && (!extra || extra(a)); return sel; };
+  rows.filter(r => r.action === 'highlight').forEach(r => {
+    const tint = a => (s.faded || faded.includes(a.chain || '') ? mixHex(r.color, paper, 0.72) : r.color);
+    m.setStyle(spec(r, a => !hidden.includes(a.chain || '')), { stick: { colorfunc: tint, radius: 0.25 }, sphere: { colorfunc: tint, scale: 0.3 } }, true);
+  });
+  rows.filter(r => r.action === 'hide').forEach(r => m.setStyle(spec(r), {}));
+}
+/* Colour residues (2.53.0): the residues the viewer painted, in their row's colour over any scheme,
+   matched as the viewer matches them — no chain is every chain, a row without codes every insertion
+   code at its number — the later row winning. One lookup per model, built on first use. */
+const paintLookups = new Map();
+function paintFor(s) {
+  if (paintLookups.has(s)) return paintLookups.get(s);
+  let lookup = null;
+  if (Array.isArray(s.paint) && s.paint.length) {
+    const map = new Map();
+    s.paint.forEach((r, order) => { const chain = r.chain || '*', hit = [order, r.color]; (r.residues || []).forEach((resi, i) => map.set(Array.isArray(r.icodes) ? chain + '|' + resi + '|' + (r.icodes[i] || '') : chain + '|' + resi, hit)); });
+    lookup = a => { const chain = a.chain || '', code = icodeOf(a); let best = null; [chain + '|' + a.resi, '*|' + a.resi, chain + '|' + a.resi + '|' + code, '*|' + a.resi + '|' + code].forEach(k => { const h = map.get(k); if (h && (!best || h[0] > best[0])) best = h; }); return best ? best[1] : undefined; };
+  }
+  paintLookups.set(s, lookup); return lookup;
+}
 function stripColor(s, a) {
+  const painted = paintFor(s) ? paintFor(s)(a) : undefined; if (painted) return painted;
   const mode = el('colors').value;
   if (mode === 'spectrum') return spectrumColorOf(s, a);
   if (mode === 'plddt') return s.hasConfidence ? pcolor(Number(a.b || 0)) : s.color;
@@ -903,7 +1083,7 @@ function guide(i) {
   cameras.forEach((cam, k) => { if (cam && panes[k + 1]) { panes[k + 1].viewer.setView(cam); panes[k + 1].viewer.render(); } });
   if (!cameras.length) syncNow(panes[0]);
   focusPane(panes[0]);
-  el('legend').hidden = el('colors').value !== 'plddt';
+  el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); refreshFigureKey();
   const caption = el('caption'); caption.hidden = false;
   caption.textContent = String.fromCharCode(65 + Number(i)) + ' · ' + v.name + (v.caption ? ' — ' + v.caption : '');
 }
@@ -963,7 +1143,7 @@ el('previous').onclick = () => { stop(); shift(-1); };
 el('next').onclick = () => { stop(); shift(1); };
 el('play').onclick = play;
 el('style').onchange = refreshAll;
-el('colors').onchange = () => { refreshAll(); el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); };
+el('colors').onchange = () => { refreshAll(); el('legend').hidden = el('colors').value !== 'plddt'; refreshDomainLegend(); refreshFigureKey(); };
 refreshDomainLegend();
 el('hetero').onchange = () => refreshAll();
 el('background').onchange = applyBackground;
@@ -989,6 +1169,7 @@ if (initial.camera && panes[0]) { const own = panes[0].viewer.getView(); panes[0
 syncNow(panes[0]);
 focusPane(panes[0]);
 el('legend').hidden = el('colors').value !== 'plddt';
+refreshFigureKey();
 applyBackground();
 <\/script></main></body></html>`;
   }

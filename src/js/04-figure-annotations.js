@@ -261,9 +261,17 @@
     rebuildOverlays();
   }
 
-  /* "HIS57 · B NE2 ↔ SER195 · C OG · 3.02 Å": what the row names and the editor offers. */
+  /* "HIS57 · B NE2 ↔ SER195 · C OG · 3.02 Å": what the row names and the editor offers — after its
+     type for a hydrogen bond or salt bridge, "H-bond · ASP39 · D OD2 ↔ HIS102 · A NE2 · 2.81 Å". */
   function measurementRowText(record) {
-    return measurementAtomsText(record) + ' · ' + measurementText(record);
+    return (record.interaction ? polarTypeName(record.interaction, 'short') + ' · ' : '') + measurementAtomsText(record) + ' · ' + measurementText(record);
+  }
+
+  /* Whether a measurement's colour is its own: any colour on a measurement made by hand, a colour
+     other than its type's on a hydrogen bond or salt bridge — which is what Default is for. */
+  function measurementColourChanged(record) {
+    const own = record && /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color.toLowerCase() : null;
+    return Boolean(own) && own !== (record.interaction ? polarTypeColor(record.interaction) : null);
   }
 
   /* An edit to one measurement from anywhere — its row, the editor, the keyboard — redraws it, and
@@ -288,23 +296,49 @@
     remember(what);
     if (on) delete record[field]; else record[field] = false;
     measurementChanged(record);
+    /* Each toggle says what it did, rather than leave the last edit's words in the status line. */
+    const name = record.interaction ? polarTypeName(record.interaction) : 'Measurement';
+    if (field === 'dashed') updateStatus(name + ' line ' + (on ? 'dashed' : 'solid'));
+    else if (field === 'showValue') updateStatus(name + ' value ' + (on ? 'shown' : 'hidden') + (!on && record.interaction && !String(record.text || '').trim() ? ' — with no text it is drawn as its line alone' : !on && !String(record.text || '').trim() ? ' — with no text the value is still written' : ''));
+  }
+
+  /* The first end of a measurement on a chain its model hides — { entry, chain } — or null. Hiding a
+     chain hides it everywhere (USAGE), so a line to it is not drawn either: one rule for every
+     measurement, a hydrogen bond or a distance made by hand. */
+  function measurementHiddenChain(record) {
+    for (const point of record.points) {
+      const entry = entryById(point.entryId);
+      if (entry && (entry.hiddenChains || []).includes(point.chain || '')) return { entry, chain: point.chain || '' };
+    }
+    return null;
+  }
+
+  /* Whether a view that shows the models `shownIds` draws a measurement: each of its points in one of
+     them and none on a hidden chain. Every drawer and every count of what is drawn asks this — the
+     screen, the PNG (drawMeasurements), the legend and key (29), the hit-testing below. */
+  function measurementDrawnIn(record, shownIds) {
+    return record.points.every(point => shownIds.has(point.entryId)) && !measurementHiddenChain(record);
   }
 
   /* Why a measurement is not drawn on any view, or null when it is: a model it joins is hidden (One at a
      time shows one model; a switch can hide any), or, in the synchronized multi-view, its models are in
-     different panels — each panel draws only what lies within its own model. A row's Show and arrows
-     used to answer for a measurement no one could see: the camera went to empty space and the status
-     said "Measurement text moved right". */
+     different panels — each panel draws only what lies within its own model — or an end is on a hidden
+     chain. A row's Show and arrows used to answer for a measurement no one could see: the camera went to
+     empty space and the status said "Measurement text moved right". */
   function measurementUndrawnReason(record) {
     const ids = [...new Set(record.points.map(point => point.entryId))];
     const entries = ids.map(entryById);
     if (entries.some(entry => !entry)) return 'Its model is no longer loaded';
+    const chainReason = () => {
+      const hidden = measurementHiddenChain(record); if (!hidden) return null;
+      return 'Chain ' + (hidden.chain || '(blank)') + (structures.length > 1 ? ' of ' + displayName(hidden.entry) : '') + ' is hidden — this measurement is not drawn until it is shown (Models → Composition)';
+    };
     const shown = new Set(displayedEntries().map(entry => entry.id));
-    if (ids.every(id => shown.has(id))) return null;
+    if (ids.every(id => shown.has(id))) return chainReason();
     const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0;
     const inPanel = id => comparePanels.some(panel => panel.entryId === id);
     if (comparing) {
-      if (ids.length === 1 && inPanel(ids[0])) return null;
+      if (ids.length === 1 && inPanel(ids[0])) return chainReason();
       if (ids.every(id => shown.has(id) || inPanel(id))) return 'It joins models in different panels, so no panel draws it — show them in one view (Overlay) to see it';
     }
     const hidden = entries.find(entry => !shown.has(entry.id) && !(comparing && inPanel(entry.id)));
@@ -319,7 +353,9 @@
       row.classList.toggle('is-undrawn', Boolean(reason));
       const where = row.querySelector('.gpv-entry-source');
       if (reason) row.title = reason; else row.removeAttribute('title');
-      if (where) where.dataset.undrawn = reason ? 'not drawn' : '';
+      /* "not drawn", or "not drawn — chain B is hidden" when that is why. */
+      const chain = reason ? measurementHiddenChain(record) : null;
+      if (where) where.dataset.undrawn = reason ? 'not drawn' + (chain && /^Chain /.test(reason) ? ' — chain ' + (chain.chain || '(blank)') + ' is hidden' : '') : '';
     });
   }
 
@@ -349,24 +385,34 @@
     list.addEventListener('focusout', event => { if (!list.contains(event.relatedTarget)) setMeasurementHover(list.matches(':hover') ? measurementHover : null); });
   }
 
-  /* Back to the colour every measurement has always had: the crimson line and the plain ink label. */
+  /* Back to the colour every measurement has always had: the crimson line and the plain ink label —
+     or, for a hydrogen bond or salt bridge, its type's blue or red (measurementColor falls back to it). */
   function setMeasurementDefaultColour(record) {
-    if (!measurementColor(record)) return;
+    if (!measurementColourChanged(record)) return;
     remember('measurement colour');
     delete record.color;
+    if (record.interaction) record.color = polarTypeColor(record.interaction);
     measurementChanged(record);
-    updateStatus('Measurement colour back to the default');
+    updateStatus(record.interaction ? polarTypeName(record.interaction) + ' colour back to the default' : 'Measurement colour back to the default');
+  }
+
+  function measurementDefaultTitle(record) {
+    if (record && record.interaction === 'hbond') return 'Back to the default colour: a hydrogen bond’s blue';
+    if (record && record.interaction === 'salt') return 'Back to the default colour: a salt bridge’s red';
+    return 'Back to the default colour: a crimson line and plain ink text';
   }
 
   /* A small Default beside a measurement's colour well, in its row and in the editor. */
   function measurementDefaultButton(id) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost gpv-colour-default'; button.textContent = 'Default';
     if (id) button.id = id;
-    button.title = 'Back to the default colour: a crimson line and plain ink text';
+    button.title = measurementDefaultTitle(null);
     return button;
   }
 
   function renderMeasurementList() {
+    /* A record that claims a type its atoms do not make is read as a plain measurement (29). */
+    polarSettleRecords();
     const list = root.querySelector('#gpv-measurement-list');
     const kept = rememberListFocus(list);
     list.replaceChildren();
@@ -379,7 +425,8 @@
       const named = measurementAtomsText(record);
       const copy = document.createElement('span'); copy.className = 'gpv-edit-copy';
       const text = document.createElement('input'); text.className = 'form-control'; text.type = 'text'; text.maxLength = 120;
-      text.value = record.text || ''; text.placeholder = 'Text (optional)'; text.dataset.control = 'text';
+      /* A hydrogen bond or salt bridge says what it is where its text would be. */
+      text.value = record.text || ''; text.placeholder = record.interaction ? polarTypeName(record.interaction, 'short') + ' (text optional)' : 'Text (optional)'; text.dataset.control = 'text';
       text.setAttribute('aria-label', 'Text for the measurement ' + named);
       const commit = () => { if (setMeasurementText(record, text.value)) { measurementChanged(record); updateStatus('Measurement text updated'); } };
       text.addEventListener('change', commit);
@@ -396,13 +443,15 @@
          regression suite reads off the end of it. */
       const where = document.createElement('span'); where.className = 'gpv-entry-name gpv-entry-source text-small';
       where.textContent = measurementRowText(record);
+      /* A predicted interaction's confidence — both residues' pLDDT and their PAE (29) — on hover. */
+      const sure = polarConfidenceText(record); if (sure) where.title = measurementRowText(record) + ' · ' + sure;
       copy.append(text, where);
       const tools = document.createElement('span'); tools.className = 'gpv-edit-tools';
       const color = document.createElement('input'); color.className = 'form-control form-control-color'; color.type = 'color';
       color.value = measurementColor(record) || '#e11d48'; color.setAttribute('aria-label', 'Colour of the measurement ' + named); color.dataset.control = 'color';
       color.title = 'Colour of the line and the label';
       const colourDefault = measurementDefaultButton(null); colourDefault.dataset.control = 'default';
-      colourDefault.disabled = !measurementColor(record);
+      colourDefault.disabled = !measurementColourChanged(record); colourDefault.title = measurementDefaultTitle(record);
       colourDefault.setAttribute('aria-label', 'Default colour for the measurement ' + named);
       colourDefault.addEventListener('click', () => setMeasurementDefaultColour(record));
       color.addEventListener('input', () => { if (!color.dataset.remembered) { remember('measurement colour'); color.dataset.remembered = '1'; } record.color = color.value; colourDefault.disabled = false; measurementChanged(record, false); });
@@ -417,7 +466,7 @@
         return wrap;
       };
       const dashed = toggle('Dashed', 'dashed', 'measurement dashed', 'Draw the line dashed, as measurements always have been, or solid');
-      const value = toggle('Show value', 'showValue', 'measurement value', 'Write the distance or angle after the text; with no text the value is always written');
+      const value = toggle('Show value', 'showValue', 'measurement value', record.interaction ? 'Write the distance after the text; a hydrogen bond or salt bridge with no text and no value is drawn as its line alone' : 'Write the distance or angle after the text; with no text the value is always written');
       const show = document.createElement('button'); show.className = 'btn btn-ghost'; show.type = 'button'; show.textContent = 'Show'; show.dataset.control = 'show';
       show.title = 'Centre the view on this measurement without changing the zoom';
       show.setAttribute('aria-label', 'Show the measurement ' + named);
@@ -467,6 +516,7 @@
     });
     restoreListFocus(list, kept);
     markUndrawnMeasurements();
+    polarRefreshHideButtons();
   }
 
   function openMeasurementEditorFromRow(record) {
@@ -555,6 +605,8 @@
      choice is not one-way. The record keeps its id, its text, its offset and its colour — only the
      atoms change. */
   function repointMeasurement(record, choice) {
+    /* A hydrogen bond's or salt bridge's atoms are what it is: the editor offers no Atoms for one. */
+    if (record.interaction) { updateStatus(polarTypeName(record.interaction) + ' joins the atoms that make it — its atoms cannot be changed'); return; }
     const pair = measurementPairState(record);
     if (!pair || pair.state === choice) return;
     let points = null;
@@ -593,8 +645,10 @@
     const color = host.querySelector('#gpv-measure-editor-color');
     const wanted = measurementColor(record) || '#e11d48';
     if (color.value !== wanted) color.value = wanted;
-    host.querySelector('#gpv-measure-editor-color-default').disabled = !measurementColor(record);
-    const pair = measurementPairState(record);
+    const colourDefault = host.querySelector('#gpv-measure-editor-color-default');
+    colourDefault.disabled = !measurementColourChanged(record); colourDefault.title = measurementDefaultTitle(record);
+    /* Not for a hydrogen bond or salt bridge: its atoms are its definition (Name the atoms still works). */
+    const pair = record.interaction ? null : measurementPairState(record);
     const wrap = host.querySelector('#gpv-measure-editor-pair-wrap');
     const select = host.querySelector('#gpv-measure-editor-pair');
     wrap.hidden = !pair;
@@ -770,9 +824,11 @@
       items.push({ kind: 'annotation', record, position, text: record.text || pointName(record.points[0]), size: 13 * record.size });
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shown.has(point.entryId))) return;
+      if (!measurementDrawnIn(record, shown)) return;
       const position = canvasTextPoint('measurement', record); if (!position) return;
-      items.push({ kind: 'measurement', record, position, text: measurementLabelText(record), size: 12 });
+      /* A hydrogen bond or salt bridge drawn without its value has no text to hit or move. */
+      const text = measurementLabelText(record); if (!text) return;
+      items.push({ kind: 'measurement', record, position, text, size: 12 });
     });
     return items;
   }
@@ -838,7 +894,8 @@
   function measurementScreenBox(record) {
     if (typeof viewer.modelToScreen !== 'function') return null;
     const anchor = measurementAnchor(null, record); if (!anchor) return null;
-    return labelBoxAt({ project: point => viewer.modelToScreen(point), scale: 1 }, { text: measurementLabelText(record), size: 12 }, shiftBy(anchor, record.offset));
+    const text = measurementLabelText(record); if (!text) return null;
+    return labelBoxAt({ project: point => viewer.modelToScreen(point), scale: 1 }, { text, size: 12 }, shiftBy(anchor, record.offset));
   }
 
   function screenProjection() {
@@ -858,7 +915,10 @@
     const perAngstrom = pixelsPerAngstrom(target);
     if (!perAngstrom) return null;
     const height = dimensions && dimensions.height > 0 ? dimensions.height : 0;
-    return { project: point => target.modelToScreen(point), perAngstrom, perAngstromAt: point => pixelsPerAngstrom(target, point) || perAngstrom, view: target.getView(), scale: overlayScale(dimensions), frameHeight: height };
+    /* Panel-local pixels, as the SVG drawer projects (34 projectorFor): the legend and scale-bar boxes
+       the placement keeps labels out of are measured in the panel's own frame. */
+    const project = projectorFor(target);
+    return { project, perAngstrom, perAngstromAt: point => pixelsPerAngstrom(target, point) || perAngstrom, view: target.getView(), scale: overlayScale(dimensions), frameHeight: height, frameWidth: dimensions && dimensions.width > 0 ? dimensions.width : 0 };
   }
 
   /* What a separation pass moves and avoids: every shown residue label and every shown measurement's
@@ -871,9 +931,10 @@
       items.push({ record: label, kind: 'label', entryId: label.entryId, anchor: labelAnchor(label, byId), text: label.text, size: label.size || 12 });
     });
     measurementRecords.forEach(record => {
-      if (!record.points.every(point => shown.has(point.entryId))) return;
+      if (!measurementDrawnIn(record, shown)) return;
       const points = record.points.map(resolvePoint); if (points.some(point => !point)) return;
-      items.push({ record, kind: 'measurement', entryId: record.points[0].entryId, anchor: measurementAnchor(points, record), text: measurementLabelText(record), size: 12 });
+      const text = measurementLabelText(record); if (!text) return;
+      items.push({ record, kind: 'measurement', entryId: record.points[0].entryId, anchor: measurementAnchor(points, record), text, size: 12 });
     });
     return items;
   }
@@ -1008,23 +1069,107 @@
 
   /* Where one figure panel's labels belong, worked out in that panel's own camera and text size and
      handed to the drawing pass as a position per label. The figure is a rendering, not an edit:
-     labelRecords is not touched, so exporting never moves a label on screen, and a label the user
-     placed by hand is left where the user put it here exactly as it is there. Null when the panel
-     cannot be projected — then it draws what the screen has rather than guessing. */
+     labelRecords is not touched, so exporting never moves a label on screen. Null when the panel
+     cannot be projected, or when every label already sits clear — then it draws what the screen has.
+
+     Since 2.53.0 the panel's furniture is part of the question: the legend's box and the scale bar's
+     are occupied, and so is the frame's edge, so no label or value prints under the key (FC4-3, FC4-4)
+     or half off the figure (FC4-13). Each label is placed greedily, reference model first, at the
+     nearest free spot on rings around where it would sit — down, up, sideways, diagonally, in steps
+     of its own box — so a pile spreads into the space beside it rather than a column running under the
+     legend; a compared position's label also keeps off its own side chain, with a leader back to it.
+     A label the user dragged keeps its place unless the furniture covers it. What still overlaps is
+     counted for the export's status line (labelPlacementNote). */
   function panelLabelPlacement(target, dimensions, shownIds) {
     const projection = panelProjection(target, dimensions);
     if (!projection) return null;
-    const resolved = separateLabelsIn(projection, { write: false, shown: shownIds });
-    if (!resolved.placed.size) return null;
-    /* Taken only when it is an improvement on what the panel would otherwise have printed. Eleven
-       positions compared at one site is twenty-two boxes of print-size text in a cell that holds
-       six: no placement untangles that, and the greedy one can end up covering more than the
-       labels did where they were. Measured, so the panel is never made worse than it is today —
-       labels and measurement text together, each where it would otherwise sit: its anchor and its
-       own offset. */
-    const items = resolved.items;
-    const covered = positions => labelCoveredArea(items.map(item => labelBoxAt(projection, item, positions(item))));
-    return covered(item => resolved.placed.get(item.record)) < covered(item => shiftBy(item.anchor, item.record.offset)) ? resolved.placed : null;
+    const byId = entriesById();
+    const items = separationItems(byId, shownIds);
+    if (!items.length) return null;
+    const width = projection.frameWidth; const height = projection.frameHeight;
+    const scale = projection.scale; const padding = labelSeparationPadding * scale;
+    const obstacles = panelFurnitureBoxes(target, dimensions);
+    /* The side chains the compared positions are about: a position label is not printed over its own. */
+    items.filter(item => item.kind === 'label' && item.record.kind === 'position').forEach(item => {
+      const entry = byId.get(item.record.entryId); if (!entry) return;
+      const atoms = entry.atoms.filter(atom => sameResidue(atom, item.record.chain, item.record.resi, insertionCodeOf(item.record)) && !/^(N|C|O|H.*)$/.test(atom.atom || ''));
+      const points = atoms.map(atom => projection.project(atom)).filter(point => point && Number.isFinite(point.x));
+      if (!points.length) return;
+      const xs = points.map(point => point.x); const ys = points.map(point => point.y); const grow = 4 * scale;
+      item.ownBox = { left: Math.min(...xs) - grow, right: Math.max(...xs) + grow, top: Math.min(...ys) - grow, bottom: Math.max(...ys) + grow };
+    });
+    const order = new Map(structures.map((entry, index) => [entry.id, index]));
+    const up = screenAxisInModelSpace(projection.view, { x: 0, y: 1, z: 0 });
+    const right = screenAxisInModelSpace(projection.view, { x: 1, y: 0, z: 0 });
+    items.forEach(item => {
+      item.handPlaced = labelOffsetLength(item.record) > 0 && !item.record.autoPlaced;
+      item.base = item.handPlaced ? item.record.offset : null;
+      item.start = shiftBy(item.anchor, item.base);
+      item.perAngstrom = (projection.perAngstromAt && projection.perAngstromAt(item.start)) || projection.perAngstrom;
+      item.box = labelBoxAt(projection, item, item.start);
+      item.order = order.has(item.entryId) ? order.get(item.entryId) : structures.length;
+    });
+    const rect = (box, dx = 0, dy = 0) => (box ? { left: box.x + dx - box.halfWidth, right: box.x + dx + box.halfWidth, top: box.y + dy - box.halfHeight, bottom: box.y + dy + box.halfHeight } : null);
+    const overlap = (a, b, pad = 0) => { const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left) + pad; const tall = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + pad; return wide > 0 && tall > 0 ? wide * tall : 0; };
+    const outside = r => (width && height ? Math.max(0, -r.left) * (r.bottom - r.top) + Math.max(0, r.right - width) * (r.bottom - r.top) + Math.max(0, -r.top) * (r.right - r.left) + Math.max(0, r.bottom - height) * (r.right - r.left) : 0);
+    const cost = (r, placed, own) => placed.reduce((sum, other) => sum + overlap(r, other, padding), 0) + obstacles.reduce((sum, other) => sum + overlap(r, other), 0) + (own ? overlap(r, own) : 0) + outside(r) * 4;
+    /* Where every label is now, scored the same way, to tell whether the placement is needed at all. */
+    const current = items.map(item => ({ item, r: rect(labelBoxAt(projection, item, shiftBy(item.anchor, item.record.offset))) }));
+    const before = current.reduce((sum, entry, index) => (entry.r ? sum + cost(entry.r, current.slice(0, index).map(other => other.r).filter(Boolean), entry.item.ownBox) : sum), 0);
+    if (before <= 0) return null;
+    const sorted = [...items].sort((a, b) => (a.handPlaced === b.handPlaced ? 0 : a.handPlaced ? -1 : 1) || a.order - b.order || (a.kind === b.kind ? 0 : a.kind === 'label' ? -1 : 1));
+    const placed = []; const positions = new Map(); let remaining = 0; let after = 0;
+    sorted.forEach(item => {
+      const r0 = rect(item.box);
+      if (!r0) { positions.set(item.record, item.start); return; }
+      const w = r0.right - r0.left + padding; const h = r0.bottom - r0.top + padding;
+      const candidates = [[0, 0]];
+      for (let k = 1; k <= 8; k += 1) {
+        candidates.push([0, k * h], [0, -k * h], [k * w * 0.6, 0], [-k * w * 0.6, 0], [k * w * 0.6, k * h], [-k * w * 0.6, k * h], [k * w * 0.6, -k * h], [-k * w * 0.6, -k * h]);
+      }
+      /* A label the user placed stays, unless the legend, the bar or the edge covers it. */
+      const pool = item.handPlaced && cost(r0, [], null) === 0 ? [[0, 0]] : candidates;
+      let best = null;
+      for (const [dx, dy] of pool) {
+        const r = { left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy };
+        const score = cost(r, placed, item.ownBox);
+        if (!best || score < best.score - 1e-6) best = { dx, dy, r, score };
+        if (score <= 0) break;
+      }
+      placed.push(best.r); after += best.score; if (best.score > 0) remaining += 1;
+      const step = 1 / item.perAngstrom; const base = item.base || { x: 0, y: 0, z: 0 };
+      positions.set(item.record, { x: item.anchor.x + base.x + (right.x * best.dx - up.x * best.dy) * step, y: item.anchor.y + base.y + (right.y * best.dx - up.y * best.dy) * step, z: item.anchor.z + base.z + (right.z * best.dx - up.z * best.dy) * step });
+    });
+    if (after >= before) return null;
+    if (remaining && exportRendering()) {
+      labelPlacementMisses = labelPlacementMisses || [];
+      labelPlacementMisses.push({ panel: (dimensions && dimensions.panel) || '', remaining });
+    }
+    return positions;
+  }
+  /* The boxes a panel's furniture takes: its legend and its scale bar, laid out exactly as the export
+     will draw them (31 furnitureLayout). A plan says whether its panel has them — `legend` and `bar`
+     false for a comparison cell, whose key is in the footer — and otherwise the figure's settings do. */
+  function panelFurnitureBoxes(target, dimensions) {
+    if (!dimensions || !(dimensions.width > 0)) return [];
+    const wanted = dimensions.legend !== undefined ? Boolean(dimensions.legend) : legendWanted();
+    let bar = null;
+    if (dimensions.bar !== false) {
+      /* Asked quietly: the drawing pass asks again, and that is the call that records a miss. */
+      const misses = scaleBarMisses; scaleBarMisses = null;
+      try { bar = scaleBarSpec(target, dimensions); } finally { scaleBarMisses = misses; }
+    }
+    if (!wanted && !bar) return [];
+    const layout = furnitureLayout(dimensions.width, dimensions.height, figureScale(dimensions), bar, figurePalette(), wanted, true, dimensions.panel || '');
+    return [layout.legendRect, layout.barRect].filter(Boolean);
+  }
+  /* Labels the print placement could not clear, per export: " · 2 labels in panel B still overlap". */
+  let labelPlacementMisses = null;
+  function labelPlacementNote() {
+    const misses = labelPlacementMisses || []; labelPlacementMisses = null;
+    if (!misses.length) return '';
+    const total = misses.reduce((sum, miss) => sum + miss.remaining, 0); const panels = [...new Set(misses.map(miss => miss.panel).filter(Boolean))];
+    return ' · ' + total + ' label' + (total === 1 ? '' : 's') + (panels.length ? ' in panel' + (panels.length === 1 ? ' ' : 's ') + panels.join(', ') : '') + ' could not be placed clear of the others at print size — drag them, or zoom in';
   }
 
   /* How much of itself a set of label boxes covers: the summed area of every overlapping pair. */

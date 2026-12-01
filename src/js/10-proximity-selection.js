@@ -47,17 +47,17 @@
     if (!result.residues.length) { updateStatus('No residues within ' + result.cutoff + ' Å of the target'); return; }
     const byChain = new Map();
     result.residues.forEach(item => { if (!byChain.has(item.chain)) byChain.set(item.chain, []); byChain.get(item.chain).push(item); });
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     /* A second press with nothing changed would stack identical rows on the first; a chain already
        highlighted with exactly these residues in this colour is left as it is. */
-    const same = (record, chain, made) => record.entryId === result.entry.id && record.action === 'highlight' && (record.chain || '') === chain && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
+    const same = (record, chain, made) => record.entryId === result.entry.id && record.action === action && (record.chain || '') === chain && record.color === color && selectionResidueKeys(record).join() === selectionResidueKeys(made).join();
     const records = [...byChain].map(([chain, items]) => ({ chain, ...selectionResidues(items) }));
     const wanted = records.filter(made => !selectionRecords.some(record => same(record, made.chain, made)));
-    if (!wanted.length) { updateStatus('Those ' + plural(result.residues.length, 'residue') + ' within ' + result.cutoff + ' Å are already highlighted on ' + displayName(result.entry)); return; }
+    if (!wanted.length) { updateStatus('Those ' + plural(result.residues.length, 'residue') + ' within ' + result.cutoff + ' Å are already ' + highlightVerb(action) + ' on ' + displayName(result.entry)); return; }
     remember('nearby residues');
-    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: result.entry.id, action: 'highlight', color, ...made }));
+    wanted.forEach(made => selectionRecords.push({ id: nextAnnotationId++, entryId: result.entry.id, action, color, ...made }));
     renderSelectionList(); applyStyle();
-    updateStatus(result.residues.length + ' residue' + (result.residues.length === 1 ? '' : 's') + ' within ' + result.cutoff + ' Å highlighted on ' + displayName(result.entry) + ' · Copy residue list for the methods');
+    updateStatus(result.residues.length + ' residue' + (result.residues.length === 1 ? '' : 's') + ' within ' + result.cutoff + ' Å ' + highlightVerb(action, color) + ' on ' + displayName(result.entry) + ' · Copy residue list for the methods');
   }
 
   function nearbyListText() {

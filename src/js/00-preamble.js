@@ -40,8 +40,9 @@
     const key = chain || '';
     if (!chainOrder.has(key)) chainOrder.set(key, chainOrder.size);
     if (customChainColors.has(key)) return customChainColors.get(key);
-    const source = safePaletteOn ? okabeIto : chainPalette;
-    return source[chainOrder.get(key) % source.length];
+    /* Past twelve chains the colours are generated, not repeated (08 extendedPaletteColor); Okabe–Ito's
+       eight repeat, and the status and checklist say so (paletteRepeatNote). */
+    return safePaletteOn ? okabeIto[chainOrder.get(key) % okabeIto.length] : extendedPaletteColor(chainPalette, chainOrder.get(key));
   }
   function seedChainColors(atoms) {
     [...new Set(atoms.map(atom => atom.chain || ''))].sort(compareChains).forEach(chainColor);
@@ -91,7 +92,7 @@
   let busyDepth = 0;
   let restoreMotion = null;
   const listPageSize = 60;
-  const viewerVersion = '2.52.0';
+  const viewerVersion = '2.53.0';
   const preferenceKey = 'protein-structure-viewer:preferences';
   const themeKey = 'protein-structure-viewer:theme';
   const labelColors = getComputedStyle(root);

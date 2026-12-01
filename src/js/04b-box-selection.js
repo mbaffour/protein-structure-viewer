@@ -153,15 +153,15 @@
       if (!groups.has(id)) groups.set(id, { entryId: entry.id, chain: atom.chain || '', residues: new Map() });
       groups.get(id).residues.set(residueNumber(atom), atom);
     });
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     remember('box selection');
     /* 57, 57A and 57B are three residues: a box over 57A alone highlights 57A alone. */
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
-    groups.forEach(group => selectionRecords.push({ id: nextAnnotationId++, entryId: group.entryId, chain: group.chain, ...selectionResidues([...group.residues.values()].sort(byNumber)), action: 'highlight', color }));
+    groups.forEach(group => selectionRecords.push({ id: nextAnnotationId++, entryId: group.entryId, chain: group.chain, ...selectionResidues([...group.residues.values()].sort(byNumber)), action, color }));
     renderSelectionList(); applyStyle();
     const models = new Set(picks.map(pick => pick.entry.id)).size;
     const summary = plural(picks.length, 'residue') + ' in ' + plural(groups.size, 'chain') + ' of ' + plural(models, 'model');
-    updateStatus('Selected ' + summary + ' · Label all labels them, Undo takes the selection back');
+    updateStatus((action === 'paint' ? 'Coloured ' + summary + ' ' + colourName(color) : 'Selected ' + summary) + ' · Label all labels them, Undo takes the selection back');
     const origin = stageOrigin();
     openBoxPopover(picks, summary, { x: bounds.left - origin.x, y: bounds.bottom - origin.y });
   }

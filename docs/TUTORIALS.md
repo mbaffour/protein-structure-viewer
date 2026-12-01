@@ -57,8 +57,9 @@ every step below happens instantly.
 
 3. Open **Appearance**. Set **Colour scheme** to **Secondary structure**.
 
-   *You should see:* helices, sheets and loops in different colours, and a colour key appearing at the
-   corner of the view. That key is the legend that will be drawn on the export.
+   *You should see:* helices, sheets and loops in different colours, and a colour key appearing in the
+   bar under the view (below the sequence strip). That key is the legend that will be drawn in a corner
+   of the export.
 
 4. Still in **Appearance**: set **Background** to **White**, **Projection** to **Orthographic**, and
    **Outline** to **Thin**.

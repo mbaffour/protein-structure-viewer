@@ -54,7 +54,8 @@ dark setting, and changes when it does), **Light** and **Dark**.
 | A scene JSON saved from the Publish tab | The whole annotated scene is restored once its structures are present |
 
 Multi-model archives open one model at a time so the browser does not try to render hundreds of
-predictions as a single overlay. Large archives load models lazily and skip their very large
+predictions as a single overlay. A multi-model PDB or mmCIF — an NMR ensemble, MD snapshots, a fetched
+NMR entry — opens the same way, one model per `MODEL`, ready for *Align visible* and the RMSF. Large archives load models lazily and skip their very large
 `full_data` PAE payloads; those files can still be added individually when you need them.
 
 ## Use cases
@@ -129,7 +130,7 @@ arrow-key navigation, adjustable automatic cycling, and sorting by ranking score
 Source-archive filtering and name/stoichiometry search keep large prediction sets navigable, a composition table lists each chain of the current model with a show/hide switch, its stoichiometry
 by identical sequence, its Cα extent and radius of gyration, and counts its ligands and ions, and the displayed models export as FASTA, one record per chain.
 Cartoon, stick, sphere, and line representations, with an optional translucent or opaque molecular
-surface; per-structure, per-chain, per-entity (identical sequences share a colour), pLDDT, Cα-deviation, residue-charge, hydrophobicity, residue-type,
+surface; per-structure, per-chain, per-entity (the file's entities, named from it and matched across the models shown — a point mutant shares its wild type's colour), pLDDT, Cα-deviation, residue-charge, hydrophobicity, residue-type,
 amino-acid, secondary-structure, sequence-spectrum, and element colouring; a one-step cut that hides residues below pLDDT 50 or 70
 everywhere; ligands and ions as sticks, spheres, or hidden; perspective or orthographic projection;
 transparent, white, dark, or custom backgrounds; one-click presets for a thesis figure, a dark slide,
@@ -141,6 +142,9 @@ when the data is there. Interactive PAE heatmaps with per-token inspection that 
 strip, PNG export, a downloadable confidence-metrics CSV, and a per-residue pLDDT profile figure
 (SVG or PNG, one panel per chain, every displayed model overlaid). Interface geometry per model: inter-chain heavy-atom contacts,
 interface residues, and Shrake–Rupley buried surface area, with one-click highlighting and CSV export.
+Hydrogen bonds and salt bridges by geometry: counted per chain pair, drawn in one press as dashed blue and
+red lines that every export and the legend carry, tagged on the residue card, with a CSV of every one
+that carries each residue's pLDDT and the pair's PAE; phosphorylated residues and ligand phosphates carry charge.
 Interaction confidence per chain pair — ipSAE, pDockQ, pDockQ2 and LIS, computed as the reference
 implementation ipsae.py does and cross-checked against it — for one model or summarised across every
 shown model, with a CSV in ipsae.py's own columns.
@@ -148,7 +152,8 @@ PAE-derived domains — groups of residues the prediction places together — as
 scheme, and one-click highlights. Ligand sites: contact residues per ligand or ion, site mean pLDDT
 and, for AlphaFold 3, ligand–site PAE.
 
-**Compare.** Sequence-aware Cα alignment (global Needleman–Wunsch per chain pair, greedily matched)
+**Compare.** Sequence-aware Cα alignment (global Needleman–Wunsch per chain pair, greedily matched, and
+for a crystal holding several copies of a complex the copy set that fits best, named in the table)
 or strict chain/residue-ID alignment, with per-model aligned-residue count, sequence identity, chain
 mapping, and Cα RMSD, plus a CSV export, a one-click coordinate restore, a colour scheme that
 paints each residue by its Cα deviation from the reference, and another that paints the per-residue
@@ -166,8 +171,9 @@ clickable and copyable per chain.
 Type a residue number to go straight to it. Name domains by residue range and colour, apply one
 definition to every model of an AlphaFold run, and colour by them with a legend that lists them by
 name. Add or edit custom residue labels, or label every residue
-in the current model. Highlight or hide chain/residue
-ranges, and add atom-to-atom distance or three-atom angle measurements — click a measurement's text to
+in the current model. Highlight, hide or colour chain/residue
+ranges — **Colour residues** draws a range in the colour you pick over any colour scheme, on screen,
+in every export and in the report, and the colour key names it — and add atom-to-atom distance or three-atom angle measurements — click a measurement's text to
 name it, colour it, hide its value or move it, and it prints that way in every export. Draw figure annotations —
 arrows, lines, residue markers, text callouts, and corner titles — that follow rotation and alignment
 and appear in every export; nudge any label into place and it stays there as the model turns. Give
@@ -179,7 +185,9 @@ synchronized panel, every saved view as a ZIP of print-size PNGs, SVG variants o
 (pLDDT bands, chains, or models) as editable vector layers, and 5-, 10-, or 15-second WebM spin-video export. Reusable named views with
 captions, multi-panel contact-sheet export, and caption-text export.
 A one-click legend key for every figure: the colour key on its own as an image in the figure's format, font and text size (and as SVG,
-and in the views ZIP), with a sentence naming each entry's colour in words to paste into the figure legend.
+and in the views ZIP), with a sentence naming each entry's colour in words to paste into the figure legend — and for the built,
+composite, comparison and per-model figures a key with a block per panel key, in one ZIP. One text size for every piece of
+figure text, legends that wrap rather than shrink, and in built figures a legend band under the panels instead of a key over the molecule.
 Self-contained interactive HTML reports (each panel with a hover-to-read, click-to-zoom sequence
 strip), share links that reopen models fetched by identifier
 with the same camera, colours, labels, and annotations, and a figure-legend writer that drafts the
@@ -310,7 +318,8 @@ set of domain definitions.
 Save a view for each panel you want — an overview, the interface, a zoom — then under
 Publish → *Figure builder* tick the views to include, order them, caption them and choose the
 columns. **Download figure PNG** or **SVG** renders every panel from its own camera and colour
-scheme at the same text size, with its legend and scale bar, and sizes the cells so the whole
+scheme at the same text size, with its scale bar and its legend in a band under the image (one key under
+all the panels when they share it), and sizes the cells so the whole
 figure is the output width you chose. The SVG keeps captions, labels and legends as text. **Save
 template** stores the whole presentation — columns, captions, letters, legends, output width,
 resolution, text size, format, legend position and scale bar — under a name in your browser, and

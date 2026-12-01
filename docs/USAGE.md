@@ -102,6 +102,31 @@ ligand (how AlphaFold 3 and Boltz-2 tokenise), or one per residue (ColabFold). T
 when its length is exactly the matrix size; otherwise the PAE is still drawn but not matched to
 residues, and the line under the map gives both counts.
 
+**A file of several models.** A PDB with several `MODEL` blocks (an NMR ensemble, MD snapshots) or an
+mmCIF whose atoms carry several `pdbx_PDB_model_num` values opens as one model per model, a collection
+named after the file (*2k39.pdb · model 3*), as the models of a predictor archive do: on an empty page
+one at a time, every model after the first read only when it is first shown, and from there Model
+order, Cycle models, *Align visible*, the RMSF, the RMSD matrix (up to its limit) all treat them as
+models. Each model keeps the file's header records or categories, so it is still read as the NMR (or
+crystal) structure it is. A fetched NMR entry — the PDB serves every entry as an mmCIF — opens the same
+way, each model carrying the identifier. Up to 100 models are read; past that the status and the notice
+say how many were left out. A share link names each model by its number, so a recipient's fetch matches
+model 3 to model 3. Two cases are still read as one model, and the import says so: a multi-model file
+inside a ZIP (a PDB as its first model, an mmCIF as every model's atoms together — open the file on its
+own to read each model), and an mmCIF whose atom rows wrap across lines. A one-model file opens as it always did. Before 2.53.0 a multi-model PDB
+opened as its first model alone, without a word, and a multi-model mmCIF as one model with every
+model's atoms on top of each other.
+
+**What the import notices.** The notice below the upload card also says when a file is not quite what
+it seems: a chain id used by two different chains (a PDB that writes chain A again after its own `TER`,
+an mmCIF with the polymer atoms of one author chain id under two polymer `label_asym_id`s) — the second
+copy is shown as `A_2`, the third `A_3`, so it is counted, coloured, listed and written to FASTA as a
+chain of its own rather than merged into the first (Go to, Fit on, Compare these positions and the HTML
+report take `A_2` as they take `A`); a file that ends inside its atom table (*may be
+truncated*), or an mmCIF whose entity table names a chain with no atoms; and an mmCIF whose atom table
+has no rows (*No atoms could be read*). A file of water alone loads, and the status and Composition say
+*Water only — nothing to draw* (water is never drawn).
+
 Anything the viewer cannot interpret is skipped and reported in the red notice below the upload card.
 
 ## Keyboard shortcuts
@@ -161,8 +186,9 @@ panel of the same model that line up exactly.
   models are hidden* with a **Show all** button.
 - Each row has its own visibility switch, mean pLDDT readout, colour picker, and remove button.
   Changing a row's colour switches the colour scheme to *Per structure* so the change is visible.
-  Models take twelve distinct colours in the order they are opened; past twelve the colours repeat
-  (the *Model* key on the view names every shown model).
+  Models take twelve distinct colours in the order they are opened; past twelve further colours are
+  generated (hues a golden angle apart, kept at 3:1 contrast or more against white), and a colour a
+  model on the page already has is passed over (the *Model* key on the view names every shown model).
   **Remove** takes the model's labels, selections, measurements and annotations with it, closes the
   residue card and clears the selected residue if they were on that model, drops the alignment and
   comparison it was part of, closes any comparison panel showing it, and says *Removed …* (`· its panel
@@ -196,12 +222,14 @@ ligands and ions alone has no table: the line reads *No polymer chains (ligands 
 it is given no pLDDT (a file without a header is otherwise read as a prediction, as ColabFold and
 AlphaFold write none).
 
-Under the table, a line gives the **stoichiometry** (entities by identical sequence with their chains
-and lengths) and the **Cα extent** (the exact maximum Cα–Cα distance, or a lower bound marked ≥ above 6 000 residues) and **radius of gyration**, both in
+Under the table, a line gives the **stoichiometry** (entities with their chains and lengths) and the **Cα extent** (the exact maximum Cα–Cα distance, or a lower bound marked ≥ above 6 000 residues) and **radius of gyration**, both in
 nanometres, so a capsid diameter or a filament length is read off directly.
 
 **Download FASTA** writes the sequences of the displayed models, one record per chain. Headers carry
-the model's display name, chain, length and — for models with pLDDT — the chain's mean pLDDT.
+the model's display name, chain, length and — for models with pLDDT — the chain's mean pLDDT. The
+letters are the residues the model has; where its numbering has a gap (a loop left out of the model)
+the header lists the observed ranges, `observed=1-63,66-89`, so the joined sequence is not mistaken for
+the protein's.
 Standard amino acids and nucleotides get their single-letter codes; anything else is X.
 
 ## Appearance tab
@@ -237,10 +265,48 @@ Notes on the colour schemes:
   model shown, the legend under the viewport says so (*No pLDDT in 5cha.cif (experimental) — drawn in
   the model colour*). That line is a note for you, not a key: it is not printed on exports, and the
   publication checklist does not ask for a legend for it.
-- **Per entity** gives every chain with the same sequence one colour, so a sixty-copy capsid shows
-  its two or three distinct proteins; the legend names each entity with a Greek letter and its copy
-  count, chains and length (α ×60 · A, B, … · 426 aa), abbreviating with `+N more` past twenty
-  entities. The composition table carries the same line.
+- **Per entity** gives every copy of one protein (or nucleic acid) one colour, so a sixty-copy capsid
+  shows its two or three distinct proteins; the legend names each entity with its name or a Greek letter,
+  its copy count, chains and length (*Barnase ×3 · A, B, C · 110 aa*), abbreviating with `+N more` past
+  twenty entities. The composition table carries the same line. An entity takes its name from the file —
+  an mmCIF's `_entity.pdbx_description`, a PDB's `COMPND MOLECULE:` (all-capitals names in sentence
+  case) — where no other entity shown has the same name; otherwise, and with no name, its Greek letter
+  (*Figure labels* still renames it). The legend key, its text starter and the figure legend say which
+  chains each entity is (*Barnase ×3 (A, B, C)*). With **several models shown together** (an overlay,
+  the synchronized panels, a figure of several), entities are identified across them: a chain of one
+  model and a chain of another are one entity by the same rule two chains of one file are (below) —
+  barnase in 1BRS and in a prediction of it share one colour and one key entry, *Barnase · 1brs A, B, C;
+  pred A* — and different proteins never share a colour. A point mutant shown with its wild type is the
+  wild type's entity (T4 lysozyme L99A and the wild type are one entity in Per entity colouring), since
+  two chains differing at a few residues pass the 95 % rule below. A rename saved by a scene from before
+  2.53.0, which keyed an entity by its letter and copy count (`α ×3`), still applies to that entity. Past the palette's twelve colours further ones
+  are generated, so no two entities (or chains) shown share one; the Okabe–Ito palette has eight, so with
+  it on colours repeat past eight, and the status and the publication checklist say how many share one.
+  What counts as one entity:
+  - **An mmCIF file that lists its polymer entities** (`_entity_poly`, as every PDB entry and the
+    AlphaFold DB, AlphaFold 3 server, Boltz, Chai-1 and AlphaFold 2 multimer mmCIF files do) is taken at
+    its word: chains named for one entity are one entity, however much of each copy was built — 1BRS is
+    barnase ×3 and barstar ×3 although its copies end at different residues. The table is used when it
+    names every polymer chain of the model (otherwise the rule below decides for all of them), and two
+    of its entities whose copies read exactly the same observed sequence are shown as one, through any
+    chain of such links (entity 1 reads as a copy of 2, and 2 as a copy of 3: all three are one) — the
+    AlphaFold 3 server gives every chain an entity of its own, so a homopentamer would otherwise read as
+    five entities. Comment lines (`#`) inside or between the file's tables are skipped. Ligands and
+    water are never entities here.
+  - **Otherwise** — a PDB file (ColabFold's, for one), or an mmCIF of atom records alone — chains are
+    grouped by their observed sequence. Two chains of the same kind (protein, or nucleic acid) are one
+    entity when the shorter has at least 80 % of the longer's residues and either its sequence is an
+    unbroken stretch of the longer's (copies whose disordered ends were built to different lengths) or,
+    over the residue numbers both chains have (at least 80 % of the shorter's), at least 95 % carry the
+    same residue (a copy with a disordered loop left out, a point mutant). Two chains that merely share a
+    short motif are never one entity. Across models the same rule decides; within one model a file's
+    entity table, where it has one, still decides.
+  - Entities are lettered α, β, γ … ω, then α′, β′ …, in order of first appearance in the file (the
+    chain whose first atom comes first is α, whatever its id), and an entity's length is its longest
+    observed copy.
+  - Limit: the comparison is of one-letter sequences, so two entities that differ only by a
+    modification the one-letter code hides — a phosphorylated and an unmodified copy (TPO reads as T),
+    a selenomethionine and a methionine form — read as one entity, from a file's table as by sequence.
 - **Per chain** colouring assigns a palette colour in sorted chain order, so chain A is the same
   colour in every model, every synchronized panel, the sequence strip, the exported legend, and the
   report — unless you choose otherwise: the colour picker on each row of the **Composition** table
@@ -308,7 +374,8 @@ the nearest atom within a few pixels, so a click on a cartoon ribbon lands on th
 Hovering shows the nearest residue in the status bar without clicking.
 
 **Go to.** Type a residue in the *Go to* field — `B:45`, `B45` (as the card and the labels write
-`HIS57 · B`), `45B`, or plain `45` for any chain — and press **Go** or <kbd>Enter</kbd>. An insertion code follows the number: `H:100A`, or `100A` when the
+`HIS57 · B`), `45B`, or plain `45` for any chain — and press **Go** or <kbd>Enter</kbd>. It lands on the
+residue's Cα, or a nucleotide's C1′ — the atom its marker, card and pLDDT read. An insertion code follows the number: `H:100A`, or `100A` when the
 model has a residue 100A and no chain A (otherwise `100A` still means chain A); a plain `100` is the
 residue without one. A chain is matched as typed, ignoring case only when no chain has exactly that
 name. Residues told apart only by an insertion code — 100, 100A, 100B in Kabat-numbered antibodies —
@@ -451,8 +518,38 @@ ligands and ions — a calcium ion's atom is also called CA — are left out. Us
 unreadable for large ones.
 
 **Selections.** Pick a model, optionally a chain, and a residue range (`20-45`, or `20,24,31`, or a
-mix), then **Highlight** it in a chosen colour or **Hide** it. Leaving the chain blank applies the
-range to every chain. A range takes residue numbers only: one with a part that cannot be read
+mix), choose an **Action** and press **Add selection**. Leaving the chain blank applies the range to
+every chain. The three actions:
+
+- **Highlight (sticks)** draws the residues' atoms as sticks and small spheres in the *Highlight
+  colour*, on top of whatever the model is drawn as (and of any compared-position or interaction
+  sticks); the ribbon keeps the colour scheme's colour. The sticks are drawn wherever the model is —
+  the view, every export, comparison and per-model panels, built and composite figures, the views ZIP
+  and the HTML report — except on a hidden chain or under *Hide pLDDT below*.
+- **Colour residues** draws the residues themselves in the *Highlight colour* — cartoon, sticks,
+  spheres, lines and the surface alike — over any colour scheme (per model, chain, entity, pLDDT,
+  per-residue data …); no sticks are added. Where two rows overlap, the later one wins. It is part of
+  the colouring, so it is in every export (PNG, SVG, the built and composite figures, comparison
+  panels, the views ZIP and the HTML report) and in the sequence strip's cells. A faded model or chain
+  fades its coloured residues with it; a hidden chain and *Hide pLDDT below* still hide them.
+- **Hide** removes the residues from the view and from every export, panel and the report (and from
+  the surface); it is applied after everything else, so it hides a highlight's sticks too.
+
+The Action is remembered, and every tool that makes a highlight — *Drag to select* (and Shift-drag),
+*Highlight nearby residues*, *Highlight motif*, *Highlight neighbourhood*, the Interfaces table's and
+a ligand site's *Highlight*, the contact map's *Highlight interface* and the residue card's contacts
+*Highlight* — makes what it says when it says Highlight or Colour residues: under Colour residues their
+buttons read *Colour …* and the status line says what was coloured, and in which colour. The residue
+card also has **Colour**, which colours that one residue in the *Highlight colour*.
+
+Each row of the list can be changed in place, one undo step each: its action (Highlight, Colour
+residues, Hide), its colour (the colour well), and — for a row that is drawn — a **name** for the key.
+Coloured rows are listed in the colour key (on screen, on every export, in the standalone legend key
+and its text starter) after the colour scheme's entries, under **Coloured** — one entry per row, named
+by the row's name or by its residues ("A 20–45", after the model's name when more than one model is
+shown), rows of the same colour and name as one entry — and the figure legend text says "Residues A
+20–45 are coloured orange." Highlight rows are listed the same way under **Highlighted**, in every
+key. *Figure labels* can rename either heading and its entries, whatever the colour scheme. A row's action and name are kept in scenes, sessions and share links. A range takes residue numbers only: one with a part that cannot be read
 (`100A-100C, 105`, or a typed `2O`) is refused and the part named, rather than kept in part; a residue
 with an insertion code, such as 100A, is selected with Shift-drag (below). Domains and the fit region
 read ranges the same way.
@@ -570,10 +667,14 @@ right, up, down — and the offset is stored in model coordinates, so the label 
 when the model rotates. Callouts also take a leader length in Å. **Reset** puts a label back.
 
 **pLDDT profile.** **pLDDT profile SVG** and **pLDDT profile PNG** (Confidence tab) plot per-residue
-confidence for every displayed model that carries pLDDT — one panel per chain, one line per model in
-the model's colour, the four confidence bands shaded behind, residue numbers along the axis, and a
-legend of model names. The figure title comes from *Provenance*. The SVG is fully editable; the PNG is
-rendered at twice the nominal size. Up to eight models and twelve chains are plotted.
+confidence for every displayed model that carries pLDDT — in the synchronized multi-view, every
+panel's model too — one panel per chain, one line per model in the model's colour, the four confidence
+bands shaded behind, residue numbers along the axis, and above them a key drawn by the figure legend's
+own drawer: every model's line under its full name and the bands in the tint they are shaded. Both
+follow the Publish plan: the chosen width, dpi (written into the PNG) and font, with every piece of
+text at the chosen point size. Up to eight models and twelve chains are plotted. **Download PAE PNG**
+writes the PAE heat map as a figure at the same plan: residue ticks and titles on both axes (the chains
+named), chain boundaries, and a colour bar from 0 to its maximum in Å.
 
 **Ligand sites.** With a model that carries ligands or ions shown, choose a contact cutoff (default
 4.5 Å) and press **Analyse ligand sites**. Each ligand or ion group gets a row: its atom count, the
@@ -604,15 +705,25 @@ structural domain assignment, and it says nothing about whether that unit is pla
 
 - *Sequence-aware* runs a global Needleman–Wunsch alignment between every reference chain and every
   target chain, then greedily pairs chains by identity. Use this when chain IDs or numbering differ
-  between predictions.
+  between predictions. When one chain has several partners of equal identity (within 1 %) — a crystal
+  holding three copies of a complex, as 1BRS holds three barnase–barstar pairs A–D, B–E and C–F, or a
+  homodimer — the chains are paired so that they form one physical complex: each equal partner of the
+  first chain is tried as the anchor, the model is fitted on that one pair, the remaining chains are
+  paired with the equal partner whose centre lies nearest in that frame, and the assignment with the
+  lowest Cα RMSD over all its pairs is kept (file order breaks a tie). It replaces the identity pairing
+  only when it fits better, so where no chain has an equal partner the result is what it always was.
+  The row then names the copy used and the RMSD of every copy set tried — *copy A–D · 0.32 Å; B–E 0.75;
+  C–F 0.46* — and the RMSD CSV carries the same in its `copy_sets` column. (Before 2.53.0 the copies
+  were chosen one chain at a time, and a prediction of barnase–barstar was compared with barnase B and
+  barstar F of two different complexes: 21 Å at 100 % identity.)
 - *Chain and residue IDs* pairs Cα atoms with identical chain and residue identifiers. Use this when
   the models genuinely share a numbering scheme, and you want no sequence heuristics involved.
 
 **Align visible** superposes every visible model onto the reference using a Kabsch rotation over the
 paired Cα atoms, and reports per-model Cα pairs, sequence identity, RMSD, and the chain mapping used.
 It needs two shown models, and is off until there are. A pair under 30 % identity or over 10 Å RMSD is
-aligned all the same, but the status line and its row add *low identity / large RMSD — these models
-may not be comparable*. The table names models by their current display names, and a row whose model
+aligned all the same, but the status line and its row add a caution that says which: *low identity*,
+*large RMSD*, or *low identity / large RMSD* — *these models may not be comparable*. The table names models by their current display names, and a row whose model
 has been hidden since is dimmed (*hidden since — Align visible to update*). **Restore coordinates**
 undoes the superposition, and is off while nothing is superposed. **Download RMSD CSV** exports the table.
 
@@ -703,7 +814,117 @@ adds the interface residues of a pair as a selection in Annotate's *Highlight co
 every highlight in the viewer uses — which you can manage in the Annotate tab;
 **Download interface CSV** exports the table with the residue lists. This is geometry of the model as
 loaded — it says how the prediction is packed, not whether the interaction exists — so read it next
-to the chain-pair ipTM and PAE above it.
+to the chain-pair ipTM and PAE above it. The table also counts each pair's **H-bonds** and **Salt
+bridges** (next section), and the interface CSV ends with the same two counts (`hbonds`,
+`salt_bridges`).
+
+### Hydrogen bonds and salt bridges
+
+The same press of **Analyse interfaces** finds the hydrogen bonds and salt bridges between every pair
+of chains, searched to their own limits whatever the contact cutoff: a pair with a salt bridge at
+3.9 Å and nothing closer is listed at a 3.0 Å cutoff with 0 contacts and its interactions counted, and
+the status says so ("3 chain pairs in contact at 3.0 Å · 1 more with hydrogen bonds or salt bridges
+only"). They show in three places:
+
+1. **Confidence → Interfaces.** Each row counts them and has **Show interactions**: one press, one undo
+   step, draws every hydrogen bond (blue, `#0284c7`) and salt bridge (red, `#dc2626`) of the pair as a
+   dashed measurement with its distance, and the side chains of the residues involved as sticks — side
+   chain and Cα, and a residue's N, C and O as well where one of them takes part (a backbone hydrogen
+   bond); a proline keeps its ring, and a nucleotide or ligand is drawn whole. The
+   status says what was drawn ("9 hydrogen bonds and 3 salt bridges drawn between A and D"); a second
+   press adds nothing and says so; when one press adds more than 40 lines they are drawn without their
+   values (lines already drawn do not count; a row's *Show value* brings one back). A distance you
+   measured by hand between the same two atoms becomes that interaction: it keeps its text, colour and
+   offset, counts in the legend, and **Hide interactions** gives it back as a plain measurement.
+   **Hide interactions** removes that pair's interaction lines and nothing else, in one undo step; it can
+   be pressed only while the pair has lines drawn. A row's three actions sit on a line of their own
+   under its numbers, so the table fits the side panel. **Download interactions CSV** writes one row per
+   interaction of every analysed pair: `model, chain_a, resi_a, resn_a, atom_a, chain_b, resi_b, resn_b,
+   atom_b, type, distance_angstrom, donor, by_element, plddt_a, plddt_b, pae_ab` — `donor` is `a`, `b`
+   or `either` (for a salt bridge, the cation); for a prediction, `plddt_a`/`plddt_b` are each residue's
+   pLDDT (its Cα, a nucleotide's C1′, a ligand atom's own) and `pae_ab` the PAE between the two residues,
+   the larger of the two directions; the three are blank for a model without them (an experimental
+   structure). A drawn line's row shows the same on hover. **Count histidine as charged** recounts the
+   table at once and works out the lines already drawn again under the new rule, in one undo step: a
+   pair drawn with Show interactions is drawn as the pair is now, a residue drawn with Polar contacts as
+   the residue is now, and the status says what changed ("His102–Asp39 is now a hydrogen bond"); a line
+   that stays keeps its text, colour and offset. The box is remembered as a
+   preference and saved in scenes, sessions and share links, and the figure legend and the methods text
+   say histidine was counted as charged while the box is on or any drawn salt bridge has a histidine at
+   an end. **Align visible** or **Restore coordinates** on the analysed model dims the table and says
+   *Model moved … Analyse interfaces to update* (a rigid move changes none of its numbers), and the next
+   search for that model starts from where its atoms now are.
+2. **The residue card's Contacts list** tags each contact that makes one: *H-bond* or *salt bridge*,
+   whose tooltip names the two atoms and their distance (the closest-atom column still gives the
+   closest heavy-atom pair). **Copy** gains an `interaction` column after `bond` that names each one's
+   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å".
+   **Polar contacts** on the card draws this residue's hydrogen bonds and salt bridges as Show
+   interactions does; the Contacts list stops at Annotate → Within, so when some of the lines join a
+   residue beyond it the status says how many ("… · 3 beyond Within 2.6 Å"), and it names the lines to a
+   ligand or ion apart, since the list never shows those.
+3. **Measurements.** Each one is an ordinary measurement: its row starts with its type ("H-bond",
+   "Salt bridge") and the text field says so; colour, dashed, text, Show value and Remove work as for
+   any measurement, and **Default** puts back the type's colour. Its editor has no *Atoms* choice — the
+   two atoms are what makes it a hydrogen bond or salt bridge (*Name the atoms* still works) — and a
+   scene record that claims a type its atoms do not make (under either histidine rule) is read as a
+   plain measurement. A line with an end on a hidden chain, like any measurement, is not drawn on the
+   view or in the PNG (nor are its residues' interaction sticks) and not counted in the legend, the key or
+   the methods text; its row says "not drawn — chain B is hidden". Clear measurements, undo, scenes,
+   sessions, share links, the PNG, SVG and PDF exports and the HTML report (which prints the type on
+   the line) all carry them. While any is drawn, the figure's legend, the standalone legend key and its
+   text name them ("Hydrogen bond (blue, dashed line); Salt bridge (red, dashed line)"), one entry per
+   colour if you recolour some, each renamed on its own in *Figure labels*; a comparison or per-model
+   figure's key names the lines drawn in its panels. The figure legend text adds "Dashed lines: … between
+   chains A and D, by geometry" and the methods text states the criteria and the chain pairs.
+
+Definitions (heavy atoms only — most structures and every prediction carry no hydrogens):
+
+- **Hydrogen bond (by geometry).** A donor N or O and an acceptor N or O in different residues and
+  not covalently bonded to each other, with donor–acceptor distance 2.2–3.5 Å, and both heavy-atom angles
+  ≥ 90°: antecedent–donor···acceptor and donor···acceptor–antecedent (antecedent = a heavy atom
+  covalently bonded to the donor / acceptor; if an atom has several, every one must satisfy it; an atom
+  with no antecedent, such as a water O, skips its angle test). Roles for the 20 standard amino acids
+  come from a table by atom name: backbone N donor (not Pro), backbone O and OXT acceptors; Ser OG, Thr
+  OG1, Tyr OH (both), Asn OD1 (acceptor) ND2 (donor), Gln OE1 (acceptor) NE2 (donor), His ND1 and NE2
+  (both), Trp NE1 (donor), Lys NZ (donor), Arg NE NH1 NH2 (donors), Asp OD1 OD2 and Glu OE1 OE2
+  (acceptors); Cys SG and Met SD take no part. Standard nucleotides: a table for the bases, the ribose
+  O2′ (both), O3′/O5′/O4′ (acceptors — but a free end's hydroxyl, an O3′ with no next phosphate bonded
+  to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
+  both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
+  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P acceptors. Any other residue (ligand, modified
+  residue): every N and O is both donor and acceptor, and the row is marked "by element". The
+  N-terminal N is a donor; it is also a cation for salt bridges.
+- **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
+  with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
+  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of phosphoserine,
+  phosphothreonine and phosphotyrosine; in a residue read by element, an O bonded to nothing but one P —
+  a ligand's free phosphate O, such as ATP's O1A–O3G but not its bridging O3A/O3B). One salt bridge per
+  residue pair, reported at its shortest N–O distance, with those two atoms (Barlow & Thornton 1983
+  criterion). So a pThr–Arg pair is a salt bridge.
+- **Closer than 2.2 Å.** Two atoms closer than 2.2 Å are neither a hydrogen bond nor a salt
+  bridge (the shortest real ones are about 2.4 Å); such a pair is a clash or a missing ion between them
+  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, where a Mg was not placed — and is
+  not listed, drawn or written to the CSV.
+- A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
+  acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to
+  another residue's N (an amide cap, NH2) has an ordinary carbonyl O.
+- A residue pair that is a salt bridge is reported once as a salt bridge, not also as hydrogen bonds
+  between its charged atoms (an N–O pair whose N is cationic and O anionic); hydrogen bonds between
+  *other* atoms of the same two residues are still listed. Hydrogen bonds are per atom pair; backbone
+  i→i+4 bonds within a helix are listed when the scope is one chain.
+- Covalent bonds (for "antecedent" and "not bonded") are read from geometry, as the residue card's
+  peptide-bond tag is: two heavy atoms of one residue within 1.9 Å, or the backbone link to another
+  residue of the same chain (C–N peptide, O3′–P phosphodiester) within 1.9 Å. Hydrogens are ignored,
+  water is left out, and an atom with alternate locations is read at its first. The chain's termini
+  are its first and last amino-acid residues in the file, unless capped.
+
+Limits: with no hydrogens the angles are heavy-atom proxies, so a hydrogen bond here is a geometric
+candidate, not an energy; no water-mediated bridges are counted in this version; histidine is neutral
+unless you say otherwise; ligands and modified residues are taken by element, with no chemistry
+assumed beyond a free phosphate O's charge (phosphoserine, -threonine and -tyrosine have a table); the termini are the first and last residues the file models, so a crystal structure with a
+disordered end calls its first modelled residue the N-terminus (a modelled acetyl or amide cap is
+recognised and makes the end uncharged). Validated against an independent
+Biopython implementation and against PDBePISA on barnase–barstar (VALIDATION.md).
 
 ### Interaction confidence
 
@@ -780,8 +1001,13 @@ family alignment, so read the coverage first: a column supported by eleven seque
 114 mm, 178 mm double column, or a custom width), an aspect ratio, a resolution of 300 or 600 dpi,
 and a text size in points — and **Pixels**, a fixed size times a supersampling factor. In print mode
 the estimate line gives the pixel dimensions and the physical size, the PNG carries its dpi in the
-file (a `pHYs` chunk, which is what journal figure checkers read), and every residue label, callout,
-measurement value, legend and caption is drawn so its text prints at the chosen point size. The
+file (a `pHYs` chunk, which is what journal figure checkers read), and the chosen point size is the
+size of the figure's own text: the legend, the scale-bar label, panel captions (letters are 1.3 × it),
+measurement values, and the axis and key text of every chart (pLDDT and RMSF profiles, PAE heat map,
+RMSD matrix, contact map, architecture bar) — rounded up, never down, so an "8 pt" figure has nothing
+at 7.9 pt. Residue labels and annotations keep their own size control (a label of size 12 prints at the
+chosen size, size 10 at 10/12 of it), and the estimate line states what the labels print at
+(`labels 6.7–8 pt`); the checklist names any text that prints below the chosen size. The
 **figure font** (Arial/Helvetica by default, Times, or the system font) applies to all of them and to
 SVG text. **Figure format → TIFF** makes the download button write a baseline uncompressed RGBA TIFF
 with the resolution set instead of a PNG; it is large (about 4 bytes per pixel) but it is what some
@@ -811,8 +1037,9 @@ download remains.
 per-residue Cα root-mean-square fluctuation across the aligned models — the quantity *Model agreement*
 colouring paints — as one panel per chain: residue number along the bottom, RMSF in ångströms up the
 side, the agreement bands as pale stripes behind the trace so the stretches the models agree on are
-read at a glance, and the y-axis ceiling set just above the largest value. The SVG is editable text
-and paths; the PNG is rendered at the output width and resolution. The same plot can be ticked into the
+read at a glance, and the y-axis ceiling set just above the largest value, with the trace and the bands
+keyed above it. The SVG and the PNG follow the Publish plan — width, dpi and font, text at the chosen
+point size. The same plot can be ticked into the
 composite figure as the ensemble counterpart of the pLDDT profile.
 
 **Pairwise RMSD matrix.** **Compute matrix** under *Pairwise RMSD* superposes every shown model onto
@@ -825,7 +1052,8 @@ the values in the cells and a colour bar, and the same panel can be ticked into 
 The **Mean** column gives each model's mean RMSD to the others and ★ marks the **medoid**, the
 model closest to all the rest — usually the one to show, and not necessarily the top-ranked one.
 Hiding, showing, adding, removing or renaming a model drops the matrix, which would otherwise go on
-naming models the view no longer shows; compute it again for the new set.
+naming models the view no longer shows, together with **Use medoid as reference**, and the state line
+says the matrix was cleared because the shown models changed; compute it again for the new set.
 **Use medoid as reference** sets it as the alignment reference, superposes every shown model onto it,
 and draws it solid with the others faded, in one press. The methods text gains a sentence stating
 how the pairs were superposed, the range of values and which model is the medoid. Recompute after
@@ -842,26 +1070,34 @@ the per-chain fading in the composition table, it dims the sequence strip as wel
 by scenes, session files, share links and the shared report.
 
 **Assemblies of identical subunits.** When several chains share a sequence, every chain pairs equally
-well with every copy, and the pairing falls back on the order the chains appear in each file. A prediction that puts the same
-subunit in a different position is then measured against the wrong copy, and the RMSD says more about
-the bookkeeping than about the models. **Match identical chains by position** fits once, re-pairs
+well with every copy. Sequence-aware pairing resolves that itself since 2.53.0 (above); with *Chain and
+residue IDs*, a prediction that names the same subunit differently is measured against the wrong copy,
+and the RMSD says more about the bookkeeping than about the models. **Match identical chains by
+position** starts from the pairing above, re-pairs
 chains of identical sequence by the distance between their centroids (nearest first, each chain used
 once), and fits again, keeping the new pairing only when it brings the models closer. The mapping it
 chose — `K→L; L→K` — is printed with each result and in the RMSD CSV, because the matching is greedy:
 where subunits sit closer to each other than to their counterparts it can still choose badly, and you
-should read the mapping before trusting the number. The switch is off by default, so numbers from
-earlier versions are reproduced exactly.
+should read the mapping before trusting the number. The switch is off by default. (Numbers from
+earlier versions are reproduced exactly with *Chain and residue IDs*, and with *Sequence-aware* wherever
+no chain has a partner of equal identity; where one does, 2.53.0 may pick a better-fitting copy.)
 
 **Fitting on a region.** By default **Align visible** computes the superposition from every residue
 that matches between the models. **Fit on** changes that to a chain (`A`), a residue range
-(`A:20-140`, or `20-140` across all chains), or **the selected residues** — whatever you have
-highlighted in the Annotate tab. Only that region drives the rotation; the pairing, and therefore
+(`A:20-140`, or `20-140` across all chains), several of them separated by commas as *Compare these
+positions* takes them (`A:20-60, B:1-30`; a bare range after a chain stays on that chain, so
+`A:20-60, 70-80` is two ranges of chain A), or **the selected residues** — whatever you have
+highlighted in the Annotate tab. A region that cannot be read, an empty selection, or a region in which
+the reference has no residue at all (`Z` when there is no chain Z, `A:500-600` past the chain's end)
+turns **Align visible** off, and the line under the field says why by name. Only that region drives the rotation; the pairing, and therefore
 what is measured, is unchanged. The results table then carries two numbers per model: **RMSD (Å)**
 over every matched Cα, and **Fit RMSD (Å)** over the fitted region, with the region and its residue
 count beside them. A small fitted RMSD next to a large overall one is the signature of a hinge or a
 domain that has moved, and colouring by *Cα deviation* shows which residues they are. The RMSD CSV
 and the methods text carry both numbers and the region. If fewer than three residues of the region
-match between two models, that pair is fitted on everything and the table says so.
+match between two models, that pair is fitted on everything and the table says why — *no chain Z in
+1brs.cif*, *chain A is not paired with …* (when the copy chosen for that model was another), or *too
+few matched*.
 
 **Moving labels.** Every piece of text in the 3D view can be dragged with the mouse: residue labels,
 callout and measurement text, and corner titles. A click on any of them without dragging opens the editor
@@ -997,13 +1233,24 @@ neighbourhood, the panel is named **Sites** and captioned with the set readout, 
 on exports: any of the four corners, or stacked as a column down the **left** or **right** side, which
 is what a tall single-panel figure usually wants. It applies to the publication PNG and TIFF, the figure
 SVG, each panel of a figure built from saved views, and the composite figure, and it is part of the
-scene. Wherever the legend and the scale bar would meet, the bar is lifted clear; a legend too wide for
-the figure is shrunk, to 55 % of the figure's text size at most, and a legend that still does not fit —
-many bands or chains in the narrow panel of a multi-panel figure, or a single-column figure — wraps onto
-as many rows as it needs rather than running off the edge, so the box grows taller but never wider than
-the panel. An entry with no room even on a row of its own has its label cut with an ellipsis, which is
-at least visible and deliberate; rename it shorter under *Figure labels* if that matters. The PNG and
-the SVG wrap identically.
+scene. Wherever the legend and the scale bar would meet, the bar is lifted clear. Since 2.53.0 a legend is
+never shrunk: it prints at the chosen text size like the rest of the figure's text, and a legend too wide
+for the figure — many bands or chains in the narrow panel of a multi-panel figure, or a single-column
+figure — wraps onto as many rows as it needs, so the box grows taller but never wider than the panel; a
+stack down one side too tall for the panel goes along the bottom. An entry with no room even on a row of
+its own has its label cut with an ellipsis. When a legend still cuts a label, or takes more than half its
+panel's height, the export's status line and the checklist say which panel — widen the figure, move the
+legend to the bottom, or rename entries shorter under *Figure labels*. The PNG and the SVG wrap
+identically.
+
+**Nothing under the legend.** At print size every residue label and measurement value is placed for the
+panel it prints in: the legend's box, the scale bar's box and the frame's edge are occupied, so no label
+or value prints under the key or half off the figure, and a pile of labels (the values of a dozen
+hydrogen bonds at an interface) spreads into the free space around it — down, up, sideways — each with a
+leader back to what it names, rather than a column. A compared position's label keeps off its own side
+chain. A label you dragged keeps its place unless the furniture covers it. The placement is the
+figure's alone: the labels on screen do not move. Labels that still could not be placed clear are
+counted in the status line.
 
 **Domain labels and the architecture bar.** With domains defined (Annotate → Domains) or found
 (Confidence → PAE domains), **Label domains** writes each domain's name on the structure: one residue
@@ -1060,7 +1307,11 @@ a footer with the legend and your project title.
 
 **Scale bar.** Choose 10, 20, 50 or 100 Å. The bar is measured along the screen's horizontal axis
 at the model centre, shown bottom-right on screen, and drawn into PNG, TIFF and SVG exports with the
-legend. In perspective projection the bar is exact only at the model's depth; use orthographic
+legend. A bar that does not fit a panel of an export — wider than 90 % of it, or under 8 px — is drawn
+at the nearest offered length that does (the longest shorter one for a bar too wide), labelled with
+the length it is, and the status line says so (*scale bar shortened to 20 Å in panel B*), as does the
+publication checklist, since the panels of one figure then carry bars of different lengths. Only when
+no offered length fits is the bar left out, and the status line says that instead. In perspective projection the bar is exact only at the model's depth; use orthographic
 projection for figures that carry one.
 
 **Vector figures.** **Download figure SVG** and **Download comparison SVG** write the same figures with
@@ -1068,8 +1319,8 @@ the molecule as a raster image and everything drawn over it — residue labels, 
 callouts, markers, corner titles, panel letters, captions, legend — as SVG elements. A measurement's
 text, colour, solid or dashed line and the place you moved its text to (with its leader line) are written
 exactly as on screen, in the SVG as in the PNG, PDF and TIFF, and every label takes the PNG's colours
-— its box the figure's background, its text the ink that reads on it — whichever interface theme you
-work in; *Plain text* labels have no box in either file. Open the file in
+— its box the figure's background, its text the ink that reads on it, its leader line slate grey
+unless the label has a colour of its own — whichever interface theme you work in; *Plain text* labels have no box in either file. Open the file in
 Illustrator, Inkscape, or Affinity to restyle type, recolour arrows, or move a label without
 re-rendering.
 
@@ -1080,23 +1331,38 @@ background — a transparent figure gives a transparent key. It writes the forma
 format** (PNG and TIFF with the resolution, PDF at its physical size, JPEG, WebP), named
 `<figure title>-legend-key.png` (`protein-figure-legend-key.png` without a title). **Download legend key
 SVG** writes the same key with editable text. The key is drawn by the code that draws the legend on
-every exported figure, so the two match swatch for swatch and letter for letter, with two differences.
-The key is always a single row wrapping at its own width — the figure's width, or 1200 px of
-screen-size text if that is narrower — where the figure's legend may be shrunk to fit a panel or
-stacked down a side. On a transparent background the key has no panel behind it, where the figure's
-legend keeps its light panel to stay legible over the molecule. The box under the buttons
+every exported figure, from the same layout — the same text size, the same width to wrap in, the same row
+or stack — so the key and the figure's legend are one drawing, swatch for swatch, row for row and at one
+type size. The one difference: on a transparent background the key has no panel behind it, where the
+figure's legend keeps its light panel to stay legible over the molecule. A line drawn on the model is
+keyed as a line — hydrogen bonds and salt bridges, and plain distances and angles (`Distance (crimson,
+dashed line)`); a ramp (the sequence spectrum, N → C) as a bar; residue-type colouring names only the
+classes the shown polymers have, amino-acid colouring the residues present (one entry per colour); a
+faded chain or model is keyed in the tint it is drawn in. The box under the buttons
 says the same key in words, ready to paste into the figure legend and edit — `Model: model_a (purple);
 model_b (cyan); model_c (orange).` or `pLDDT: <50 (orange); 50–70 (yellow); 70–90 (light blue); ≥90
 (dark blue).` Each colour is named by the nearest of a few dozen colour words measured perceptually
 (CIEDE2000), and the hex code is added only where two entries would otherwise share a word; a long chain
-key that stops at `+N more` is written out in full. **Copy legend text** copies it. The image, the SVG
+key that stops at `+N more` is written out in full, and, being a sentence, it names every model by its
+full display name (`ens.pdb · model 2`), not the shortened form the drawn key fits in (a Figure-labels
+rename still wins). **Copy legend text** copies it. The drawn key and the standalone key image keep
+`+N more` alike — the two match exactly — and the text starter lists every entry. The image, the SVG
 and the text are drawn at the moment you ask, so they follow the colour scheme, the models shown, their
 colours and the Figure labels — there is no stored copy to go stale. A colour scheme with nothing to
-name (element colouring, a single model in its own colour, amino-acid colours) greys the buttons out
-and the box says why. **Download all views (ZIP)** puts the key in the ZIP as `legend-key.png` and
-`legend-key.svg` — one pair per distinct key, named after the first view that uses it, when views are
-coloured differently. The figure builder and the composite figure draw each panel's legend from the same
-key, so they need no separate file.
+name (element colouring, a single model in its own colour) greys the buttons out and the box says why.
+**Download all views (ZIP)** puts the key in the ZIP as `legend-key.png` and `legend-key.svg` — one pair
+per distinct key, named after the first view that uses it, when views are coloured differently. The
+**Colour legend on exports** switch (place on figure), **Legend position** and **Edit figure labels**
+sit with the key's buttons and its text box.
+
+**Figure keys for multi-panel figures.** The built figure (**Download figure key**), the composite
+(**Download composite key**), the comparison (**Download comparison key**) and the per-model figure
+(**Download per-model key**) each have a key of their own, worked out when you press it from the panels
+as they are then: one image with a block per distinct key, headed by the letters of the panels it
+applies to (`Panels B, C`), each drawn exactly as that panel's legend — the 3D views' colours, the PAE
+and RMSD scales as ramps, the profiles' model lines and shaded bands, the domains of the architecture
+bar. One ZIP holds it in the **Figure format**, as SVG, and as `…-legend-text.txt`, a text starter per
+panel (`Panel A — Chain: A (blue); …`).
 
 **Video.** Record a 5, 10, or 15 second WebM of the structure spinning. Chrome and Firefox support
 this; Safari does not, and the viewer will say so.
@@ -1116,13 +1382,18 @@ view with an include switch, its panel letter, an editable caption and move up/d
 letters follow the order of the included views, and the saved-views list, *Download captions* and the
 views ZIP use the same letters (a view left out of the figure shows —). Choose **Panel columns** (Auto picks a near-square
 grid, or 1 to 4), the **Captions** style (name and caption, name only, caption only, none), and
-whether each panel carries its **legend and scale bar**. **Download built figure PNG** renders every
+whether each panel carries its **legend and scale bar**. A built figure never draws a legend over a
+panel's image: each panel's legend goes in a band between its image and its caption, at the figure's
+text size and wrapped to the panel's width, every panel of a row sharing the band's height; when every
+panel has the same key it is drawn once, centred under the last row of panels (above the architecture
+row). The scale bar stays on the image, **Legend position** does not apply to built figures, and
+**Download figure key** is drawn from the same layout. The estimate line's height leaves out the legend
+band, which is known only once the panels are rendered. **Download built figure PNG** renders every
 ticked view from its own camera, colour scheme, model selection and background at the same text
 size, puts the letter and caption in a strip under each cell, and writes the resolution into the
 file; **Download built figure SVG** does the same with vector captions, labels, legends and scale bars.
 A corner title (Annotate → screen text) belongs to one figure and is printed in no panel of a built
-figure, PNG or SVG; add it as a caption or in the layout program. A legend placed down one side of a
-panel shrinks to fit the panel's height and, if it still cannot, goes along the bottom.
+figure, PNG or SVG; add it as a caption or in the layout program.
 A caption wraps onto up to three lines; one longer than that ends in an ellipsis, and the estimate
 line and the download's status say which panel's caption was shortened.
 The cells share the aspect ratio set under *Output* and are sized so the whole figure is exactly the
@@ -1156,7 +1427,11 @@ every panel forward and backward or cycle automatically, spin and fit them toget
 background and the colour scheme (including residue charge, hydrophobicity, residue type, amino acid
 and secondary structure), show ligands as sticks or spheres or hide them, follow your guided views,
 read pLDDT and PAE for the focused panel, and export a stitched lettered PNG or a composite video of
-their own. Chains you hid stay hidden in the report. Under every panel a sequence strip shows the model's
+their own. Chains you hid stay hidden in the report, and so do measurements with an end on one. The
+report shows the figure's colour key for the scheme its own colour select is on — the same entries,
+swatches and lines as the figure's legend, hydrogen bonds, salt bridges and distances named — with the
+key's text starter under it. A hydrogen bond or salt bridge whose value is hidden (more than 40 drawn at
+once) is a bare line in the report, as everywhere else. Under every panel a sequence strip shows the model's
 residues in the panel's colour scheme, one row per chain, hidden chains dimmed: hover to read chain,
 residue and pLDDT, click to zoom that panel to the residue. The report reads residues as the viewer
 does: insertion codes from an mmCIF file (100, 100A and 100B are three residues), and a modified
@@ -1293,21 +1568,28 @@ model, the **pLDDT profile** of the displayed models, and the **contact or dista
 been computed in the Compare tab. Each panel is rendered fresh at output resolution, never scaled up
 from the screen, and carries a caption; the file carries its resolution. The pLDDT and RMSF profiles
 are laid out at the size of their cell with their axis text at the chosen point size, and the PAE
-heatmap has a colour bar from 0 to its maximum in Å. Every caption, panel letter, panel A's legend and
-the labels of the contact map, RMSD matrix and architecture bar print at the chosen text size; captions
+heatmap has a colour bar from 0 to its maximum in Å. Every caption, panel letter, panel A's legend, the profiles' keys (the RMSF profile keeps its band key,
+the pLDDT profile names every model it plots, and its caption names any shown model without pLDDT) and
+the labels of the contact map, RMSD matrix (the medoid marked ★) and architecture bar print at the
+chosen text size. Panel A names every model it shows and gives its legend a band of its own under the
+molecule, which is drawn with the screen's camera in the rest of the cell; captions
 wrap onto up to three lines, and a chart that cannot hold its text in its cell makes its row taller
 (the status says so) rather than shrinking the text. At a print size the figure is the width chosen,
 however many columns (the status gives the printed width); a pixel export keeps each cell at least
 300 px wide. Choose one, two or three
-columns. Panels that are not available for the current model are greyed out with the reason in their
-tooltip. The result is the confidence figure most AlphaFold papers need, assembled in one step; open
+columns. Panels that are not available for the current model are greyed out and unticked, with the
+reason in their tooltip, and come back as you left them when they become available; the pLDDT profile
+starts ticked only when every shown model carries pLDDT. The result is the confidence figure most AlphaFold papers need, assembled in one step; open
 it in Illustrator or Inkscape for the final layout if the journal needs a different arrangement.
 
 ## Publication checklist
 
 At the foot of the Publish tab. The viewer reads its own settings and lists, with a tick, a warning
 or a note, what a journal's figure guide or a careful reviewer would raise: a pixel export that
-carries no physical size; resolution below 300 dpi; text under 7 pt at the printed width; chain,
+carries no physical size; resolution below 300 dpi; text under 7 pt at the printed width, and any text
+that prints below the chosen size (it ticks "Text 8 pt" only when nothing in the figure is smaller, and
+names what is — `residue labels at 6.7 pt (size 10)`); a legend that cannot fit its panel at the text
+size; chain,
 entity or domain colours that are not colour-blind safe; a colour scheme whose legend is switched
 off; a scale bar in perspective projection, where its length depends on depth; a scale bar the last export
 had to leave out of a panel because it did not fit there (the export's status names the panel; choose a
@@ -1400,8 +1682,9 @@ region of interest, and quote the alignment statistics next to any RMSD you repo
 
 Archives with hundreds of predictions are handled with a few deliberate compromises:
 
-- Multi-model archives opened on an empty page open in one-at-a-time mode rather than as a single
-  overlay; added to models already open, they follow the View mode in use.
+- Multi-model archives — and multi-model PDB and mmCIF files, an NMR ensemble — opened on an empty page
+  open in one-at-a-time mode rather than as a single overlay; added to models already open, they follow
+  the View mode in use. A multi-model file is read up to its first 100 models.
 - Only the first model of an archive is parsed eagerly; the rest are parsed when first displayed.
 - Above 40 loaded models, models that are not displayed and not referenced by an annotation are
   released from GPU memory and re-parsed on demand.

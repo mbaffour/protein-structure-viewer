@@ -3,6 +3,12 @@
   let ensembleSpread = null;
   const agreementBands = [[0.5, '#2563eb', '<0.5 Å'], [1, '#22c55e', '0.5–1 Å'], [2, '#eab308', '1–2 Å'], [4, '#f97316', '2–4 Å'], [Infinity, '#dc2626', '≥4 Å']];
 
+  /* The aligned models by the names they have now (a Rename after aligning left the file name). */
+  function ensembleModelNames() {
+    if (!ensembleSpread) return [];
+    return ensembleSpread.models.map((name, index) => { const entry = ensembleSpread.ids ? entryById(ensembleSpread.ids[index]) : null; return entry ? displayName(entry) : name; });
+  }
+
   /* Per-residue root-mean-square fluctuation of Cα positions across the aligned models, in the
      reference's residue numbering. Each model's Cα is taken through the pairing its superposition
      used (alignedPairs), not by matching chain and residue number: models from different sources
@@ -35,7 +41,7 @@
       const rmsf = Math.sqrt(points.reduce((sum, point) => sum + (point[0] - centre[0]) ** 2 + (point[1] - centre[1]) ** 2 + (point[2] - centre[2]) ** 2, 0) / points.length);
       values.set(tag, rmsf); counts.set(tag, points.length); max = Math.max(max, rmsf);
     });
-    return values.size ? { values, counts, byEntry, count: targets.length + 1, models: [reference, ...targets].map(entry => entry.name), max } : null;
+    return values.size ? { values, counts, byEntry, count: targets.length + 1, models: [reference, ...targets].map(entry => entry.name), ids: [reference, ...targets].map(entry => entry.id), max } : null;
   }
 
   /* The RMSF at a model's residue: the reference's own tag, or the reference tag the model's residue was paired with. */
@@ -72,11 +78,13 @@
     let k = 1; let width = 1200; let left = 72; let right = 30; let top = 64; let rowHeight = 170; let gap = 40; let bottom = 40; let axisLabel = 52;
     if (fit) {
       left = 50; right = 12; top = 24; gap = 30; bottom = 26; axisLabel = 40;
-      k = Math.min(fit.scale, fit.height / (top + bottom + (chains.length - 1) * gap + chains.length * 40));
+      /* The text is at the chosen size (fit.scale × 11 units = 31 figureBodyPx) whatever height is
+         offered: a chart too short for its rows grows, it never shrinks its text (FC4-12). */
+      k = fit.scale;
       [left, right, top, gap, bottom, axisLabel] = [left, right, top, gap, bottom, axisLabel].map(value => value * k);
-      width = fit.width; rowHeight = (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length;
+      width = fit.width; rowHeight = Math.max(40 * k, (fit.height - top - bottom - (chains.length - 1) * gap) / chains.length);
     }
-    const height = fit ? fit.height : top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
+    const height = top + chains.length * rowHeight + (chains.length - 1) * gap + bottom;
     const ink = '#111827'; const muted = '#6b7280'; const grid = '#e5e7eb';
     const ceiling = Math.max(1, Math.ceil(ensembleSpread.max * 1.05 * 2) / 2);
     const parts = [];
@@ -145,8 +153,9 @@
       .map(([tag, value]) => ({ ...agreementTagParts(tag), value, tag }))
       .sort((a, b) => compareChains(a.chain, b.chain) || a.resi - b.resi || (a.icode < b.icode ? -1 : a.icode > b.icode ? 1 : 0))
       .forEach(row => rows.push([row.chain, row.resi + row.icode, ensembleSpread.counts.get(row.tag), row.value.toFixed(3)]));
-    rows.push([]); rows.push(['# models', ensembleSpread.models.join(' | ')]);
-    rows.push(['# residue numbering', ensembleSpread.models[0] + ' (reference); each model matched through its superposition pairing']);
+    const names = ensembleModelNames();
+    rows.push([]); rows.push(['# models', names.join(' | ')]);
+    rows.push(['# residue numbering', names[0] + ' (reference); each model matched through its superposition pairing']);
     downloadBlob(rows.map(row => row.join(',')).join('\n'), 'text/csv', 'protein-ensemble-rmsf.csv');
     updateStatus('Per-residue RMSF downloaded for ' + ensembleSpread.values.size + ' residues across ' + ensembleSpread.count + ' models');
   }

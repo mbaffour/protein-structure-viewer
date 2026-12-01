@@ -221,12 +221,51 @@
     const n = rowA.residues.length; const m = rowB.residues.length;
     const cell = contactCell(canvas) * cellScale;
     const margin = figure ? { left: 72 * scale, top: 54 * scale, right: 24 * scale, bottom: 64 * scale } : { left: 0, top: 0, right: 0, bottom: 0 };
+    const distances = view === 'distances';
+    /* The furniture sets a minimum size (FB4-10): a small map's title was cut to "k…" and its axis
+       titles to "Chain H r…". The figure grows around the grid until the title (beside the scale)
+       and both axis titles fit whole at the figure's text size; a title longer than a wide figure
+       wraps onto further lines rather than being cut. */
+    let furniture = null;
+    if (figure) {
+      const font = figureFont(); const measure = canvas.getContext('2d');
+      const entry = entryById(contactResult.entryId);
+      const what = distances
+        ? 'Cα–Cα distances · ' + n + ' × ' + m + ' residues'
+        : 'contacts within ' + cutoff + ' Å (' + (contactResult.mode === 'ca' ? 'Cα–Cα' : 'any heavy atom') + ') · ' + pairs.size + ' pairs';
+      const title = (entry ? displayName(entry) + ' · ' : '') + what;
+      const axisTitle = axis => (axis.all ? 'Residue · chains ' + axis.blocks.map(block => block.chain || '—').join(' | ') : 'Chain ' + (axis.chain || '—') + ' residue');
+      measure.font = '600 ' + (12 * scale) + 'px ' + font;
+      const axisB = measure.measureText(axisTitle(contactResult.axisB)).width; const axisA = measure.measureText(axisTitle(contactResult.axisA)).width;
+      measure.font = '600 ' + (13 * scale) + 'px ' + font;
+      const titleWidth = measure.measureText(title).width;
+      const side = 140 * scale; const pad = 8 * scale;
+      /* Widen for the title up to 1600 px of screen-scale text, then wrap what is left. */
+      const gridWidth = m * cell; const widest = Math.max(gridWidth + margin.left + margin.right, 1600 * scale);
+      const wantedWidth = Math.max(margin.left + titleWidth + side + margin.right, axisB + margin.left + margin.right);
+      const width = Math.max(gridWidth + margin.left + margin.right, Math.min(wantedWidth, widest));
+      const titleRoom = width - margin.left - margin.right - side;
+      const lines = [];
+      title.split(' · ').forEach((piece, index) => {
+        const word = (index ? '· ' : '') + piece;
+        const last = lines[lines.length - 1];
+        if (last !== undefined && measure.measureText(last + ' ' + word).width <= titleRoom) lines[lines.length - 1] = last + ' ' + word;
+        else lines.push(word);
+      });
+      const lineHeight = 16 * scale;
+      margin.top += (lines.length - 1) * lineHeight;
+      const extraWidth = width - (gridWidth + margin.left + margin.right);
+      margin.left += extraWidth / 2; margin.right += extraWidth / 2;
+      /* The y-axis title runs along the grid's height; a short grid gets room above and below. */
+      const heightNeeded = axisA + 2 * pad - n * cell;
+      if (heightNeeded > 0) { margin.top += heightNeeded / 2; margin.bottom += heightNeeded / 2; }
+      furniture = { title, lines, lineHeight, axisTitle, titleTop: 22 * scale, right: 24 * scale };
+    }
     canvas.width = Math.round(m * cell + margin.left + margin.right); canvas.height = Math.round(n * cell + margin.top + margin.bottom);
     const context = canvas.getContext('2d');
     const palette = figure ? { paper: '#ffffff', ink: '#111827', grid: '#e5e7eb' } : { paper: themeColor('--card', '#ffffff'), ink: themeColor('--foreground', '#111827'), grid: themeColor('--border', '#e5e7eb') };
     context.fillStyle = palette.paper; context.fillRect(0, 0, canvas.width, canvas.height);
     const near = '#1e3a8a'; const far = '#bfdbfe';
-    const distances = view === 'distances';
     if (distances) paintContactDistances(context, margin.left, margin.top, m * cell, n * cell, near, far);
     else {
       const paint = (i, j, distance) => { context.fillStyle = mixHex(near, far, Math.max(0, Math.min(1, distance / cutoff))); context.fillRect(margin.left + j * cell, margin.top + i * cell, Math.max(1, cell), Math.max(1, cell)); };
@@ -246,22 +285,42 @@
     if (!figure) return;
     const font = figureFont(); const size = 11 * scale;
     context.fillStyle = palette.ink; context.font = size + 'px ' + font; context.textAlign = 'center'; context.textBaseline = 'top';
-    rowB.residues.forEach((atom, j) => { if (atom.resi % step === 0) context.fillText(String(atom.resi), margin.left + j * cell + cell / 2, margin.top + n * cell + 6 * scale); });
+    /* A tick names its residue as the strip does — 100, 100A, 100B, not "100" three times — and one
+       whose text would run into the tick before it is left out, so 100A and 100B, one cell apart,
+       print only when the cells are wide enough to hold them. What was printed is kept for the suite. */
+    const ticks = { columns: [], rows: [] };
+    let lastRight = -Infinity;
+    rowB.residues.forEach((atom, j) => {
+      if (atom.resi % step !== 0) return;
+      const text = residueNumber(atom); const x = margin.left + j * cell + cell / 2; const half = context.measureText(text).width / 2;
+      if (x - half < lastRight + 2 * scale) return;
+      context.fillText(text, x, margin.top + n * cell + 6 * scale); lastRight = x + half; ticks.columns.push(text);
+    });
     context.textAlign = 'right'; context.textBaseline = 'middle';
-    rowA.residues.forEach((atom, i) => { if (atom.resi % step === 0) context.fillText(String(atom.resi), margin.left - 6 * scale, margin.top + i * cell + cell / 2); });
-    const axisTitle = axis => (axis.all ? 'Residue · chains ' + axis.blocks.map(block => block.chain || '—').join(' | ') : 'Chain ' + (axis.chain || '—') + ' residue');
+    let lastBottom = -Infinity;
+    rowA.residues.forEach((atom, i) => {
+      if (atom.resi % step !== 0) return;
+      const text = residueNumber(atom); const y = margin.top + i * cell + cell / 2;
+      if (y - size / 2 < lastBottom + scale) return;
+      context.fillText(text, margin.left - 6 * scale, y); lastBottom = y + size / 2; ticks.rows.push(text);
+    });
+    contactResult.lastTicks = ticks;
+    const { axisTitle } = furniture;
     context.font = '600 ' + (12 * scale) + 'px ' + font; context.textAlign = 'center'; context.textBaseline = 'alphabetic';
-    context.fillText(truncateToWidth(context, axisTitle(contactResult.axisB), Math.max(60, m * cell)), margin.left + m * cell / 2, canvas.height - 14 * scale);
-    context.save(); context.translate(18 * scale, margin.top + n * cell / 2); context.rotate(-Math.PI / 2); context.fillText(truncateToWidth(context, axisTitle(contactResult.axisA), Math.max(60, n * cell)), 0, 0); context.restore();
+    /* Centred on the grid, kept inside the figure; the figure was sized above so nothing is cut. */
+    const titleB = axisTitle(contactResult.axisB); const halfB = context.measureText(titleB).width / 2;
+    const centreB = Math.min(Math.max(margin.left + m * cell / 2, halfB + 4 * scale), canvas.width - halfB - 4 * scale);
+    context.fillText(truncateToWidth(context, titleB, canvas.width - 8 * scale), centreB, canvas.height - 14 * scale);
+    const titleA = axisTitle(contactResult.axisA); const halfA = context.measureText(titleA).width / 2;
+    const centreA = Math.min(Math.max(margin.top + n * cell / 2, halfA + 4 * scale), canvas.height - halfA - 4 * scale);
+    context.save(); context.translate(18 * scale, centreA); context.rotate(-Math.PI / 2); context.fillText(truncateToWidth(context, titleA, canvas.height - 8 * scale), 0, 0); context.restore();
     context.font = '600 ' + (13 * scale) + 'px ' + font; context.textAlign = 'left';
-    const entry = entryById(contactResult.entryId);
-    const what = distances
-      ? 'Cα–Cα distances · ' + n + ' × ' + m + ' residues'
-      : 'contacts within ' + cutoff + ' Å (' + (contactResult.mode === 'ca' ? 'Cα–Cα' : 'any heavy atom') + ') · ' + pairs.size + ' pairs';
-    context.fillText(truncateToWidth(context, (entry ? displayName(entry) + ' · ' : '') + what, Math.max(60, canvas.width - margin.left - margin.right - 140 * scale)), margin.left, 22 * scale);
+    const titleLeft = Math.min(margin.left, 72 * scale);
+    furniture.lines.forEach((line, index) => context.fillText(line, titleLeft, furniture.titleTop + index * furniture.lineHeight));
+    contactResult.lastTitle = { lines: furniture.lines.slice(), axisA: titleA, axisB: titleB, width: canvas.width, height: canvas.height };
     /* distance scale: 0 Å to the cutoff for contacts, to the scale maximum for all distances */
     const maximum = distances ? contactResult.scaleMax : cutoff;
-    const barX = canvas.width - margin.right - 120 * scale; const barY = 32 * scale; const barW = 100 * scale; const barH = 8 * scale;
+    const barX = canvas.width - furniture.right - 120 * scale; const barY = 32 * scale; const barW = 100 * scale; const barH = 8 * scale;
     for (let x = 0; x < barW; x += 1) { context.fillStyle = mixHex(near, far, x / barW); context.fillRect(barX + x, barY, 1, barH); }
     context.font = (10 * scale) + 'px ' + font; context.fillStyle = palette.ink; context.textAlign = 'left'; context.textBaseline = 'top';
     const labels = ['0 Å', distances ? contactScaleText(maximum) : cutoff + ' Å'];
@@ -313,15 +372,15 @@
     const entry = entryById(contactResult.entryId); if (!entry) return;
     remember('interface highlight');
     /* Every highlight takes Annotate's Highlight colour, as selections, the card and Near do. */
-    const color = root.querySelector('#gpv-selection-color').value;
+    const color = root.querySelector('#gpv-selection-color').value; const action = highlightAction();
     /* One selection per chain, first axis first — two for a pair of chains, as always; one for an
        intra-chain map; one per chain involved when an axis is all chains. */
     const byChain = new Map();
     [...contactResult.interfaceA, ...contactResult.interfaceB].forEach(item => { if (!byChain.has(item.chain)) byChain.set(item.chain, new Map()); byChain.get(item.chain).set(residueNumber(item), item); });
     const byNumber = (a, b) => a.resi - b.resi || (insertionCodeOf(a) < insertionCodeOf(b) ? -1 : insertionCodeOf(a) > insertionCodeOf(b) ? 1 : 0);
-    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action: 'highlight', color }));
+    byChain.forEach((residues, chain) => selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, chain, ...selectionResidues([...residues.values()].sort(byNumber)), action, color }));
     renderSelectionList(); applyStyle();
-    updateStatus('Interface highlighted · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
+    updateStatus('Interface ' + highlightVerb(action, color) + ' · ' + [...byChain.entries()].map(([chain, residues], index) => residues.size + (index ? '' : ' residue' + (residues.size === 1 ? '' : 's')) + ' on chain ' + (chain || '—')).join(', '));
   }
 
   function downloadContactsCsv() {
@@ -383,9 +442,14 @@
   async function downloadContactPng() {
     if (!contactResult) return;
     const canvas = document.createElement('canvas');
-    drawContactMap(canvas, true, 3);
-    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), 300), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
-    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at 300 dpi');
+    /* Text at the chosen size (31 figureBodyPx): the map's smallest text, its 10-unit scale labels, at
+       labelPx / 10 is that size, as the composite's map panel draws it; the cells keep their 3× size.
+       The dpi written is the plan's, so the points the text was sized for are the points printed. A
+       pixel plan has no text size in points: the map is drawn at 3× and stamped 300 dpi, as it always was. */
+    const plan = exportDimensions(); const dpi = plan.dpi || 300;
+    drawContactMap(canvas, true, plan.dpi ? figureBodyPx(figureScale(plan)) / 10 : 3, 3);
+    downloadBlob(await pngWithDpi(canvas.toDataURL('image/png'), dpi), 'image/png', (contactResult.view === 'distances' ? 'distance-map-' : 'contact-map-') + contactFileTag() + '.png');
+    updateStatus((contactResult.view === 'distances' ? 'Distance' : 'Contact') + ' map PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' at ' + dpi + ' dpi' + (plan.points ? ', text ' + plan.points + ' pt' : ''));
   }
 
   /* The composite figure's caption for the map panel. */

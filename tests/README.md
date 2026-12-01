@@ -344,6 +344,30 @@ The two emphasised checks are regressions against bugs that shipped in 2.0.
   captions use the figure's letters; a refused clipboard fills its own box, not the paste box; a fetch
   keeps an overlay, and → from an overlay says it shows one model and saves the mode.
 
+- 2.53.0 fixes (builder B, on pages of their own, helpers `e53`): 1BRS reads α ×3 (A, B, C) · β ×3 (D, E, F) in
+  the Stoichiometry line, the entity colours, the legend and the legend key text, by its `_entity_poly` table;
+  2HHB α₂β₂ and 5CHA's two three-chain molecules likewise; without an entity table, a ragged-ended copy and a copy
+  missing a loop join their full-length chain while a chain sharing a six-residue motif does not (PDB and mmCIF),
+  an `_entity_poly` table that contradicts the sequence wins, and one that gives each identical copy its own
+  entity (as the AlphaFold 3 server writes it) still reads α ×3 · β ×1;
+  the contact map's axis prints 100, 100A and 100B as such, never "100" three times; a ligand site's mean pLDDT is
+  its residues' Cα values when every other atom differs; a 50 Å scale bar too wide for the figure is drawn at a
+  shorter offered length and said so, and left out (and said so) only when none fits; the busy badge names the
+  fetch again once an import started during it has finished; an uncoloured label's leader is `#94a3b8` in an
+  exported PNG in the dark theme, as in the SVG, and the theme's colour on screen.
+- Stress round 4, loading and entities (block `w4`, on pages of their own, helpers `w4…`: `w4ModelLines`,
+  `w4EnsemblePdb`, `w4EnsembleCif` build an ensemble of N bent copies of one chain; `w4Backbone`, `w4Text`,
+  `w4CifOf`, `w4Stoichiometry` are copies of the j3/e53 builders, which are defined after the block): a
+  three-model PDB and mmCIF open as three models of one collection, one at a time, the later two made only
+  when shown, and Align visible measures the RMSF over all three; a one-model file is unchanged; 102 models
+  read as 100 with a note; a fetched three-model mmCIF opens three models carrying the identifier; a chain id
+  after its own TER (PDB) or under a second polymer label_asym_id (mmCIF) is `A_2`, in Composition and the
+  FASTA, with a note; fifteen distinct chains get fifteen entity and chain colours, and Okabe–Ito says 14 of
+  15 share one; an empty atom table, water alone and a cut mmCIF each say so; entities are lettered by first
+  appearance; a FASTA header lists `observed=1-4,7-9`; COMPND names an entity in Stoichiometry, the key and
+  the figure legend; barnase in 1BRS and in a prediction share a colour that haemoglobin does not; the
+  checklist keeps a shortened scale bar in perspective. `PSV_ONLY='\[w4'` runs them; each fails on 48808bd.
+
 ## Recovering from a failed step
 
 Every stateful step captures what it changes and puts it back in its own `finally` — loading a
@@ -457,7 +481,9 @@ viewer's atom-pair distances and residue contacts against numbers measured by ot
 `fixtures/experimental/` (sources in its README): every hydrogen bond and salt bridge PDBePISA lists across the
 interfaces of 2HHB and 1BRS — the distance between the two named atoms within 10⁻³ Å of PISA's, and the bonded
 residue in the first residue's contacts list at 4.5 Å no farther than the bond — and the published 5CHA
-catalytic-triad distances to 0.01 Å, each the closest atom pair of its two residues. It prints a table and exits
+catalytic-triad distances to 0.01 Å, each the closest atom pair of its two residues — and, since 2.53.0, the polymer
+composition each paper gives (2HHB α₂β₂, 1BRS three barnase–barstar pairs, 5CHA two three-chain molecules) against
+the viewer's Stoichiometry line, chain by chain. It prints a table and exits
 non-zero on any failure; CI runs it in the Chromium leg after `npm test`.
 
 ## Notes
@@ -491,6 +517,98 @@ screenshot and print picking diagnostics at the start of the Annotate group.
 The validation harness (`reference.py` + `validate.mjs`) also compares the Compare tab's contact map with
 Biopython: `python3 reference.py <folder> <chain> <cutoff> [chainA chainB]` chooses the second chain with the
 most contacts when it is not given.
+
+## Hydrogen bonds and salt bridges (2.53.0)
+
+The group `2.53.0: hydrogen bonds and salt bridges` (helpers prefixed `p53`) checks, on 1BRS: the
+Interfaces columns (A–D 9 hydrogen bonds and 3 salt bridges, 8 and 4 with histidine charged), the exact
+pair list through `__viewerDebug.polarInteractions`, the interface CSV's two new columns and the
+interactions CSV; Show interactions (12 dashed records in the type colours, sticks on Asp39 · D, one undo
+step, a second press adds nothing, Hide takes only A–D and leaves B–E and a hand-made measurement); the
+residue card's tags, Copy column and Polar contacts at barstar Asp39; hand-made pairs (a Lys NZ 3.0 Å from
+an Asp OD1 is one salt bridge and no hydrogen bond, a closed angle gives none, a proline N never donates,
+with open-angle and alanine controls); the legend, the legend key text and the SVG (dashed lines and
+legend line swatches in both colours), recolouring and Default, a scene round trip of `interaction`, and
+Clear. One step checks J3-2: a nucleotide's pLDDT on the card and the marker is its C1′'s.
+`validate.mjs` compares the interactions with `reference.py`'s, and `validate-experimental.mjs` with
+PDBePISA's list for 1BRS.
+
+The review's fixes (helpers prefixed `r53`; each step's name starts with its finding, so
+`PSV_ONLY='\[r53'` runs them all, and each fails on the build before the fix): after Align visible and
+Restore coordinates a bad-angle pair is still no hydrogen bond and the moved model's Interfaces table is
+marked (B1); acetyl- and amide-capped ends make hydrogen bonds, not salt bridges, beside uncapped
+controls (LB1); the histidine rule comes back with a scene, is a preference, and an old scene with a His
+salt bridge says so (LB2); the comparison SVG's key names the lines in its panels only (LB3); one Show
+interactions press styles the models once and a row's Remove still drops its sticks (LB4); sticks on
+side chains and Cα, backbone only where it takes part (D3); a released model drops its caches (W2); a
+free 3′ hydroxyl donates and OP3 is an anion (W3); 5 new lines beside 40 drawn keep their values (W4);
+entities linked through shared sequences merge transitively (W5); comment lines in an mmCIF table
+(W6); two hydrogen-bond colours renamed one at a time (W7). `r53Pdb`, `r53Put`, `r53Polar`, `r53Stick`
+and `r53Moved` build the hand-made models and read the results.
+
+Stress round 4's fixes (block `x4`, placed before the `confidence` group; `PSV_ONLY='\[x4'` runs them,
+and each fails on 48808bd): an interaction line's editor has no Atoms picker and a scene record whose
+atoms do not make its type loads plain, while a histidine salt bridge holds with the box off (FA4-1);
+the histidine box re-derives drawn lines in one undo step, names what changed, keeps an edited line's
+text, and leaves drawn counts equal to the table and to a second Polar contacts press (FA4-2); a hand
+measurement over the same atoms is adopted and Hide gives it back (FA4-3); the Interfaces table does not
+scroll sideways at 1400 and 600 px, its actions sit under the pair and inside the window, a real click on
+Show works, and Hide follows what is drawn through undo (FA4-5/11/13); a salt-bridge-only pair is listed
+at a 3.0 Å cutoff (FA4-6); no pair under 2.2 Å, pThr161's and ATP's phosphate salt bridges in the AURKA
+model, and the interactions CSV's `plddt_a, plddt_b, pae_ab` (blank for 1BRS) (FA4-7, I1, I2); Polar
+contacts' "beyond Within" count and Copy's atom-and-distance column (FA4-9, I3); the Dashed and Show value
+statuses and a predicted line's pLDDT/PAE tooltip (FA4-12); a line to a hidden chain is not drawn, not
+keyed, and its row says why (FC4-1). `x4Analyse`, `x4Row`, `x4Press`, `x4Records`, `x4Count`,
+`x4Histidine` and `x4Pdb` are the block's own helpers (the `p53`/`r53` ones are declared later in the file).
+## Stress round 4: comparing (2.53.0)
+
+Fixer Y1's steps (helpers and names prefixed `y4`, so `PSV_ONLY='\[y4'` runs them; each fails on
+48808bd): 1BRS against each barnase–barstar prediction under `fixtures/published/foldmetrics` pairs the
+prediction with one complex of the crystal (A–D, B–E or C–F) under 2 Å and names the copy, in the table,
+the matrix and with the prediction loaded first as the reference (FB4-1); 2HHB against itself with its
+chains written D, C, B, A, and the ColabFold homodimer against a file holding two copies of it, both at
+0 Å (FB4-1); a renamed model in the position readout, effect table and figure legend (FB4-2/13/14) and
+in the sequence strip (FC4-21); the medoid button cleared with the matrix (FB4-6); a 6 × 6 contact map
+PNG prints its title whole (FB4-10); several fit ranges, and an unreadable or absent region turning
+Align visible off (FB4-20); Go to on a nucleotide lands on its C1′ (FB4-21). `y4Predictions`, `y4Model`,
+`y4Rows`, `y4Reference` and `y4OneComplex` find the published models and read the alignment table.
+Two older steps changed with the rule: *identical chains are re-paired by position* now pairs by chain
+name first (sequence-aware pairing resolves the swapped copies itself, which it also checks), and the
+5CHA–1BRS caution reads *large RMSD* alone at 31 % identity.
+Stress round 4's figure fixes (fixer Z, helpers prefixed `z4`, steps named `[z4 FC4-…]`, so
+`PSV_ONLY='\[z4'` runs them all, each failing on 48808bd): no text in an "8 pt" figure SVG under 8 pt and
+the figure's legend and the standalone key SVG one drawing (FC4-5/6/7); a three-column built figure's
+legends at 8 pt, never shrunk; no interaction value under the legend or over another at print size
+(FC4-3); a value dragged to the frame's edge pulled inside (FC4-13); Download figure key for a built
+figure — a block per distinct panel key with its letters, PNG, SVG and text (FC4-10); composite switches
+unticked when they cannot be drawn (FC4-16); PAE and profile exports at the print plan naming every
+model (FC4-8/11/12); the report's key and a hidden value drawn bare (FC4-9, FA4-4/8); a faded chain keyed
+as its tint (FC4-2); keys for the spectrum, amino acids, residue type and plain distances (FC4-20/24); the
+legend draft's "determined by" and per-panel colouring (FC4-17); the legend controls beside the key
+(FC4-22); the estimate under a GPU cap (FC4-18); the checklist naming a small label (FC4-6); and the
+composite key (FC4-10). `z4Fonts`, `z4LegendGroups`, `z4LabelBoxes`, `z4LegendBox` read the SVGs and
+`z4Zip` opens a key ZIP with the page's own JSZip.
+
+Stress round 4's integration (batch N, block `n4` after the `z4` block, steps named `[n4 …]`, so
+`PSV_ONLY='\[n4'` runs them; each fails on c8a9dcb, the four fixers merged): a measurement with an end
+on a hidden chain is left out alike of the screen, the SVG, the report, the figure legend sentence, the
+methods text and the key (A); an adopted distance stays adopted through a saved and reopened scene (B1);
+the methods text states the copy-set pairing, the key's text starter names an ensemble's models in full,
+and the multi-view's panel menu does not prefix them twice (B2–B4); `A_2` in Go to and Fit on, and the
+report's atoms keep the copy apart, for a PDB and an mmCIF (B5, B7); a share link matches an ensemble's
+models by number (B6); the checklist counts chains sharing an Okabe–Ito colour (B8); the standalone RMSD
+matrix at the chosen text size with its medoid ★ (B9); undo of a histidine redraw puts the box back (B10);
+a point mutant is its wild type's entity (C2); built figures draw legends in a band — the wild-type/mutant
+site figure, three panels in three schemes (one band, three keys), three in one scheme (one key under the
+panels, centred) — with the figure key drawn from the same layout (C1); an older scene's entity rename
+(C4); a multi-model file in a ZIP and a wrapped multi-model mmCIF each get an import note (C7). Set
+`PSV_N4_OUT` to a folder to keep the figures the C1 step exports (`n4-site-figure.png`,
+`n4-three-schemes.png`) for a person to look at. `n4Mutant` cuts 1BRS's barnase Arg59 to alanine;
+`n4Legends`, `n4Images` and `n4LegendsOffImages` read a built figure's SVG. Five older steps changed with
+the batch: `[z4 FC4-5]` (three panels with one key now share one legend), `[x4 FA4-1]` (the key lists plain
+distances too — the decision that every drawn line is keyed), `[w4 FB4-19]` and *the legend text starter
+names each colour…* (the text starter names models in full), and *the figure builder composes the ticked
+views…* (the estimate leaves the legend band out, and the band adds to the figure's height).
 
 ## Continuous integration
 

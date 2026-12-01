@@ -180,8 +180,22 @@ errors. Rendering cost 0.5, 1.9 and 3.1 ms per frame under software rendering.
 ## Not covered
 
 - **Sequence-aware pairing.** The Needleman–Wunsch chain pairing is a design choice, not a measured
-  quantity; identifier pairing is what is validated. Inspect the chain mapping and identity the viewer
-  reports before quoting an RMSD from sequence-aware mode.
+  quantity; identifier pairing is what is validated (`validate.mjs` selects *Chain and residue IDs*, so
+  the numbers above do not depend on the sequence-aware rules). Chains are paired greedily by identity;
+  since 2.53.0, where one chain has more than one partner of equal identity (within 1 %, on either
+  side) — copies of a complex in a crystal, a homo-oligomer — each equal partner of the first-chosen
+  chain is tried as an anchor, the target is fitted on that one chain pair, the remaining chains are
+  paired nearest-centroid-first among their equal partners in that frame, and the assignment with the
+  lowest Cα RMSD after a fit on all its pairs is kept (file order breaks a tie). It replaces the greedy
+  pairing only when it fits better than that pairing by more than 10⁻⁶ Å, so where no chain has an
+  equal partner the result is bit-identical to 2.52.0. The suite checks it on real structures: 1BRS
+  (three barnase–barstar complexes) against the AlphaFold 3, Boltz-2, Chai-1, ColabFold and
+  AlphaFold-Multimer predictions of barnase–barstar under `tests/fixtures/published/foldmetrics` gives
+  0.30–0.66 Å with both chains mapped into one complex (2.52.0: 21.2–21.3 Å, barnase and barstar taken
+  from two different complexes), in either load order and with either as the reference; 2HHB against
+  itself with its chains written in reverse order gives 0.000 Å with A→A, B→B, C→C, D→D; a homodimer
+  against a file holding two copies of it gives 0.000 Å mapped into one copy. Inspect the chain mapping,
+  the copy line and the identity the viewer reports before quoting an RMSD from sequence-aware mode.
 - **PAE domains.** A heuristic (greedy merge of ten-residue segments below a mean-PAE cutoff, minimum
   twenty residues). It is checked only to run on real matrices without error. It is not the clustering
   used by the AlphaFold Protein Structure Database and will cut differently.
@@ -377,6 +391,120 @@ each of those is a 50–100 % effect.
 A consequence for users: the viewer's BSA is worth about two significant figures. The table rounds it
 to whole Å², which over-states the precision by roughly an order of magnitude; read 1 024 Å² as
 "about 1 000 Å²".
+
+## Hydrogen bonds and salt bridges (added 2.53.0)
+
+Definitions, as the viewer implements them (`src/js/29a-polar-interactions.js`) and as
+`tests/reference.py` implements them again in Biopython from this text:
+
+- **Hydrogen bond (by geometry).** A donor N or O and an acceptor N or O in different residues and
+  not covalently bonded to each other, with donor–acceptor distance 2.2–3.5 Å, and both heavy-atom angles
+  ≥ 90°: antecedent–donor···acceptor and donor···acceptor–antecedent (antecedent = a heavy atom
+  covalently bonded to the donor / acceptor; if an atom has several, every one must satisfy it; an atom
+  with no antecedent, such as a water O, skips its angle test). Roles for the 20 standard amino acids
+  come from a table by atom name: backbone N donor (not Pro), backbone O and OXT acceptors; Ser OG, Thr
+  OG1, Tyr OH (both), Asn OD1 (acceptor) ND2 (donor), Gln OE1 (acceptor) NE2 (donor), His ND1 and NE2
+  (both), Trp NE1 (donor), Lys NZ (donor), Arg NE NH1 NH2 (donors), Asp OD1 OD2 and Glu OE1 OE2
+  (acceptors); Cys SG and Met SD take no part. Standard nucleotides: a table for the bases, the ribose
+  O2′ (both), O3′/O5′/O4′ (acceptors — but a free end's hydroxyl, an O3′ with no next phosphate bonded
+  to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
+  both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
+  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P (or OP1/OP2/OP3) acceptors. Any other residue
+  (ligand, modified residue): every N and O is both donor and acceptor, and the row is marked "by
+  element". The N-terminal N is a donor; it is also a cation for salt bridges.
+- **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
+  with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
+  OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of TPO, SEP and PTR;
+  in a residue read by element, an O whose only covalent neighbour is a P — a free phosphate O). One
+  salt bridge per residue pair, reported at its shortest N–O distance, with those two atoms (Barlow &
+  Thornton 1983 criterion).
+- Two N or O atoms closer than **2.2 Å** are neither a hydrogen bond nor a salt bridge (a clash, or an
+  ion missing between them); the bound is applied before either test, so such a pair is not a residue
+  pair's shortest salt bridge either.
+- A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
+  acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to
+  another residue's N (an amide cap, NH2) has an ordinary carbonyl O.
+- A residue pair that is a salt bridge is reported once as a salt bridge, not also as hydrogen bonds
+  between its charged atoms (an N–O pair whose N is cationic and O anionic); hydrogen bonds between
+  *other* atoms of the same two residues are still listed. Hydrogen bonds are per atom pair; backbone
+  i→i+4 bonds within a helix are listed when the scope is one chain.
+- Covalent bonds (for "antecedent" and "not bonded") are read from geometry, as the residue card's
+  peptide-bond tag is: two heavy atoms of one residue within 1.9 Å, or the backbone link to another
+  residue of the same chain (C–N peptide, O3′–P phosphodiester) within 1.9 Å. Hydrogens are ignored,
+  water is left out, and an atom with alternate locations is read at its first. The chain's termini
+  are its first and last amino-acid residues in the file, unless capped.
+
+**Against a second implementation.** `tests/reference.py` writes `interactions` for the contact-map
+chain pair of model 0 (its own role tables, antecedents by the 1.9 Å rule within a residue plus the
+peptide and phosphodiester links, `NeighborSearch`), and `tests/validate.mjs` compares the viewer's list
+(`__viewerDebug.polarInteractions`, histidine neutral): the atom-pair set of each kind must be identical
+and every distance within 0.005 Å.
+
+| run | chains | hydrogen bonds (viewer / ref) | salt bridges (viewer / ref) | largest distance difference | |
+|---|---|---:|---:|---:|:--:|
+| A — M13 virion tip | K–F | 1 / 1 | 0 / 0 | 5.2 × 10⁻⁷ Å | ✓ |
+| B — MS2 maturation protein–coat | A–B | 3 / 3 | 0 / 0 | 5.7 × 10⁻⁷ Å | ✓ |
+| C — phiX174 F–G | A–B | 4 / 4 | 0 / 0 | 7.3 × 10⁻⁷ Å | ✓ |
+| AF3 fixture `hbdimer` | A–B | 2 / 2 | 0 / 0 | 1.2 × 10⁻⁶ Å | ✓ |
+
+The review of 2.53.0 added the capped-terminus rule and the nucleotide-end roles to both implementations;
+none of these runs or measured structures has a cap or a nucleic acid at an interface, and every number
+above is unchanged (re-run: the three runs 57, 61 and 61 comparisons within tolerance; 1BRS's 670
+interactions over all 21 chain pairs identical before and after). The new rules are checked on
+hand-made models in the suite (`[r53 LB1]`, `[r53 W3]`), where `reference.py` gives the same pairs.
+
+Stress round 4 added three rules to both implementations: the 2.2 Å lower bound, the phosphate oxygens
+of TPO, SEP and PTR as anions, and a by-element O bonded to nothing but one P as an anion. None of the
+three runs or 1BRS has a pair under 2.2 Å or a phosphate at the compared interfaces, and every number
+above is unchanged (re-run on the build with the new rules: 57, 61 and 61 comparisons within tolerance,
+the same tables line for line; `validate-experimental.mjs` all 20 checks, its tables identical). On the
+AlphaFold 3 AURKA–TPX2 fixture (`tests/fixtures/published/ipsae-aurka-tpx2`, model 0), `reference.py`'s
+`polar_interactions` gives, before → after: chain A with itself 304 hydrogen bonds and 16 salt bridges →
+299 and 19 (pThr161 O1P, O2P, O3P now salt bridges with Arg53 NH1 2.538 Å, Arg128 NH1 2.721 Å and
+Arg159 NH2 2.681 Å — five N–O hydrogen bonds folded into those three); AURKA–ATP (A–C) 9 and 0 → 7 and 1
+(Lys35 NZ – ATP O1A 2.970 Å a salt bridge; Asp147 OD2 – ATP O2B 1.952 Å, a missing Mg, no longer
+listed); AURKA–TPX2 (A–B) 12 and 3 and TPX2 with itself 22 and 0, unchanged. The viewer's
+`__viewerDebug.polarInteractions` gives the same lists for all four chain pairs — every atom-pair set
+identical, distances within 2 × 10⁻⁶ Å — and the suite checks the pT161 and ATP salt bridges
+(`[x4 FA4-7 I1]`).
+
+Beyond the pairs the validator compares, the two implementations were run against each other in pure
+node and Python on model 0 of each run and on the measured structures, chain pairs and single chains
+(the intra-chain case, helices included), with histidine neutral and charged: 1BRS A–D, B–E, C–F, A–C,
+A, D; 2HHB A–B, A–C, A; 5CHA B–C; the three runs' K–F, K, A–B, A (histidine charged: 391 hydrogen bonds,
+17 salt bridges), B — every atom-pair set identical, distances within 4 × 10⁻⁶ Å (single- against
+double-precision coordinates).
+
+**Against PDBePISA on barnase–barstar (1BRS).** `tests/validate-experimental.mjs` compares the three
+barnase–barstar complexes of the asymmetric unit with the hydrogen bonds and salt bridges PISA lists for
+them (`tests/fixtures/experimental/pisa-1brs.json`; Krissinel & Henrick 2007 — the same file the
+atom-distance check above uses). PISA places hydrogens and uses its own cutoffs, so only what the
+definitions guarantee is asserted: every residue pair PISA calls a salt bridge between Lys/Arg and
+Asp/Glu groups (or a chain terminus) is a salt bridge here, and with histidine counted as charged every
+PISA salt-bridge residue pair is. The hydrogen bonds are reported by criterion, not asserted.
+
+| complex | salt bridges: viewer (His neutral / charged) · PISA residue pairs | PISA hydrogen bonds | found | part of a salt bridge here | over 3.5 Å | missed | viewer extra |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A–D | 3 / 4 · 4 | 14 | 8 | 4 | 2 | 0 | 1 |
+| B–E | 3 / 4 · 4 | 13 | 9 | 4 | 0 | 0 | 1 |
+| C–F | 3 / 4 · 4 | 14 | 7 | 4 | 3 | 0 | 1 |
+
+A–D, histidine neutral: hydrogen bonds Lys27 NZ – Thr42 OG1 2.949, Arg59 N – Asp35 OD1 2.877, Glu60 N –
+Asp35 OD2 3.375, Glu60 OE2 – Leu34 N 2.836, Arg83 O – Tyr29 OH 2.652, Arg83 NH1 – Gly43 O 3.066, His102 O
+– Asn33 ND2 3.221, His102 ND1 – Gly31 N 3.035, His102 NE2 – Asp39 OD2 2.805 Å; salt bridges Arg59 NH1 –
+Glu76 OE1 2.965, Arg83 NH2 – Asp39 OD1 2.497, Arg87 NH2 – Asp39 OD2 2.926 Å (barnase first). The
+differences, each by criterion: PISA's His102 NE2 – Asp39 OD2 salt bridge is a hydrogen bond here until
+histidine is counted as charged; PISA's hydrogen bonds between the charged atoms of a salt-bridged pair
+(Asp39 OD1 – Arg83 NH2, Glu76 OE1 – Arg59 NH1 …) are that salt bridge here; PISA's bonds at 3.50–3.81 Å
+(Asp39 O – Arg83 NH1 3.745, Asp39 OD1 – Arg87 NE 3.807; in C–F also Gly43 O – Arg83 NH1 3.582 and Val45 O
+– Ser38 OG 3.5004) are over this definition's 3.5 Å; and in each complex the viewer adds His102 ND1 –
+Gly31 N (2.85–3.03 Å), His102 ND1 taken as an acceptor, where PISA's hydrogen placement protonates ND1
+(a donor–donor pair, no bond). The asymmetric-unit crystal contacts A–B and A–C, also in PISA's list, are
+not asserted: PISA's three A–B hydrogen bonds are over 3.5 Å or fail the Cα-side angle here (Arg110 N –
+Ile109 O, C–N···O 59.5°), and its A–C salt bridge (Val3 N, the first modelled residue, – Asp8 OD2
+3.689 Å) is found.
+
+Run on 2026-11-26 with viewer 2.53.0: all 17 checks of `validate-experimental.mjs` pass (the 8 earlier ones and 9 for the three complexes); `validate.mjs` on the three runs above passes 57, 61 and 61 comparisons, the interaction rows among them. The `hbdimer` fixture is a single model, which `validate.mjs` cannot align, so it was run with model 0 copied as model 1 (44 comparisons, all pass).
 
 ## Ligand-site PAE — not validated
 

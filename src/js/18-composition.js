@@ -82,12 +82,15 @@
       body.append(tr);
     });
     const inventory = heteroInventory(entry);
-    root.querySelector('#gpv-hetero-summary').textContent = inventory.length
+    /* A file of water alone draws nothing (water is never drawn): one line says so, where two said
+       "ligands and ions only" and "No ligands or ions" one under the other. */
+    const waterOnly = !rows.length && !inventory.length && entry.atoms.length > 0 && entry.atoms.every(isWater);
+    root.querySelector('#gpv-hetero-summary').textContent = waterOnly ? '' : inventory.length
       ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count]) => name + (count > 1 ? ' ×' + count : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
       : 'No ligands or ions (water is not counted).';
     root.querySelector('#gpv-chains-all').disabled = hidden.length === 0 && !(entry.fadedChains || []).length;
     const groups = entityGroups(entry); const size = assemblyDimensions(entry);
-    root.querySelector('#gpv-assembly-summary').textContent = !rows.length ? 'No polymer chains (ligands and ions only).' : (groups.length ? 'Stoichiometry: ' + groups.map(group => group.label + ' ×' + group.chains.length + ' (' + clipText(group.chains.join(', '), 30) + ', ' + group.length + group.unit + ')').join(' · ') : '')
+    root.querySelector('#gpv-assembly-summary').textContent = waterOnly ? 'Water only — nothing to draw.' : !rows.length ? 'No polymer chains (ligands and ions only).' : (groups.length ? 'Stoichiometry: ' + groups.map(group => group.label + ' ×' + group.chains.length + ' (' + clipText(group.chains.join(', '), 30) + ', ' + group.length + group.unit + ')').join(' · ') : '')
       + (size ? (groups.length ? ' · ' : '') + 'Cα extent ' + (size.exact ? '' : '≥ ') + (size.extent / 10).toFixed(1) + ' nm · radius of gyration ' + (size.gyration / 10).toFixed(1) + ' nm' : '');
   }
 
