@@ -11833,6 +11833,12 @@ html>body{padding:0}</style>
        readout and the marker name one atom (it took the P, the first atom of the residue). */
     const atom = candidates.find(item => item.atom === 'CA' && !item.hetflag) || candidates.find(item => (item.atom === "C1'" || item.atom === 'C1*') && !item.hetflag) || candidates.find(item => item.atom === 'CA') || candidates[0];
     if (!atom) { announce('No residue ' + text + ' in ' + displayName(entry), 'error'); return; }
+    goToAtom(entry, atom);
+  }
+
+  /* Select, frame and read out one atom's residue, as a click on it would. */
+  function goToAtom(entry, atom) {
+    const resi = atom.resi;
     /* Go to can be the second residue of Measure to…, whose result the status line then keeps. */
     const measuring = Boolean(measureFrom);
     /* An open card names the residue it was opened at; Go to moves the selection elsewhere, so the
@@ -11863,7 +11869,9 @@ html>body{padding:0}</style>
   function goToLigand(entry, groups) {
     const group = groups[0];
     const where = (group.chain ? group.chain + ':' : '') + residueNumber(group);
-    goToResidue(where);
+    /* The group's own atom, not its number typed back: a ligand with no chain id would otherwise go to
+       the protein residue of the same number. */
+    goToAtom(entry, group.atoms[0]);
     if (groups.length > 1) updateStatus(group.resn + ' ' + where + ' · ' + groups.length + ' copies in ' + displayName(entry) + ': ' + groups.map(item => item.chain + ':' + residueNumber(item)).join(', ') + ' — type one of them to go to it');
   }
 

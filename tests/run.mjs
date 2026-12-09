@@ -7882,7 +7882,7 @@ await step('[u54 E1] Focus on the AURKA ATP: one undo step zooms (orientation ke
   } finally { await fresh.close(); }
 });
 
-await step('[u54 E2] Focus travels: a scene keeps the focused site, its labels and its lines, and Clear focus takes them away after the reopen; the session autosave and share links write the same scene', async () => {
+await step('[u54 E2] Focus travels: a scene keeps the focused site, its labels and its lines, and Clear focus takes them away after the reopen; so does a restored session and a share link', async () => {
   const fresh = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
   let scene = null;
   try {
@@ -7907,6 +7907,45 @@ await step('[u54 E2] Focus travels: a scene keeps the focused site, its labels a
     if (cleared.focus || cleared.labels.length || cleared.measurements.length) throw new Error('Clear focus after the reopen left ' + JSON.stringify({ labels: cleared.labels.length, lines: cleared.measurements.length }));
     console.log('       scene focus ' + scene.focus.chain + ':' + scene.focus.resi + ' · ' + scene.labels.length + ' labels, ' + scene.measurements.length + ' lines · ' + sticks + ' stick atoms after the reopen · cleared');
   } finally { await second.close(); }
+  /* The session autosave: Focus, reload, Restore — the focus and its tagged records come back, and
+     Clear focus still takes them away. */
+  const kept = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
+  try {
+    await kept.click('[data-gpv-tab="annotate"]'); await kept.click('#gpv-focus-run'); await kept.waitForTimeout(2500);
+    const made = await u54State(kept);
+    await kept.reload(); await kept.waitForTimeout(2500);
+    if (await kept.locator('#gpv-session-banner').isHidden()) throw new Error('setup: no restore banner');
+    await kept.click('#gpv-session-yes'); await kept.waitForTimeout(3000);
+    const back = await u54State(kept);
+    if (!back.focus || back.focus.chain !== 'B' || back.labels.filter(label => label.focus).length !== made.labels.filter(label => label.focus).length || back.measurements.filter(record => record.focus).length !== made.measurements.filter(record => record.focus).length) throw new Error('after a restore: ' + JSON.stringify({ focus: back.focus, labels: back.labels.length, lines: back.measurements.length }));
+    await kept.click('[data-gpv-tab="annotate"]'); await kept.click('#gpv-focus-clear'); await kept.waitForTimeout(500);
+    const cleared = await u54State(kept);
+    if (cleared.focus || cleared.labels.length || cleared.measurements.length) throw new Error('Clear focus after a restore left ' + cleared.labels.length + ' labels, ' + cleared.measurements.length + ' lines');
+  } finally { await kept.close(); }
+  /* A share link: a fetched 2hhb (the route serves the fixture), Focus on its first haem, the link
+     opened on a page of its own. */
+  const hbText = await readFile(experimentalFile('2hhb.cif'), 'utf8');
+  const serveHb = target => target.route('https://files.rcsb.org/**', route => route.fulfill({ status: 200, contentType: 'chemical/x-mmcif', body: hbText }));
+  const sender = await freshViewer([], { reducedMotion: 'reduce' });
+  let link = null; let sent = null;
+  try {
+    await serveHb(sender);
+    await sender.click('[data-gpv-tab="models"]'); await sender.fill('#gpv-fetch-id', '2hhb'); await sender.click('#gpv-fetch'); await sender.waitForTimeout(3000);
+    await sender.click('[data-gpv-tab="annotate"]'); await sender.click('#gpv-focus-run'); await sender.waitForTimeout(800);
+    sent = await u54State(sender);
+    if (!sent.focus) throw new Error('setup: ' + await freshStatus(sender));
+    await sender.click('[data-gpv-tab="publish"]'); await sender.click('#gpv-share-link'); await sender.waitForTimeout(1000);
+    link = await sender.inputValue('#gpv-share-url');
+  } finally { await sender.close(); }
+  const recipient = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  recipient.on('pageerror', error => noteError('U54 RECIPIENT PAGEERROR: ' + error.message));
+  try {
+    await serveHb(recipient);
+    await recipient.goto(link.replace(/^[^#]*/, base + '/index.html?debug=1')); await recipient.waitForTimeout(5000);
+    const got = await u54State(recipient);
+    if (!got.focus || got.focus.chain !== sent.focus.chain || got.focus.resi !== sent.focus.resi || got.labels.filter(label => label.focus).length !== sent.labels.filter(label => label.focus).length || got.measurements.filter(record => record.focus).length !== sent.measurements.filter(record => record.focus).length) throw new Error('the share link opened ' + JSON.stringify({ focus: got.focus, labels: got.labels.length, lines: got.measurements.length }) + ' · ' + await freshStatus(recipient));
+    console.log('       restored session and share link both reopen the focus (' + sent.focus.chain + ':' + sent.focus.resi + ', ' + got.labels.length + ' labels, ' + got.measurements.length + ' lines)');
+  } finally { await recipient.close(); }
 });
 
 await step('[u54 E3] The figure SVG and the HTML report carry the focus: its labels and interaction lines in the SVG, the site sticks in the report; the Ligand sites row and the card each have Focus, and the card closes', async () => {
@@ -7964,6 +8003,11 @@ await step('[u54 F] Ligands by chain and name: Composition names their chains, S
     await u54Goto(fresh, 'MG');
     if (!/^MG D:1 · 2 copies in .*: D:1, E:1/.test(await freshStatus(fresh))) throw new Error('Go to MG: ' + await freshStatus(fresh));
   } finally { await fresh.close(); }
+  const mpro = await freshViewer([u54Mpro]);
+  try {
+    await u54Goto(mpro, 'lig_b');
+    if (!/^LIG_B1 · chain B/.test((await u54Card(mpro)).head)) throw new Error('Go to lig_b: ' + await freshStatus(mpro));
+  } finally { await mpro.close(); }
   const hb = await freshViewer([experimentalFile('2hhb.cif'), join(here, 'fixtures', 'experimental', '1brs.cif')]);
   try {
     await u54Goto(hb, 'HEM');

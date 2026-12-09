@@ -16,10 +16,11 @@ All notable changes to this project are recorded here.
   through the same path as *Polar contacts*. The card closes and the status says what was drawn.
   **Clear focus** removes exactly what Focus added and leaves the camera; a second Focus replaces the
   first. The focus travels in scenes, share links and the kept session, the HTML report draws the site
-  sticks, and PNG, SVG, PDF, figures and panels show the sticks, labels and lines. Checked by suite
-  steps `[u54 E1]`–`[u54 E3]` (one undo step, orientation kept, labels are the interaction partners,
-  Clear focus keeps a label of yours, Undo/Redo, a second focus, a scene round trip, the SVG labels
-  and lines, the report sticks).
+  sticks, and the exports draw the sticks, labels and lines as they draw any other (the sticks are
+  part of the model's style, which every view and export takes). Checked by suite steps
+  `[u54 E1]`–`[u54 E3]` (one undo step, orientation kept, labels are the interaction partners, Clear
+  focus keeps a label of yours, Undo/Redo, a second focus, a round trip through a scene, a restored
+  session and a share link, the SVG labels and lines, the report sticks).
 
 - **Colour one residue from its card.** The card's **Colour** now has a colour well beside it (the
   *Highlight colour* to begin with): Colour makes a one-residue *Colour residues* row in that colour —

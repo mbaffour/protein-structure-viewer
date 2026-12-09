@@ -475,8 +475,8 @@ The card closes, and the status says what was drawn and that *Undo* or **Clear f
 Clear focus removes exactly what Focus added — a label of yours at a site residue stays, and a distance
 you had measured between the same atoms goes back to a plain distance — and leaves the camera where it
 is. A second Focus replaces the first. The focus travels in scenes, share links and the kept session,
-the HTML report draws the site sticks, and every export — PNG, SVG, PDF, figures, panels — shows the
-sticks, the labels and the lines. *Ligands* is unavailable, with a note, for a model with no ligands or
+the HTML report draws the site sticks, and the exports — PNG, SVG, PDF, figures, panels — draw the
+sticks, the labels and the lines as they draw any other (the sticks are part of the model's style). *Ligands* is unavailable, with a note, for a model with no ligands or
 ions; a residue's card still has Focus.
 
 **Ligands by chain and name.** AlphaFold 3 puts each ligand in a chain of its own; the Models tab's
