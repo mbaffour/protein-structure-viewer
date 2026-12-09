@@ -8526,6 +8526,7 @@ await step('[d55 B] A pinned arrow end let go on the Mg snaps to it and follows 
   const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
   try {
     const box = await d55Canvas(fresh);
+    const keyBefore = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
     const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
     /* Let go a couple of pixels off the Mg: the end goes onto it. */
     const arrow = await d55Draw(fresh, 'arrow', { x: mg.x - 120, y: mg.y - 80 }, { x: mg.x + 2, y: mg.y + 1 });
@@ -8548,7 +8549,7 @@ await step('[d55 B] A pinned arrow end let go on the Mg snaps to it and follows 
     const tip = await fresh.evaluate(id => { const polygon = document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] polygon'); const [x, y] = polygon.getAttribute('points').split(' ')[0].split(',').map(Number); return { x, y }; }, arrow.id);
     if (!d55Near(tip, mgAfter.local, 1.5)) throw new Error('the drawn arrowhead is at ' + JSON.stringify(tip));
     const key = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
-    if (/arrow|box|#ff00ff/i.test(String(key))) throw new Error('the key names a drawn shape: ' + key);
+    if (key !== keyBefore) throw new Error('drawing changed the key: ' + JSON.stringify([keyBefore, key]));
     console.log('       Mg end ' + JSON.stringify(mg.local) + ' → ' + JSON.stringify(mgAfter.local) + ', arrow tip followed · fixed box stayed at ' + JSON.stringify(afterBox.points[0]));
   } finally { await fresh.close(); }
 });
@@ -8588,6 +8589,10 @@ await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and
     await fresh.keyboard.press('Shift+ArrowRight'); await fresh.keyboard.press('ArrowDown'); await fresh.waitForTimeout(150);
     const g3 = await d55Geometry(fresh, shape.id);
     if (!d55Near(g3.points[0], { x: g2.points[0].x + 10, y: g2.points[0].y + 1 }, 0.6)) throw new Error('nudge: ' + JSON.stringify([g2.points[0], g3.points[0]]));
+    /* Backspace typed in a text field is the field's, not the selected shape's. */
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.fill('#gpv-fetch-id', '1abc'); await fresh.locator('#gpv-fetch-id').press('Backspace'); await fresh.waitForTimeout(100);
+    if ((await d55Shapes(fresh)).length !== 1 || await fresh.inputValue('#gpv-fetch-id') !== '1ab') throw new Error('Backspace in a text field reached the shape');
+    await fresh.locator('#gpv-draw-dashed').focus();
     /* Delete, then Undo brings it back and Redo removes it again. */
     await fresh.keyboard.press('Delete'); await fresh.waitForTimeout(150);
     if ((await d55Shapes(fresh)).length) throw new Error('Delete left the box');
@@ -8667,6 +8672,17 @@ await step('[d55 E] The figure SVG draws the shapes as vector paths with their c
     await fresh.selectOption('#gpv-image-format', 'pdf');
     const pdf = (await freshDownload(fresh, '#gpv-image')).toString('latin1');
     if (!/0\.863 0\.149 0\.149 RG/.test(pdf) || !/0\.863 0\.149 0\.149 rg/.test(pdf) || !/ c S/.test(pdf)) throw new Error('the PDF has no vector strokes for the shapes');
+    /* Placed where the figure has it: the first shaft point through the cm matrix, against the SVG's,
+       both as fractions of the page / the figure; and drawn once, not once per render pass. */
+    const cm = pdf.match(/q\n([\d.]+) 0 0 (-[\d.]+) 0 ([\d.]+) cm\n/);
+    const page = pdf.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
+    const from = pdf.slice(cm.index).match(/(-?[\d.]+) (-?[\d.]+) m\n/);
+    const svgSize = svg.match(/<svg[^>]*width="([\d.]+)[^"]*" height="([\d.]+)/);
+    const svgFrom = group.match(/<path d="M(-?[\d.]+) (-?[\d.]+)/);
+    const pdfAt = { x: Number(from[1]) * Number(cm[1]) / Number(page[1]), y: 1 - (Number(cm[3]) + Number(from[2]) * Number(cm[2])) / Number(page[2]) };
+    const svgAt = { x: Number(svgFrom[1]) / Number(svgSize[1]), y: Number(svgFrom[2]) / Number(svgSize[2]) };
+    if (Math.abs(pdfAt.x - svgAt.x) > 0.01 || Math.abs(pdfAt.y - svgAt.y) > 0.01) throw new Error('the PDF shaft starts at ' + JSON.stringify(pdfAt) + ', the SVG\'s at ' + JSON.stringify(svgAt));
+    if ((pdf.match(/0\.863 0\.149 0\.149 rg/g) || []).length !== 2) throw new Error('the PDF draws the arrowheads ' + (pdf.match(/0\.863 0\.149 0\.149 rg/g) || []).length + ' times');
     console.log('       SVG: 2 red arrowheads, dashed red shaft, blue ellipse, text · PDF: vector strokes and heads');
   } finally { await fresh.close(); }
 });
@@ -8679,7 +8695,8 @@ await step('[d55 F] The exported PNG has the shapes\' pixels where the export vi
     await d55Draw(fresh, 'box', { x: box.x + 40, y: box.y + 40 }, { x: box.x + 200, y: box.y + 150 });
     await fresh.keyboard.press('Escape');
     const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
-    await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
+    const arrow = await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
+    if (!arrow.points[1].atom) throw new Error('setup: the arrow did not snap to the Mg');
     await fresh.keyboard.press('Escape');
     await printPlan(fresh, '85', '300'); await fresh.selectOption('#gpv-image-format', 'png');
     /* Where the export puts them: the same render, asked of the export viewer itself. */
@@ -8687,25 +8704,34 @@ await step('[d55 F] The exported PNG has the shapes\' pixels where the export vi
       const d = window.__viewerDebug; const plan = d.exportDimensions();
       await d.renderPublicationImage(null, plan);
       const shown = new Set(d.displayedEntries().map(entry => entry.id));
-      const primitives = d.drawingExportPrimitives(d.exportViewer(), shown, plan);
+      const target = d.exportViewer();
+      const primitives = d.drawingExportPrimitives(target, shown, plan);
+      /* The arrow's two ends as the export viewer itself projects them — the Mg atom and the free end's
+         model point — not through the drawing code. */
+      const canvas = target.container.querySelector('canvas'); const rect = canvas.getBoundingClientRect();
+      const project = point => { const s = target.modelToScreen(point); return { x: s.x - rect.left - scrollX, y: s.y - rect.top - scrollY }; };
+      const atom = d.entries()[0].atoms.find(item => item.resn === 'MG' && item.chain === 'D');
+      const shape = d.drawnShapes().find(item => item.kind === 'arrow');
+      const tip = project({ x: atom.x, y: atom.y, z: atom.z }); const tail = project(shape.points[0]);
       d.releaseExportViewer();
-      return { plan: { width: plan.width, height: plan.height }, rect: primitives.find(p => p.type === 'rect'), head: primitives.find(p => p.type === 'polygon') };
+      return { plan: { width: plan.width, height: plan.height }, rect: primitives.find(p => p.type === 'rect'), tip, tail };
     });
     const png = await freshDownload(fresh, '#gpv-image');
     const size = pngSize(png);
     if (size.width !== expected.plan.width) throw new Error('setup: PNG ' + size.width + ' wide, plan ' + expected.plan.width);
-    const samples = await fresh.evaluate(async ([data, rect, head]) => {
+    const samples = await fresh.evaluate(async ([data, rect, tip, tail]) => {
       const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
       const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
       const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
       const at = (x, y) => Array.from(context.getImageData(Math.round(x), Math.round(y), 1, 1).data);
-      const centroid = { x: (head.points[0].x + head.points[1].x + head.points[2].x) / 3, y: (head.points[0].y + head.points[1].y + head.points[2].y) / 3 };
-      return { top: at(rect.x + rect.w / 2, rect.y), left: at(rect.x, rect.y + rect.h / 2), bottom: at(rect.x + rect.w * 0.3, rect.y + rect.h), inside: at(rect.x + rect.w / 2, rect.y + rect.h / 2 + 3), width: rect.width, head: at(centroid.x, centroid.y) };
-    }, [png.toString('base64'), expected.rect, expected.head]);
+      /* Inside the arrowhead: 5 px back from the tip towards the tail, and the shaft halfway. */
+      const length = Math.hypot(tail.x - tip.x, tail.y - tip.y); const ux = (tail.x - tip.x) / length; const uy = (tail.y - tip.y) / length;
+      return { top: at(rect.x + rect.w / 2, rect.y), left: at(rect.x, rect.y + rect.h / 2), bottom: at(rect.x + rect.w * 0.3, rect.y + rect.h), inside: at(rect.x + rect.w / 2, rect.y + rect.h / 2 + 3), width: rect.width, head: at(tip.x + ux * 5, tip.y + uy * 5), shaft: at((tip.x + tail.x) / 2, (tip.y + tail.y) / 2) };
+    }, [png.toString('base64'), expected.rect, expected.tip, expected.tail]);
     const magenta = pixel => pixel[0] > 200 && pixel[1] < 80 && pixel[2] > 200 && pixel[3] > 200;
     if (![samples.top, samples.left, samples.bottom].every(magenta)) throw new Error('the box edges are ' + JSON.stringify(samples));
     if (magenta(samples.inside)) throw new Error('the box is filled');
-    if (!magenta(samples.head)) throw new Error('the arrowhead is ' + JSON.stringify(samples.head));
+    if (!magenta(samples.head) || !magenta(samples.shaft)) throw new Error('the arrow at the export viewer\'s Mg and free end: ' + JSON.stringify({ head: samples.head, shaft: samples.shaft, tip: expected.tip, tail: expected.tail }));
     if (samples.width < 4 * 2.5) throw new Error('the box line is ' + samples.width + ' px wide at 300 dpi — not scaled with the text');
     console.log('       85 mm, 300 dpi: box edges and arrowhead magenta where the export projects them · line ' + samples.width.toFixed(1) + ' px');
   } finally { await fresh.close(); }
@@ -8857,6 +8883,7 @@ await step('[d55 J] Screenshots: the AURKA ATP site in Focus with an arrow on th
     const figure = await d55AurkaFigure(fresh);
     if (!figure.arrow.points[1].atom || figure.arrow.points[1].atom.atom !== 'MG' || figure.box.kind !== 'box' || figure.text.text !== 'Mg²⁺ bridge') throw new Error('setup: ' + JSON.stringify(figure));
     const out = process.env.PSV_D55_OUT || work;
+    await fresh.click('#gpv-draw-close'); await fresh.waitForTimeout(300);
     await fresh.locator('#gpv-stage').screenshot({ path: join(out, '255-draw-aurka.png') });
     await printPlan(fresh, '85', '300');
     await fresh.selectOption('#gpv-image-format', 'png');

@@ -8871,7 +8871,8 @@ html>body{padding:0}</style>
       const look = p.look;
       const box = look.boxed ? '<rect x="' + n(p.box.x) + '" y="' + n(p.box.y) + '" width="' + n(p.box.w) + '" height="' + n(p.box.h) + '" rx="' + n(p.size * 0.3) + '" fill="' + look.paper + '" fill-opacity="0.88" stroke="' + look.border + '" stroke-width="' + n(p.borderWidth) + '"/>' : '';
       /* Outlined text: a halo in the paper colour under the glyphs (paint-order), as the labels draw it. */
-      const halo = look.outlined ? ' stroke="' + look.halo + '" stroke-width="' + n(p.size * 0.22) + '" stroke-linejoin="round" paint-order="stroke"' : '';
+      /* Its width is the labels' halo rule (03 textHaloWidth, 2.55.0): three tenths of the size, at least 2 px. */
+      const halo = look.outlined ? ' stroke="' + look.halo + '" stroke-width="' + n(Math.max(2, p.size * 0.3)) + '" stroke-linejoin="round" paint-order="stroke"' : '';
       const spans = p.lines.map((line, index) => '<tspan x="' + n(p.x) + '" y="' + n(p.ys[index]) + '">' + escape(line || ' ') + '</tspan>').join('');
       return '<g class="drawn-text">' + box + '<text text-anchor="middle" dominant-baseline="central" font-family="' + escape(p.font) + '" font-size="' + n(p.size) + '" font-weight="500" fill="' + look.ink + '"' + halo + '>' + spans + '</text></g>';
     }).join('');
@@ -8903,7 +8904,7 @@ html>body{padding:0}</style>
       }
       context.font = '500 ' + p.size + 'px ' + p.font; context.textAlign = 'center'; context.textBaseline = 'middle';
       p.lines.forEach((line, index) => {
-        if (look.outlined) { context.strokeStyle = look.halo; context.lineWidth = p.size * 0.22; context.lineJoin = 'round'; context.strokeText(line, p.x, p.ys[index]); }
+        if (look.outlined) { context.strokeStyle = look.halo; context.lineWidth = Math.max(2, p.size * 0.3); context.lineJoin = 'round'; context.strokeText(line, p.x, p.ys[index]); }
         context.fillStyle = look.ink; context.fillText(line, p.x, p.ys[index]);
       });
       context.restore();
