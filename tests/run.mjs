@@ -6026,7 +6026,8 @@ await step('[x4 FA4-7 I1] No hydrogen bond or salt bridge under 2.2 Å; phosphot
     await aurka.click('[data-gpv-tab="confidence"]'); await aurka.waitForTimeout(200);
     await x4Analyse(aurka);
     const csv = (await x4Download(aurka, '#gpv-interface-polar-csv')).toString('utf8').split('\n');
-    if (csv[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab') throw new Error('header: ' + csv[0]);
+    /* 2.54.0 adds metal_element as the last column (blank but for a metal coordination). */
+    if (csv[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab,metal_element') throw new Error('header: ' + csv[0]);
     const rows = csv.slice(1).map(csvCells);
     if (rows.some(cells => Number(cells[10]) < 2.2)) throw new Error('the CSV carries a pair under 2.2 Å');
     const atp = rows.find(cells => cells[5] === 'C' && cells[8] === 'O1A');
@@ -6037,7 +6038,8 @@ await step('[x4 FA4-7 I1] No hydrogen bond or salt bridge under 2.2 Å; phosphot
   try {
     await x4Analyse(crystal);
     const rows = (await x4Download(crystal, '#gpv-interface-polar-csv')).toString('utf8').split('\n').slice(1).map(csvCells);
-    if (rows.some(cells => cells.length !== 16 || cells[13] || cells[14] || cells[15])) throw new Error('1BRS confidence columns: ' + JSON.stringify(rows[0]));
+    /* Seventeen columns since 2.54.0 (metal_element last); 1BRS has no metal, so it is blank too. */
+    if (rows.some(cells => cells.length !== 17 || cells[13] || cells[14] || cells[15] || cells[16])) throw new Error('1BRS confidence columns: ' + JSON.stringify(rows[0]));
   } finally { await crystal.close(); }
 });
 
@@ -7621,6 +7623,213 @@ await step('[p4 L] the HTML report draws a Highlight row\'s sticks and hides a H
 });
 await page.bringToFront();
 /* p4-block end */
+
+group('c54: ligand hydrogen-bond roles and metal coordination (2.54.0)');
+/* A ligand's N and O take their part from their bonding, and metal coordination is a third type of
+   interaction line. Every step's name starts [c54 so PSV_ONLY='\[c54' runs them all; the hand-made,
+   2HHB, AURKA and legend steps fail on 2.53.0 (1aaf286). Helpers are prefixed c54. The metalc
+   comparison with the deposited files is in validate-experimental.mjs (section 5). */
+const c54Aurka = join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_model_0.cif');
+const c54Rows = rows => rows.map(row => row.slice(0, 6).join(':') + ' ' + row[6].toFixed(3));
+const c54Hook = (fresh, a, b) => fresh.evaluate(([a, b]) => { const d = window.__viewerDebug; return d.polarInteractions(d.entries()[0].id, a, b, false); }, [a, b]);
+
+await step('[c54 A] Hand-made ligands: an ether, a nitrile N or an N bonded to three atoms or to its own metal makes no hydrogen bond with an Asp O; a hydroxyl does; a carboxylate is a salt bridge; Zn, Na and a Pt ion coordinate, a Cl ion does not', async () => {
+  const lines = []; let serial = 1;
+  const put = (record, name, resn, chain, xyz, element, shift) => lines.push(pdbAtom(record, serial++, name, resn, chain, 1, [xyz[0] + shift, xyz[1], xyz[2]], element));
+  const ligand = (resn, chain, atoms, shift) => atoms.forEach(([name, xyz, element]) => put('HETATM', name, resn, chain, xyz, element, shift));
+  /* Every partner side chain points away along +x, so every heavy-atom angle is open. */
+  const asp = (chain, x, shift) => [['OD1', [x, 0, 0], 'O'], ['CG', [x + 1.25, 0, 0], 'C'], ['OD2', [x + 1.9, 1.1, 0], 'O'], ['CB', [x + 2.0, -1.2, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'ASP', chain, xyz, el, shift));
+  ligand('EOX', 'A', [['C1', [-1.2, 0.8, 0], 'C'], ['O1', [0, 0, 0], 'O'], ['C2', [-1.2, -0.8, 0], 'C']], 0); asp('B', 2.9, 0);
+  ligand('HOX', 'C', [['C1', [-1.43, 0, 0], 'C'], ['O1', [0, 0, 0], 'O']], 30); asp('D', 2.7, 30);
+  ligand('CBX', 'E', [['O1', [0, 0, 0], 'O'], ['C1', [-1.26, 0, 0], 'C'], ['O2', [-1.89, 1.09, 0], 'O'], ['C2', [-2.0, -1.2, 0], 'C']], 60);
+  [['NZ', [3.0, 0, 0], 'N'], ['CE', [4.5, 0, 0], 'C'], ['CD', [5.3, 1.2, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'LYS', 'F', xyz, el, 60));
+  ligand('TRN', 'G', [['N1', [0, 0, 0], 'N'], ['C1', [-0.8, 1.1, 0], 'C'], ['C2', [-0.8, -0.55, 0.95], 'C'], ['C3', [-0.8, -0.55, -0.95], 'C']], 90); asp('H', 2.9, 90);
+  /* An AlphaFold 3 nitrile: 1.24 Å long, straight. */
+  ligand('NIT', 'I', [['N1', [0, 0, 0], 'N'], ['C1', [-1.24, 0, 0], 'C'], ['C2', [-2.7, 0, 0], 'C']], 120); asp('J', 3.0, 120);
+  /* A haem-like N: two ring carbons and its own residue's Fe 2.0 Å away. */
+  ligand('FEL', 'K', [['N1', [0, 0, 0], 'N'], ['C1', [-0.8, 1.1, 0], 'C'], ['C2', [-0.8, -1.1, 0], 'C'], ['FE  ', [0, 0, -2.0], 'FE']], 150);
+  [['OG', [2.9, 0, 0], 'O'], ['CB', [4.3, 0, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'SER', 'L', xyz, el, 150));
+  /* Ions: Zn 2.3 Å from a Cys SG (and one 2.9 Å away, beyond Zn's 2.7), Na 2.9 Å from an Asp O, a Pt
+     ion 2.5 Å from a His NE2, a Cl ion 2.5 Å from a Lys NZ. */
+  /* A two-letter element's atom name starts in column 13, as in a deposited file: written from column
+     14, 3Dmol reads " NA " as nitrogen. */
+  ligand('ZN', 'M', [['ZN  ', [0, 0, 0], 'ZN']], 180);
+  [['SG', [2.3, 0, 0], 'S'], ['CB', [3.1, 1.3, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'CYS', 'N', xyz, el, 180));
+  [['SG', [0, 2.9, 0], 'S'], ['CB', [0, 4.6, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'CYS', 'O', xyz, el, 180));
+  ligand('NA', 'P', [['NA  ', [0, 0, 0], 'NA']], 210); asp('Q', 2.9, 210);
+  ligand('PT', 'R', [['PT  ', [0, 0, 0], 'PT']], 240);
+  [['NE2', [2.5, 0, 0], 'N'], ['CD2', [3.3, 1.0, 0], 'C'], ['CE1', [3.2, -1.1, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'HIS', 'S', xyz, el, 240));
+  ligand('CL', 'T', [['CL  ', [0, 0, 0], 'CL']], 270);
+  [['NZ', [2.5, 0, 0], 'N'], ['CE', [4.0, 0, 0], 'C']].forEach(([name, xyz, el]) => put('ATOM', name, 'LYS', 'U', xyz, el, 270));
+  const fresh = await freshViewer([{ name: 'c54_ligands.pdb', mimeType: 'chemical/x-pdb', buffer: Buffer.from(lines.join('\n') + '\nEND\n') }]);
+  try {
+    const found = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const id = d.entries()[0].id;
+      const count = (a, b) => { const r = d.polarInteractions(id, a, b, false); return r.hbonds.length + '/' + r.salt_bridges.length + '/' + r.metal.length + (r.donors.length ? ' ' + r.donors.join('') : '') + (r.metal.length ? ' ' + r.metal.map(row => row[6].toFixed(2)).join(',') : ''); };
+      return { ether: count('A', 'B'), hydroxyl: count('C', 'D'), carboxylate: count('E', 'F'), tertiary: count('G', 'H'), nitrile: count('I', 'J'), haem: count('K', 'L'), zinc: count('M', 'N'), zincFar: count('M', 'O'), sodium: count('P', 'Q'), platinum: count('R', 'S'), chloride: count('T', 'U') };
+    });
+    const wanted = { ether: '0/0/0', hydroxyl: '1/0/0 a', carboxylate: '0/1/0 b', tertiary: '0/0/0', nitrile: '0/0/0', haem: '0/0/0', zinc: '0/0/1 2.30', zincFar: '0/0/0', sodium: '0/0/1 2.90', platinum: '0/0/1 2.50', chloride: '0/0/0' };
+    const wrong = Object.keys(wanted).filter(key => found[key] !== wanted[key]);
+    if (wrong.length) throw new Error(wrong.map(key => key + ' ' + found[key] + ' (wanted ' + wanted[key] + ')').join(' · '));
+  } finally { await fresh.close(); }
+});
+
+await step('[c54 B] 2HHB: each haem iron coordinates its proximal His NE2 at the file\'s metalc distance; no pyrrole N makes a hydrogen bond; a propionate O is an anion', async () => {
+  const fresh = await freshViewer([experimentalFile('2hhb.cif')]);
+  try {
+    const seen = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const id = d.entries()[0].id;
+      return ['A', 'B', 'C', 'D'].map(chain => d.polarInteractions(id, chain, chain, false));
+    });
+    const metal = seen.flatMap(chain => c54Rows(chain.metal));
+    /* _struct_conn metalc1–4 of 2hhb.cif: 2.146, 2.147, 2.170, 2.032 Å. */
+    if (metal.join() !== 'A:142:FE:A:87:NE2 2.146,B:148:FE:B:92:NE2 2.147,C:142:FE:C:87:NE2 2.170,D:148:FE:D:92:NE2 2.032') throw new Error('metal lines: ' + JSON.stringify(metal));
+    /* 2.53.0 called NB, NC and ND of every haem a hydrogen bond to that histidine: twelve in all. */
+    const pyrrole = seen.flatMap(chain => c54Rows(chain.hbonds)).filter(row => /:(142|148):N[A-D] /.test(row));
+    if (pyrrole.length) throw new Error('pyrrole hydrogen bonds: ' + JSON.stringify(pyrrole));
+    /* Lys66 NZ – haem O1A (2.94 Å) in chain D was a hydrogen bond; the propionate is a carboxylate, so a salt bridge. */
+    const d = seen[3];
+    if (!c54Rows(d.salt_bridges).includes('D:66:NZ:D:148:O1A 2.944') || c54Rows(d.hbonds).some(row => row.startsWith('D:66:NZ:D:148:'))) throw new Error('Lys66–haem: ' + JSON.stringify(c54Rows(d.salt_bridges)));
+  } finally { await fresh.close(); }
+});
+
+await step('[c54 C] AlphaFold 3 Aurora A: the three ATP–Asp/Asn acceptor pairs are no hydrogen bonds; Lys35–ATP stays a salt bridge; both Mg coordinate ATP and Asp147; the table, both CSVs count and name them', async () => {
+  const fresh = await freshViewer([c54Aurka]);
+  try {
+    const ac = await c54Hook(fresh, 'A', 'C');
+    const gone = ['A:134:OD1:C:1:O2A', 'A:147:OD2:C:1:O2A', 'A:147:OD1:C:1:O2G'];
+    const hbonds = c54Rows(ac.hbonds);
+    if (hbonds.some(row => gone.includes(row.split(' ')[0]))) throw new Error('acceptor pairs still hydrogen bonds: ' + JSON.stringify(hbonds));
+    if (c54Rows(ac.salt_bridges).join() !== 'A:35:NZ:C:1:O1A 2.970') throw new Error('salt bridges: ' + JSON.stringify(c54Rows(ac.salt_bridges)));
+    const metal = [];
+    for (const [a, b] of [['A', 'D'], ['A', 'E'], ['C', 'D'], ['C', 'E']]) metal.push(...c54Rows((await c54Hook(fresh, a, b)).metal));
+    const wanted = ['A:134:OD1:D:1:MG 2.266', 'A:147:OD2:D:1:MG 2.114', 'A:147:OD1:E:1:MG 2.167', 'C:1:O2A:D:1:MG 2.116', 'C:1:O2G:E:1:MG 1.620', 'C:1:O2B:E:1:MG 2.379'];
+    if (metal.join() !== wanted.join()) throw new Error('metal lines: ' + JSON.stringify(metal));
+    await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(200);
+    await x4Analyse(fresh);
+    const rows = {};
+    for (const pair of ['A–C', 'A–D', 'A–E', 'C–D', 'C–E']) rows[pair] = (await x4Row(fresh, pair) || { cells: [] }).cells.slice(5, 8).join('/');
+    if (JSON.stringify(rows) !== JSON.stringify({ 'A–C': '4/1/0', 'A–D': '0/0/2', 'A–E': '0/0/1', 'C–D': '0/0/1', 'C–E': '0/0/2' })) throw new Error('table H-bonds/salt/metal: ' + JSON.stringify(rows));
+    const interfaceCsv = (await x4Download(fresh, '#gpv-interface-csv')).toString('utf8').split('\n').map(csvCells);
+    const ad = interfaceCsv.find(cells => cells[1] === 'A' && cells[2] === 'D');
+    if (!ad || ad[13] !== '2') throw new Error('interface CSV A–D: ' + JSON.stringify(ad));
+    const csv = (await x4Download(fresh, '#gpv-interface-polar-csv')).toString('utf8').split('\n').slice(1).map(csvCells);
+    const mg = csv.filter(cells => cells[9] === 'metal coordination');
+    if (mg.length !== 6 || mg.some(cells => cells[16] !== 'MG' || cells[12] !== 'no')) throw new Error('metal rows: ' + JSON.stringify(mg));
+    /* The donor column names the atom that gives the metal its lone pair: Asn134 OD1 is a. */
+    const asn = mg.find(cells => cells[2] === '134');
+    if (!asn || asn[11] !== 'a' || asn[8] !== 'MG' || asn[10] !== '2.266') throw new Error('Asn134 row: ' + JSON.stringify(asn));
+    if (csv.some(cells => cells[9] !== 'metal coordination' && cells[16] !== '')) throw new Error('a metal element on another type');
+    console.log('       ' + metal.length + ' Mg lines · A–C ' + rows['A–C'] + ' (2.53.0: 7/1) · ' + csv.length + ' CSV rows');
+  } finally { await fresh.close(); }
+});
+
+await step('[c54 D] AlphaFold 3 Mpro–nirmatrelvir: the eight hydrogen bonds of the published binding mode are still found, with the same donors', async () => {
+  const fresh = await freshViewer([join(here, 'fixtures', 'published', 'foldmetrics', 'af3_mpro_ligand', 'mpro_nirmatrelvir_model.cif')]);
+  try {
+    const ab = await c54Hook(fresh, 'A', 'B');
+    const rows = ab.hbonds.map(row => row.slice(0, 6).join(':'));
+    const wanted = ['A:140:O:B:1:N4', 'A:143:N:B:1:N5', 'A:145:N:B:1:N5', 'A:163:NE2:B:1:O4', 'A:164:O:B:1:N3', 'A:166:O:B:1:N2', 'A:166:N:B:1:O1', 'A:166:OE2:B:1:N4'];
+    if (rows.join() !== wanted.join() || ab.salt_bridges.length || ab.metal.length) throw new Error('A–B: ' + JSON.stringify(rows));
+    /* His163 NE2 could donate or accept; the lactam O4 only accepts, so His donates. */
+    if (ab.donors.join('') !== 'baaabbab') throw new Error('donors: ' + ab.donors.join(''));
+  } finally { await fresh.close(); }
+});
+
+await step('[c54 E] A metal coordination drawn: purple and dashed on the model, in the legend, the legend key (PNG entry, SVG) and its text, the figure legend and methods with the cutoffs, renamable in Figure labels, and kept by a scene', async () => {
+  const fresh = await freshViewer([c54Aurka]);
+  let scene;
+  try {
+    await fresh.click('[data-gpv-tab="confidence"]'); await fresh.waitForTimeout(200);
+    await x4Analyse(fresh);
+    const depth = await fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+    await x4Press(fresh, 'Show interactions', 'C–E'); await fresh.waitForTimeout(600);
+    const said = await freshStatus(fresh);
+    if (!/^2 metal coordination bonds drawn between C and E · .* · one undo step$/.test(said)) throw new Error('status: ' + said);
+    if ((await fresh.evaluate(() => window.__viewerDebug.rememberedSteps())) !== depth + 1) throw new Error('not one undo step');
+    const records = await x4Records(fresh);
+    if (records.length !== 2 || records.some(record => record.interaction !== 'metal' || record.color !== '#7c3aed')) throw new Error('records: ' + JSON.stringify(records));
+    const state = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const legend = d.legendItems('figure');
+      return { items: legend.items.filter(item => item[3] === 'dashed'), text: document.querySelector('#gpv-legend-key-text').value, methods: d.methodsText(), label: d.measurementLabelText(d.measurementRecords()[0]), rows: [...document.querySelectorAll('#gpv-measurement-list .gpv-entry-source')].map(item => item.textContent) };
+    });
+    if (JSON.stringify(state.items) !== JSON.stringify([['#7c3aed', 'Metal coordination', 'Metal coordination (dashed line)', 'dashed']])) throw new Error('legend: ' + JSON.stringify(state.items));
+    if (!/Metal coordination \(purple, dashed line\)/.test(state.text)) throw new Error('key text: ' + state.text);
+    if (!/Metal coordination was identified from heavy-atom geometry between chains C and E, between a metal atom .* Mg 2\.6, Mn 2\.7/.test(state.methods)) throw new Error('methods: ' + state.methods);
+    if (state.rows.some(text => !text.startsWith('Metal · '))) throw new Error('rows: ' + JSON.stringify(state.rows));
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(300);
+    const sentence = await fresh.inputValue('#gpv-legend-text');
+    if (!/Dashed lines: 2 metal coordination bonds \(purple\) between chains C and E, by geometry \(a metal to an N, O or S within 2\.6 Å \(Mg\)\)\./.test(sentence)) throw new Error('figure legend: ' + sentence);
+    /* The SVG: the lines and the legend swatch, dashed, in purple; and the standalone key's SVG names it. */
+    if (!(await fresh.isChecked('#gpv-export-legend'))) await fresh.check('#gpv-export-legend');
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString('utf8');
+    if (!/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+"\/>/.test(svg) || !/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+" data-legend-line="dashed"\/>/.test(svg) || !/>Metal coordination</.test(svg)) throw new Error('the SVG has no dashed purple line, swatch or name');
+    const key = (await freshDownload(fresh, '#gpv-legend-key-svg')).toString('utf8');
+    if (!/stroke="#7c3aed"[^>]*data-legend-line="dashed"/.test(key) || !/>Metal coordination</.test(key)) throw new Error('the legend key SVG does not key the metal line');
+    /* Renamed in Figure labels: the key, its text and the drawn legend follow. */
+    await fresh.click('#gpv-legend-edit'); await fresh.waitForTimeout(400);
+    const renamed = await fresh.evaluate(() => {
+      const input = document.querySelector('#gpv-labels-rows [data-gpv-label-key$="|Metal coordination"]');
+      if (!input) return null;
+      input.value = 'Mg²⁺ coordination'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+      return input.dataset.gpvLabelKey;
+    });
+    await fresh.waitForTimeout(400);
+    const after = await fresh.evaluate(() => ({ items: window.__viewerDebug.legendItems('figure').items.map(item => item[1]), text: document.querySelector('#gpv-legend-key-text').value }));
+    if (!renamed || !after.items.includes('Mg²⁺ coordination') || !/Mg²⁺ coordination \(purple, dashed line\)/.test(after.text)) throw new Error('Figure labels: ' + renamed + ' ' + JSON.stringify(after));
+    scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
+  } finally { await fresh.close(); }
+  if (scene.measurements.map(record => record.interaction).join() !== 'metal,metal') throw new Error('scene written: ' + JSON.stringify(scene.measurements));
+  const second = await freshViewer([c54Aurka]);
+  try {
+    await x4Scene(second, scene); await second.waitForTimeout(1500);
+    const back = await second.evaluate(() => ({ records: window.__viewerDebug.measurementRecords().map(record => record.interaction + ' ' + (record.color || '')), text: document.querySelector('#gpv-legend-key-text').value }));
+    if (back.records.join() !== 'metal #7c3aed,metal #7c3aed' || !/Mg²⁺ coordination \(purple, dashed line\)/.test(back.text)) throw new Error('scene reopened: ' + JSON.stringify(back));
+  } finally { await second.close(); }
+});
+
+await step('[c54 F] The card\'s Polar contacts on ATP draws its hydrogen bonds, its salt bridge, its Mg lines and each Mg\'s lines to Asp147 and Asn134, in one undo step', async () => {
+  const fresh = await freshViewer([c54Aurka]);
+  try {
+    await fresh.waitForTimeout(1000);
+    await j2Card(fresh, 'C:1');
+    const depth = await fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+    await fresh.evaluate(() => document.querySelector('#gpv-label-editor-polar').click()); await fresh.waitForTimeout(600);
+    const said = await freshStatus(fresh);
+    const records = await x4Records(fresh);
+    const metal = records.filter(record => record.interaction === 'metal').map(record => record.atoms).sort();
+    const wanted = ['A:134:OD1 D:1:MG', 'A:147:OD1 E:1:MG', 'A:147:OD2 D:1:MG', 'C:1:O2A D:1:MG', 'C:1:O2B E:1:MG', 'C:1:O2G E:1:MG'];
+    if (metal.join() !== wanted.join()) throw new Error('metal records: ' + JSON.stringify(metal));
+    if (records.filter(record => record.interaction === 'salt').length !== 1 || records.filter(record => record.interaction === 'hbond').length !== 4) throw new Error('records: ' + x4Count(records));
+    if (!/^4 hydrogen bonds, 1 salt bridge and 6 metal coordination bonds drawn from /.test(said)) throw new Error('status: ' + said);
+    if ((await fresh.evaluate(() => window.__viewerDebug.rememberedSteps())) !== depth + 1) throw new Error('not one undo step');
+    /* The ions are drawn as spheres beside the sticks (Ligands and ions: Sticks and spheres). */
+    const ion = await fresh.evaluate(() => { const atom = window.__viewerDebug.entries()[0].atoms.find(item => item.chain === 'D' && item.elem === 'Mg'); return atom ? Object.keys(atom.style || {}).sort().join(',') : null; });
+    if (!ion || !/sphere/.test(ion)) throw new Error('Mg style: ' + ion);
+    console.log('       ' + said.split(' · ')[0] + ' · Mg drawn as ' + ion);
+  } finally { await fresh.close(); }
+});
+
+await step('[c54 G] A 2.53.0 scene loads unchanged (its hydrogen bonds and salt bridges, no metal entry); a record claiming metal coordination between two non-metals loads as a plain distance', async () => {
+  const fresh = await freshViewer([experimentalFile('1brs.cif')]);
+  try {
+    const point = (chain, resi, atom) => ({ model: '1brs.cif', chain, resi, atom });
+    await x4Scene(fresh, { type: 'protein-viewer-scene', schemaVersion: 1, models: [{ name: '1brs.cif' }], settings: { colorMode: 'element', background: 'white' },
+      measurements: [
+        { type: 'distance', interaction: 'hbond', color: '#0284c7', points: [point('A', 102, 'NE2'), point('D', 39, 'OD2')] },
+        { type: 'distance', interaction: 'salt', color: '#dc2626', points: [point('A', 83, 'NH2'), point('D', 39, 'OD1')] },
+        { type: 'distance', interaction: 'metal', color: '#7c3aed', points: [point('A', 59, 'NH1'), point('D', 76, 'OE1')] }
+      ] });
+    await fresh.waitForTimeout(1200);
+    const state = await fresh.evaluate(() => ({ interactions: window.__viewerDebug.measurementRecords().map(record => record.interaction || null), colours: window.__viewerDebug.measurementRecords().map(record => record.color || null), text: document.querySelector('#gpv-legend-key-text').value }));
+    /* The third is a plain distance, and the type's purple went with the type (as 2.53.0 does for a
+       false hydrogen bond); the key is the 2.53.0 key of the same scene. */
+    if (state.interactions.join() !== 'hbond,salt,' || state.colours[2] !== null) throw new Error('scene read: ' + JSON.stringify(state));
+    if (state.text !== 'Lines: Hydrogen bond (blue, dashed line); Salt bridge (red, #dc2626, dashed line); Distance (red, #e11d48, dashed line).') throw new Error('key text: ' + state.text);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* c54-block end */
 
 group('confidence');
 await tab('confidence');
@@ -11519,7 +11728,8 @@ await step('Interfaces counts 9 hydrogen bonds and 3 salt bridges between barnas
   try {
     await p53Analyse(fresh);
     const head = await fresh.evaluate(() => [...document.querySelectorAll('#gpv-contacts-wrap thead th')].map(cell => cell.textContent.trim()));
-    if (head.join('|') !== 'Chain pair|Atom contacts|Residue pairs|Interface residues|Buried surface (Å²)|H-bonds|Salt bridges|') throw new Error('table head: ' + JSON.stringify(head));
+    /* Metal (coordination) is a column of its own since 2.54.0, after Salt bridges. */
+    if (head.join('|') !== 'Chain pair|Atom contacts|Residue pairs|Interface residues|Buried surface (Å²)|H-bonds|Salt bridges|Metal|') throw new Error('table head: ' + JSON.stringify(head));
     const row = await p53Row(fresh);
     if (!row || row.cells[1] !== '165' || row.cells[5] !== '9' || row.cells[6] !== '3') throw new Error('A–D row: ' + JSON.stringify(row && row.cells));
     if (row.buttons.map(button => button.text).join('|') !== 'Highlight|Show interactions|Hide interactions') throw new Error('row buttons: ' + JSON.stringify(row.buttons));
@@ -11531,7 +11741,8 @@ await step('Interfaces counts 9 hydrogen bonds and 3 salt bridges between barnas
     const download = fresh.waitForEvent('download', { timeout: 30000 });
     await fresh.evaluate(() => document.querySelector('#gpv-interface-csv').click());
     const lines = (await readFile(await (await download).path(), 'utf8')).split('\n');
-    if (lines[0] !== 'model,chain_a,chain_b,cutoff_angstrom,atom_contacts,residue_pairs,interface_residues_a,interface_residues_b,buried_surface_area_A2,residues_a,residues_b,hbonds,salt_bridges') throw new Error('interface CSV header: ' + lines[0]);
+    /* metal_coordination last since 2.54.0. */
+    if (lines[0] !== 'model,chain_a,chain_b,cutoff_angstrom,atom_contacts,residue_pairs,interface_residues_a,interface_residues_b,buried_surface_area_A2,residues_a,residues_b,hbonds,salt_bridges,metal_coordination') throw new Error('interface CSV header: ' + lines[0]);
     const ad = lines.map(csvCells).find(cells => cells[1] === 'A' && cells[2] === 'D');
     if (!ad || ad[4] !== '165' || ad[11] !== '9' || ad[12] !== '3') throw new Error('interface CSV A–D: ' + JSON.stringify(ad));
     /* One row per interaction of every analysed pair. */
@@ -11540,7 +11751,8 @@ await step('Interfaces counts 9 hydrogen bonds and 3 salt bridges between barnas
     const polar = await polarDownload;
     if (polar.suggestedFilename() !== 'interface-interactions.csv') throw new Error('interactions CSV named ' + polar.suggestedFilename());
     const polarLines = (await readFile(await polar.path(), 'utf8')).split('\n');
-    if (polarLines[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab') throw new Error('interactions CSV header: ' + polarLines[0]);
+    /* metal_element last since 2.54.0. */
+    if (polarLines[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab,metal_element') throw new Error('interactions CSV header: ' + polarLines[0]);
     const polarRows = polarLines.slice(1).map(csvCells);
     const adRows = polarRows.filter(cells => cells[1] === 'A' && cells[5] === 'D');
     if (adRows.length !== 12 || adRows.filter(cells => cells[9] === 'salt bridge').length !== 3) throw new Error('interactions CSV A–D: ' + adRows.length + ' rows');
