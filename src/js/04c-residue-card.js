@@ -105,7 +105,7 @@
     distances.addEventListener('click', downloadResidueDistancesFromCard);
     const polar = document.createElement('button');
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
-    polar.title = 'Draw this residue’s hydrogen bonds (blue) and salt bridges (red) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
+    polar.title = 'Draw this residue’s hydrogen bonds (blue), salt bridges (red) and metal coordination (magenta, with the rest of each bound metal’s coordination) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
     /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
        Colour residues row of one residue, one undo step. */
@@ -747,7 +747,7 @@
   function drawCardPolarContacts() {
     const picked = cardResidue();
     if (!picked) { updateStatus('That residue’s model is no longer loaded'); return; }
-    const list = residuePolarInteractions(picked.entry, picked.chain, picked.resi, picked.icode);
+    const list = polarWithMetalSpheres(residuePolarInteractions(picked.entry, picked.chain, picked.resi, picked.icode), picked.entry);
     /* The Contacts list stops at Annotate → Within; a salt bridge can reach 4.0 Å. Say how many of the
        lines join a residue the list does not show, so the two are not read as disagreeing. */
     const beyond = polarBeyondWithin(picked, list);

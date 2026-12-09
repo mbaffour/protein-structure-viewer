@@ -410,8 +410,10 @@ Definitions, as the viewer implements them (`src/js/29a-polar-interactions.js`) 
   to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
   both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
   (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P (or OP1/OP2/OP3) acceptors. Any other residue
-  (ligand, modified residue): every N and O is both donor and acceptor, and the row is marked "by
-  element". The N-terminal N is a donor; it is also a cation for salt bridges.
+  in the polymer chain (a modified residue): every N and O is both donor and acceptor, and the row is
+  marked "by element". A ligand (a HETATM residue) takes its roles from its bonding since 2.54.0 — see
+  *Ligand roles and metal coordination* below. The N-terminal N is a donor; it is also a cation for
+  salt bridges.
 - **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
   with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
   OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of TPO, SEP and PTR;
@@ -505,6 +507,118 @@ Ile109 O, C–N···O 59.5°), and its A–C salt bridge (Val3 N, the first mod
 3.689 Å) is found.
 
 Run on 2026-11-26 with viewer 2.53.0: all 17 checks of `validate-experimental.mjs` pass (the 8 earlier ones and 9 for the three complexes); `validate.mjs` on the three runs above passes 57, 61 and 61 comparisons, the interaction rows among them. The `hbdimer` fixture is a single model, which `validate.mjs` cannot align, so it was run with model 0 copied as model 1 (44 comparisons, all pass).
+
+## Ligand roles and metal coordination (added 2.54.0)
+
+**What was wrong in 2.53.0.** Every N and O of a ligand counted as both donor and acceptor, so two
+acceptors were called a hydrogen bond whenever they sat within 3.5 Å: on 2HHB each haem's pyrrole NB, NC
+and ND were "hydrogen-bonded" to the proximal His NE2 (3.1–3.4 Å; twelve such bonds over the four
+chains) though they are bonded to the iron and carry no H; on the AlphaFold 3 Aurora A–TPX2 model the ATP
+phosphate O2A to Asp147 OD2 (2.94 Å) and Asn134 OD1 (3.42 Å), and O2G to Asp147 OD1 (3.47 Å), were
+called hydrogen bonds — phosphate and carboxylate O are both acceptors, and in the model they are
+bridged by the two Mg²⁺, which were not shown at all.
+
+**Ligand roles (heavy atoms only).** A ligand's N or O takes its part from its covalently bonded heavy
+atoms (the 1.9 Å rule above) and their bond lengths:
+
+- within its metal's coordination distance (below) of a metal **of its own residue** → no part (haem's
+  NA–ND, 2.0–2.2 Å from their Fe). A metal ion of another residue does not take the part away;
+- N with three or more heavy neighbours → no part;
+- nitrile N (one carbon neighbour, C≡N ≤ 1.20 Å or N–C–X within 20° of straight) → acceptor only. The
+  straightness test was added because the AlphaFold 3 nirmatrelvir nitrile is 1.239 Å long;
+- O with two heavy neighbours (ether, ester, ring O, bridging phosphate O) → acceptor only;
+- O whose one neighbour is P or S → acceptor only; a phosphate O is also an anion (as before);
+- O whose one neighbour is ≤ 1.30 Å away (carbonyl, nitro, N-oxide) → acceptor only; when that neighbour
+  is a carbon carrying a second such O, a carboxylate: acceptor and anion;
+- O whose one neighbour is > 1.30 Å away (hydroxyl), O with none, and N with one or two neighbours →
+  donor and acceptor (an amide NH cannot be told from an imine N, nor a pyrrole-like ring N from a
+  pyridine-like one, without hydrogens), marked "by element" as before.
+
+A modified residue bonded into its chain keeps the 2.53.0 reading (both ways), and the amino-acid,
+nucleotide and phospho tables are unchanged, so `validate.mjs` and `reference.py` are untouched.
+
+**Metal coordination.** A metal atom — Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li in any
+residue, or any other metal standing alone as a single-atom ion — and an N, O or S of a different
+residue, between 1.5 Å and the metal's cutoff: Mg 2.6, Mn 2.7, Fe 2.7, Co 2.7, Ni 2.7, Cu 2.7, Zn 2.7, Ca
+3.0, Na 3.0, K 3.2, Cd 2.9, Hg 3.0, Sr 3.1, Ba 3.3, Li 2.5 Å, other metals 3.0 Å. The cutoffs are the
+viewer's own: about 0.5 Å above the usual metal–donor bond lengths in protein metal sites (roughly
+2.0–2.2 Å to O or His N for Mg, Mn, Fe, Co, Ni, Cu, Zn, 2.2–2.4 Å to Cys S, 2.4 Å for Ca and Na, 2.8 Å
+for K — the kind of values Harding (2006) *Acta Cryst.* D62, 678–682 surveys; its tables were not
+re-checked for this release). What is checked is the result: the depositors' own metal sites below. Every atom pair is kept (a metal binds both O of an Asp: 1ATP Mn351 – Asp184 OD1
+and OD2), not one per residue pair. A metal's bonds within its own residue (haem Fe–NA…ND) are not
+drawn. Water is a partner only when the search includes water, which the viewer never draws, so on
+screen a metal's water ligands are not shown. The lower bound is 1.5 Å, not the 2.2 Å of the polar
+types: real metal–ligand bonds start at about 1.8 Å (1ATP Mn–water 1.848 Å, 1CA2 Zn–His119 ND1 1.910
+Å), and the AlphaFold 3 Mg placed 1.620 Å from ATP O2G is drawn — the line shows where the model put it.
+
+**Against the depositors' curated metal sites** (`validate-experimental.mjs`, section 5). Each file's own
+`_struct_conn` `metalc` rows (chains and numbers as `auth_*`) against the viewer's metal lines on the same
+metals, searched over every chain pair, with water included and without:
+
+| Entry | Site | `metalc` rows | Found, same atoms | Largest distance difference | Extra lines on those metals |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2HHB | four haem Fe – proximal His NE2 (87 α, 92 β) | 4 | 4 | 0.0004 Å | 0 (the nearest water, 3.39 Å from the α1 Fe, is beyond 2.7 Å) |
+| 1CA2 | Zn²⁺ – His94 NE2, His96 NE2, His119 ND1, water | 4 (3 without water) | 4 (3) | 0.0004 Å | 0 |
+| 1ATP | Mn351 – Asp184 OD1/OD2, ATP O1B/O3G, 2 waters; Mn352 – Asn171 OD1, Asp184 OD2, ATP O2A/O2G, water | 11 (8 without water) | 11 (8) | 0.0004 Å | 0 (ATP O3B, 3.0 and 3.3 Å from the two Mn, is second-shell) |
+
+The differences are the files' three-decimal rounding. On 2HHB no hydrogen bond has a haem pyrrole N at
+either end (twelve in 2.53.0). All 27 checks of `validate-experimental.mjs` pass (2026-12-09, viewer
+2.54.0 build).
+
+**Predictions** (suite steps `[c54 C]`, `[c54 D]`; no `struct_conn`, so reported):
+
+- *AlphaFold 3 Aurora A–TPX2 with ATP and two Mg²⁺* (`tests/fixtures/published/ipsae-aurka-tpx2`). Metal
+  lines: Mg (chain D) – Asn134 OD1 2.266, Asp147 OD2 2.114, ATP O2A 2.116 Å; Mg (chain E) – Asp147 OD1
+  2.167, ATP O2B 2.379, ATP O2G 1.620 Å — each Mg bridging the ATP phosphates and Asp147 as in the
+  Mg₂ATP sites of crystal structures (compare 1ATP above). Mg D – ATP O2B (2.72 Å) and Mg E – Asp147 OD2
+  (2.78 Å) are beyond Mg's 2.6 Å. The three acceptor pairs above are gone, so ATP–chain A goes from 7
+  hydrogen bonds and 1 salt bridge to 4 and 1: Phe17 N – O3G, Glu84 O – N6, Ala86 N – N1, Glu133 O –
+  O3′ remain, and Lys35 NZ – O1A (2.970 Å) stays the salt bridge.
+- *AlphaFold 3 Mpro–nirmatrelvir* (`tests/fixtures/published/foldmetrics/af3_mpro_ligand`). The eight
+  hydrogen bonds are unchanged, with the same donors: Phe140 O – N4, Gly143 N – N5 (nitrile), Cys145 N –
+  N5, His163 NE2 – O4, His164 O – N3, Glu166 O – N2, Glu166 N – O1, Glu166 OE2 – N4 — the published
+  binding mode (Owen et al. 2021, *Science* 374, 1586–1593). The lactam and amide N, each with two heavy
+  neighbours, stay donor-and-acceptor; the carbonyl O and the nitrile N now only accept, and none of the
+  eight needed them to donate.
+- *2HHB, chain by chain* (crystal structure, no ligand restraint from PISA): besides the Fe – His lines
+  and the twelve pyrrole bonds gone, each haem's propionate is now a carboxylate: Lys66 NZ – O1A (β2,
+  2.944 Å, a hydrogen bond in 2.53.0) and Lys61 NZ – O1A (α1, 3.777 Å) and Lys66 NZ – O1A (β1, 3.996 Å)
+  are salt bridges; His45 NE2 – O2D (α) stays a hydrogen bond (histidine neutral).
+
+**Against PLIP** (Salentin et al. 2015, *Nucleic Acids Res.* 43, W443–W447; PLIP 3.0.1 with Open Babel,
+run 2026-12-09 by `tests/plip-compare.py`, offline, not part of the suite). PLIP adds hydrogens and uses
+angle criteria with them, its own cutoffs (hydrogen bond ≤ 4.1 Å donor–acceptor, salt bridge ≤ 5.5 Å
+between charge centres, metal ≤ 3.0 Å), and analyses each ligand or ion as a binding site against the
+protein and water only — never ligand against ligand. So residue and atom pairs are compared, not
+distances:
+
+- *1CA2*: the same four Zn²⁺ lines (His94 NE2, His96 NE2, His119 ND1, water 263). Full agreement.
+- *2HHB*: the same four Fe – His NE2 lines. PLIP also lists Fe – NA…ND, the haem's own bonds, which the
+  viewer leaves out by design. PLIP gives no hydrogen bond to any pyrrole N, as the viewer now does
+  not. Its salt bridges are haem propionate – Lys61 (α1, α2), Lys66 (β1, β2) and His45 (α1, α2, PLIP
+  charging His): the viewer finds the α1 Lys61, β1 and β2 Lys66 ones (N–O 3.78, 4.00, 2.94 Å); α2 Lys61
+  is 5.17 Å between PLIP's charge centres and beyond the viewer's 4.0 Å N–O; His45 is a hydrogen bond
+  here until histidine is counted as charged.
+- *1ATP*: PLIP's metal lines are Mn351 – Asp184 OD1, OD2 and waters 447, 477; Mn352 – Asp184 OD2 and
+  water 635 — all among the viewer's. PLIP lists no Mn – ATP line (ligand against ligand) and leaves
+  out Mn352 – Asn171 OD1 (2.09 Å), which the deposited `metalc` rows and the viewer include. ATP's
+  hydrogen bonds: seven of PLIP's eight are the viewer's (Ser53, Phe54 and Gly55 N, Glu121 O, Val123 N, Glu127
+  OE2, PKI Ala21 N); PLIP's eighth, PKI Arg18 NH2 – O2′, is 3.92 Å, over 3.5 Å. The viewer adds Glu127 OE2
+  – O3′, Glu170 O – O3′, Thr183 OG1 – N7 and PKI Arg18 NH2 – O3′, which PLIP does not list (not traced
+  to a particular PLIP criterion; its angle test on placed hydrogens is the likely one). Salt bridges: Lys72 and Lys168 to the phosphates, in both. Neither calls Asn171 OD1 – O2A or
+  Asp184 OD2 – O2A a hydrogen bond (2.53.0 did).
+- *AlphaFold 3 Aurora A*: PLIP's metal lines are Mg D – Asp147 OD2 and Mg E – Asp147 OD1 and OD2; the
+  viewer has the first two, not Mg E – OD2 at 2.78 Å (over Mg's 2.6 Å), and adds Mg D – Asn134 OD1
+  (2.27 Å), which PLIP leaves out as it does Asn171 in 1ATP, and the four Mg – ATP lines PLIP does not
+  look for. ATP's hydrogen bonds: PLIP's Glu84 O – N6, Glu133 O – O3′, Phe17 N – O3G and Ala86 N – N1 are
+  the viewer's four; PLIP's Lys16 N – O1B (3.36 Å) fails the viewer's heavy-atom angle (C(15)–N···O
+  86°), Gly18 N – O3B is 3.97 Å, and O2B – Asp147 OD2 is 1.95 Å — two O squeezed together around Mg E
+  (2.38 and 2.78 Å from them), under the viewer's 2.2 Å floor. Neither calls the three acceptor pairs of 2.53.0 hydrogen bonds.
+  Lys35 – phosphate is a salt bridge in both.
+
+**What is not checked.** The ligand rules are not compared with a second implementation's bond orders
+(no hydrogens are placed, so a deprotonated phenol, a protonated amine or an enol is read by its bond
+lengths only); a ligand N bound to a metal of another residue keeps its part.
 
 ## Ligand-site PAE — not validated
 
@@ -626,7 +740,8 @@ mkdir run && unzip -d run fold_x.zip -x "templates/*" "msas/*paired*"   # keep t
 python3 reference.py run K 6                    # chain K, 6 Å; needs biopython and numpy
 python3 reference.py run K 6 K F                # optionally name the two chains for the contact map and BSA
 node validate.mjs run                           # or: node validate.mjs run fold_x.zip
-npm run validate:experimental                   # PISA bonds and the 5CHA triad; needs nothing but the suite's setup
+npm run validate:experimental                   # PISA bonds, the 5CHA triad and the metalc sites; needs nothing but the suite's setup
+plip-venv/bin/python plip-compare.py fixtures/experimental/1atp.cif   # optional: PLIP's view (install as its docstring says)
 ```
 
 The validator prints the table above for your run, writes `run/validation.json`, and exits non-zero on
