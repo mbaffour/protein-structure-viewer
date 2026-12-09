@@ -462,14 +462,26 @@ range. The well and the button are reached with <kbd>Tab</kbd>.
 **Focus.** **Focus** on the card, on a row of Confidence → *Ligand sites*, or Annotate → **Ligands**
 (choose one, press *Focus*) turns the view onto one site, in one undo step:
 
-- the camera zooms to the site — the residues with a heavy atom within 5 Å of the ligand or residue —
-  keeping the orientation (a short glide, or a jump when the system asks for reduced motion);
-- the site's side chains are drawn as sticks in element colours (an amino acid's N, C and O left out,
-  a ligand, ion or nucleotide whole; a coloured residue keeps its colour; hidden chains stay hidden);
-- the residues that make a hydrogen bond or salt bridge with it — or the six nearest, when none do —
-  get short labels (`His163`, `ATP`; a chain letter added where two would read the same), ordinary
-  labels you can move, edit and delete, and *Separate labels* spreads them;
-- the hydrogen bonds and salt bridges are drawn as interaction lines, as *Polar contacts* draws them.
+- the site's side chains — the residues with a heavy atom within 5 Å of the ligand or residue — are
+  drawn as sticks in element colours (an amino acid's N, C and O left out, a ligand, ion or nucleotide
+  whole; a coloured residue keeps its colour; hidden chains stay hidden);
+- its hydrogen bonds, salt bridges and metal coordination (with the rest of each bound metal's) are
+  drawn as interaction lines, as *Polar contacts* draws them — but without their values, so the names
+  stay readable, unless **Show distances** is on;
+- the residues at either end of those lines — or the six nearest, when there are none — get short
+  labels (`His163`, `ATP`; a chain letter added where two would read the same), ordinary labels you can
+  move, edit and delete;
+- the camera zooms onto the group and those partners, not the whole site, keeping the orientation (a
+  short glide, or a jump when the system asks for reduced motion); a site less than 12 Å across, an
+  ion's, is framed whole;
+- at that framing the labels (and the values, when shown) are placed clear of one another, of the
+  group's own atoms and of the edge of the view, each at the nearest free spot, with a leader back to
+  its residue when it had to move far. *Separate labels* afterwards leaves them where they are.
+
+**Show distances**, beside Focus and Clear focus, writes the value on each line Focus draws. It is off
+to begin with and remembered; turning it changes the current Focus's lines in one undo step (the values
+placed clear of the labels) and every Focus after. Lines drawn by *Polar contacts* or *Show interactions*
+keep their values whatever it says.
 
 The card closes, and the status says what was drawn and that *Undo* or **Clear focus** takes it back.
 Clear focus removes exactly what Focus added — a label of yours at a site residue stays, and a distance
@@ -904,7 +916,10 @@ only"). They show in three places:
 2. **The residue card's Contacts list** tags each contact that makes one: *H-bond* or *salt bridge*,
    whose tooltip names the two atoms and their distance (the closest-atom column still gives the
    closest heavy-atom pair). **Copy** gains an `interaction` column after `bond` that names each one's
-   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å".
+   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å". A
+   metal coordination is tagged *metal*, in the metal colour, and the metals a residue or a ligand
+   binds are listed with it (the ATP's two Mg, Asp147's), though the list otherwise holds polymer
+   residues only.
    **Polar contacts** on the card draws this residue's hydrogen bonds and salt bridges as Show
    interactions does; the Contacts list stops at Annotate → Within, so when some of the lines join a
    residue beyond it the status says how many ("… · 3 beyond Within 2.6 Å"), and it names the lines to a

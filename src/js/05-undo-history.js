@@ -74,7 +74,7 @@
     const effectLive = effect && alignmentResults.length > 0 && (!Array.isArray(effect.entryIds) || effect.entryIds.every(id => entryById(id)));
     positionEffect = spotlightResidues.length && effectLive ? effect : null; renderPositionEffect();
     renderLabelList(); renderSelectionList(); renderMeasurementList(); renderAnnotationList(); renderDomainList(); renderPositionState(); renderSavedViews(); renderList(); renderSequenceSoon();
-    applyStyle(); renderFocusControls();
+    applyStyle(); renderFocusControls(); syncFocusDistances();
     /* A scene restore's step also holds the display it replaced (31, sceneDisplayState). */
     if (state.display) applySceneDisplay(state.display);
     /* The histidine rule the restored lines were drawn under (29 polarRederive): the box goes back with

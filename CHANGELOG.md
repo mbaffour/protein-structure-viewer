@@ -9,18 +9,29 @@ All notable changes to this project are recorded here.
 - **Focus on a ligand or a residue.** **Focus** — on the residue card, on each row of Confidence →
   *Ligand sites*, and as Annotate → **Ligands** (a picker of the model's ligands and ions with *Focus*
   and *Clear focus*, unavailable with a note when there are none) — turns the view onto one site in one
-  undo step: the camera zooms to the residues with a heavy atom within 5 Å, keeping the orientation (a
-  short glide, a jump under reduced motion); their side chains are drawn as sticks in element colours;
-  the residues that make a hydrogen bond or salt bridge with it (or the six nearest) get short labels —
-  `His163`, `ATP` — as ordinary labels, spread by *Separate labels*; and the interactions are drawn
-  through the same path as *Polar contacts*. The card closes and the status says what was drawn.
+  undo step: the side chains of the residues with a heavy atom within 5 Å are drawn as sticks in
+  element colours; the residues at either end of its hydrogen bonds, salt bridges and metal
+  coordination (or the six nearest) get short labels — `His163`, `ATP` — as ordinary labels; the
+  interactions are drawn through the same path as *Polar contacts*, without their values unless
+  **Show distances** (beside Focus, remembered, off to begin with) is on — the switch turns the values of
+  the current Focus on or off in one undo step; and the camera zooms onto the group and those partners,
+  keeping the orientation (a short glide, a jump under reduced motion; an ion's small site is framed
+  whole). The labels, and the values when shown, are placed at that framing clear of one another, of
+  the group's own atoms and of the edge of the view. The card closes and the status says what was drawn.
   **Clear focus** removes exactly what Focus added and leaves the camera; a second Focus replaces the
   first. The focus travels in scenes, share links and the kept session, the HTML report draws the site
   sticks, and the exports draw the sticks, labels and lines as they draw any other (the sticks are
   part of the model's style, which every view and export takes). Checked by suite steps
-  `[u54 E1]`–`[u54 E3]` (one undo step, orientation kept, labels are the interaction partners, Clear
-  focus keeps a label of yours, Undo/Redo, a second focus, a round trip through a scene, a restored
-  session and a share link, the SVG labels and lines, the report sticks).
+  `[u54 E1]`–`[u54 E3]` and `[u54 G1]`–`[u54 G3]` (one undo step, orientation kept, labels are the
+  interaction partners, Clear focus keeps a label of yours, Undo/Redo, a second focus, a round trip
+  through a scene, a restored session and a share link, the SVG labels and lines, the report sticks;
+  the framing closer than the whole site; values off, the switch, its undo and its memory; no label box
+  over another, over the group or past the edge on the ATP, its Mg and the Mpro inhibitor).
+
+- **Metals in the card's Contacts list.** A contact that is a metal coordination carries a **metal**
+  tag in the metal colour, as an H-bond or salt bridge carries its own, and a ligand's or a residue's
+  list now includes the metals it binds (the ATP's two Mg, Asp147's), which the list — polymer
+  residues only — left out. `[u54 G4]`.
 
 - **Colour one residue from its card.** The card's **Colour** now has a colour well beside it (the
   *Highlight colour* to begin with): Colour makes a one-residue *Colour residues* row in that colour —

@@ -637,7 +637,18 @@
     if (near.error) return near;
     const origin = residueAlphaCarbon(entry, chain, resi, icode);
     const polar = residuePolarInteractions(entry, chain, resi, icode);
-    const rows = near.residues.map(item => {
+    /* The metals this residue coordinates (and, on an ion's card, the ligands it binds): nearbyResidues
+       lists polymer residues only, so an ATP's Mg or an Asp's Mg would be missing from the very list
+       whose tag says what holds them. Added as rows of their own, at their closest-atom distance. */
+    const listed = new Set(near.residues.map(item => (item.chain || '') + '|' + item.resi + '|' + insertionCodeOf(item)));
+    const metalPartners = [];
+    polar.filter(found => found.type === 'metal' && found.b.hetflag && !isWater(found.b)).forEach(found => {
+      const key = (found.b.chain || '') + '|' + found.b.resi + '|' + insertionCodeOf(found.b);
+      if (listed.has(key)) return;
+      listed.add(key);
+      metalPartners.push({ chain: found.b.chain || '', resi: found.b.resi, icode: insertionCodeOf(found.b), resn: found.b.resn || '' });
+    });
+    const rows = near.residues.concat(metalPartners).map(item => {
       const pair = closestHeavyAtomPair(entry, { chain, resi, icode }, entry, item);
       const other = residueAlphaCarbon(entry, item.chain, item.resi, insertionCodeOf(item));
       const row = {
@@ -745,10 +756,10 @@
       if (bondText) name.append(part('gpv-contact-bond', bondText));
       /* A salt bridge or hydrogen bond with this residue: a tag of its type's colour whose tooltip names
          the atoms and the distance. */
-      ['salt', 'hbond'].forEach(type => {
+      ['salt', 'hbond', 'metal'].forEach(type => {
         const found = (row.interactions || []).filter(item => item.type === type); if (!found.length) return;
-        const tag = part('gpv-contact-bond gpv-contact-' + type, type === 'salt' ? 'salt bridge' : 'H-bond');
-        tag.title = found.map(item => item.atomA + '–' + item.atomB + ' ' + item.distance.toFixed(2) + ' Å').join(', ') + ' (' + (type === 'salt' ? 'salt bridge' : 'hydrogen bond' + (found.length === 1 ? '' : 's')) + ')';
+        const tag = part('gpv-contact-bond gpv-contact-' + type, type === 'salt' ? 'salt bridge' : type === 'metal' ? 'metal' : 'H-bond');
+        tag.title = found.map(item => item.atomA + '–' + item.atomB + ' ' + item.distance.toFixed(2) + ' Å').join(', ') + ' (' + (type === 'salt' ? 'salt bridge' : type === 'metal' ? 'metal coordination' : 'hydrogen bond' + (found.length === 1 ? '' : 's')) + ')';
         name.append(tag);
       });
       button.dataset.interaction = contactInteractionText(row);
@@ -838,13 +849,13 @@
   /* Copy's interaction column: each interaction with its atoms (this residue's first) and distance —
      "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å" — salt bridges first, '' with none. */
   function contactInteractionDetail(row) {
-    return ['salt', 'hbond'].flatMap(type => (row.interactions || []).filter(item => item.type === type).map(item => (type === 'salt' ? 'salt bridge ' : 'H-bond ') + item.atomA + '–' + item.atomB + ' ' + item.distance.toFixed(2) + ' Å')).join('; ');
+    return ['salt', 'hbond', 'metal'].flatMap(type => (row.interactions || []).filter(item => item.type === type).map(item => (type === 'salt' ? 'salt bridge ' : type === 'metal' ? 'metal ' : 'H-bond ') + item.atomA + '–' + item.atomB + ' ' + item.distance.toFixed(2) + ' Å')).join('; ');
   }
 
-  /* "salt bridge", "H-bond", "salt bridge; H-bond" or '' — the tags a contacts row carries. */
+  /* "salt bridge", "H-bond", "metal", "salt bridge; H-bond" or '' — the tags a contacts row carries. */
   function contactInteractionText(row) {
     const types = new Set((row.interactions || []).map(item => item.type));
-    return [types.has('salt') ? 'salt bridge' : '', types.has('hbond') ? 'H-bond' : ''].filter(Boolean).join('; ');
+    return [types.has('salt') ? 'salt bridge' : '', types.has('hbond') ? 'H-bond' : '', types.has('metal') ? 'metal' : ''].filter(Boolean).join('; ');
   }
 
   /* A residue's hydrogen bonds and salt bridges with every other residue of its model (water out),

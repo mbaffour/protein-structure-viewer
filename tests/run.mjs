@@ -7852,8 +7852,9 @@ await step('[u54 E1] Focus on the AURKA ATP: one undo step zooms (orientation ke
     if (!focusLabels.includes('ATP') || focusLabels.length < 3 || !lines.length || lines.some(record => !record.interaction)) throw new Error('labels ' + focusLabels.join(', ') + ' · lines ' + lines.length);
     if (!state.labels.some(label => label.text === 'mine' && !label.focus)) throw new Error('the user\'s label was replaced');
     if (focusLabels.some(text => !/^(ATP|MG|[A-Z][a-z]{2}\d+)( · [A-Z])?$/.test(text))) throw new Error('label texts: ' + focusLabels.join(', '));
-    /* The partners named are the residues at the other end of the lines. */
-    const partners = new Set(lines.map(record => record.points[1].chain + record.points[1].resi));
+    /* The partners named are the residues at the ends of the lines. */
+    /* Both ends of every line: a metal's other partners (Asn134 through the Mg) are named too. */
+    const partners = new Set(lines.flatMap(record => record.points.map(point => point.chain + point.resi)));
     const labelled = new Set(state.labels.filter(label => label.focus && label.chain !== 'C').map(label => label.chain + label.resi));
     if ([...labelled].some(key => !partners.has(key))) throw new Error('labelled ' + [...labelled].join(',') + ' · partners ' + [...partners].join(','));
     if (before.slice(4, 8).some((value, index) => Math.abs(value - after[4 + index]) > 1e-6) || before.slice(0, 4).every((value, index) => Math.abs(value - after[index]) < 1e-3)) throw new Error('camera: ' + JSON.stringify([before, after]));
@@ -8025,6 +8026,137 @@ await step('[u54 F] Ligands by chain and name: Composition names their chains, S
     if (!(await hb.isDisabled('#gpv-focus-run')) || !/has no ligands or ions to focus on/.test(note)) throw new Error('1brs: the picker says ' + note);
     console.log('       ' + 'Composition and Go to by name · 1brs: "' + note + '"');
   } finally { await hb.close(); }
+});
+/* Focus made readable (2.54.0, after the merge): framed on the group and its partners, values off unless
+   asked, labels clear of each other and of the group, metals tagged in the Contacts list. */
+/* Where Focus's labels and shown values sit on screen, measured as Separate labels measures them: the
+   pairs that overlap, the boxes over an atom of the focused group, the boxes past the stage's edge. */
+const u54Clearance = fresh => fresh.evaluate(() => {
+  const d = window.__viewerDebug; const focus = d.focusSite(); const entry = d.entries().find(item => item.id === focus.entryId);
+  const boxes = d.labelRecords().filter(label => label.focus).map(label => ({ text: label.text, box: d.labelScreenBox(label) }))
+    .concat(d.measurementRecords().filter(record => record.focus).map(record => ({ text: 'value ' + record.points.map(point => point.chain + point.resi + point.atom).join('–'), box: d.measurementScreenBox(record) })).filter(item => item.box));
+  const overlapping = [];
+  for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) {
+    const a = boxes[i].box; const b = boxes[j].box;
+    if (Math.abs(a.x - b.x) < a.halfWidth + b.halfWidth && Math.abs(a.y - b.y) < a.halfHeight + b.halfHeight) overlapping.push(boxes[i].text + ' / ' + boxes[j].text);
+  }
+  const own = entry.atoms.filter(atom => atom.chain === focus.chain && atom.resi === focus.resi && atom.elem !== 'H').map(atom => d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z }));
+  const onGroup = boxes.filter(({ box }) => own.some(point => Math.abs(point.x - box.x) < box.halfWidth && Math.abs(point.y - box.y) < box.halfHeight)).map(item => item.text);
+  const stage = document.querySelector('#gpv-stage').getBoundingClientRect();
+  const off = boxes.filter(({ box }) => box.x - box.halfWidth < stage.left + scrollX || box.x + box.halfWidth > stage.right + scrollX || box.y - box.halfHeight < stage.top + scrollY || box.y + box.halfHeight > stage.bottom + scrollY).map(item => item.text);
+  return { count: boxes.length, overlapping, onGroup, off };
+});
+const u54Clear = (where, found) => { if (found.overlapping.length || found.onGroup.length || found.off.length) throw new Error(where + ': ' + JSON.stringify(found)); };
+
+await step('[u54 G1] Focus frames the group and its partners, not the whole 5 Å site: closer than framing every site residue, the orientation kept, every label anchor and line end on the stage; an ion\'s small site is framed whole', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    const results = [];
+    for (const value of ['C|1|', 'D|1|']) {
+      await fresh.selectOption('#gpv-focus-ligand', value); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+      const found = await fresh.evaluate(() => {
+        const d = window.__viewerDebug; const viewer = d.viewer; const focus = d.focusSite(); const entry = d.entries()[0];
+        const site = { residues: d.focusSiteResidues(entry.id, focus.chain, focus.resi) };
+        const ownAtoms = entry.atoms.filter(atom => atom.chain === focus.chain && atom.resi === focus.resi && atom.elem !== 'H');
+        const last = site.residues[site.residues.length - 1];
+        const pair = [ownAtoms[0], entry.atoms.find(atom => atom.chain === last.chain && atom.resi === last.resi)];
+        const apart = () => { const [a, b] = pair.map(atom => viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z })); return Math.hypot(a.x - b.x, a.y - b.y); };
+        const stage = document.querySelector('#gpv-stage').getBoundingClientRect();
+        const inside = point => point.x >= stage.left + scrollX && point.x <= stage.right + scrollX && point.y >= stage.top + scrollY && point.y <= stage.bottom + scrollY;
+        const anchors = d.labelRecords().filter(label => label.focus).map(label => d.labelPosition(label)).concat(d.measurementRecords().filter(record => record.focus).flatMap(record => record.points.map(point => entry.atoms.find(atom => atom.chain === point.chain && atom.resi === point.resi && atom.atom === point.atom)).filter(Boolean)));
+        const outside = anchors.filter(point => !inside(viewer.modelToScreen({ x: point.x, y: point.y, z: point.z }))).length;
+        const focused = viewer.getView(); const atFocus = apart();
+        const keys = new Set([focus.chain + '|' + focus.resi, ...site.residues.map(item => item.chain + '|' + item.resi)]);
+        viewer.zoomTo({ model: entry.model.getID(), predicate: atom => keys.has((atom.chain || '') + '|' + atom.resi) });
+        viewer.render(); const whole = viewer.getView(); const atSite = apart();
+        viewer.setView(focused); viewer.render();
+        return { ratio: atFocus / atSite, outside, anchors: anchors.length, residues: site.residues.length, rotation: focused.slice(4, 8).every((value, index) => Math.abs(value - whole[4 + index]) < 1e-6) };
+      });
+      results.push(found);
+    }
+    const [atp, mg] = results;
+    if (!(atp.ratio > 1.1)) throw new Error('the ATP focus is no closer than framing the whole site: ×' + atp.ratio.toFixed(2));
+    if (atp.outside || mg.outside) throw new Error('label anchors or line ends off the stage: ATP ' + atp.outside + ' of ' + atp.anchors + ', MG ' + mg.outside + ' of ' + mg.anchors);
+    if (Math.abs(mg.ratio - 1) > 0.05) throw new Error('the MG site (' + mg.residues + ' residues) was not framed whole: ×' + mg.ratio.toFixed(2));
+    console.log('       ATP ×' + atp.ratio.toFixed(2) + ' closer than its ' + atp.residues + '-residue site · MG framed whole (' + mg.residues + ' residues) · all anchors on the stage');
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 G2] Focus draws its lines without their values unless Show distances is on: the switch turns them on and off in one undo step, Undo puts the switch back with them, the next Focus follows it, it is remembered, and Polar contacts keeps its values', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    if (await fresh.isChecked('#gpv-focus-distances')) throw new Error('Show distances starts on');
+    await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+    const values = () => fresh.evaluate(() => { const d = window.__viewerDebug; const lines = d.measurementRecords().filter(record => record.focus); return { shown: lines.filter(record => record.showValue !== false).length, boxes: lines.filter(record => d.measurementScreenBox(record)).length, lines: lines.length }; });
+    let now = await values();
+    if (!now.lines || now.shown || now.boxes) throw new Error('Focus drew values: ' + JSON.stringify(now));
+    if (!/\(Show distances adds their values\)/.test(await freshStatus(fresh))) throw new Error('status: ' + await freshStatus(fresh));
+    const steps = await u54Steps(fresh);
+    await fresh.click('#gpv-focus-distances'); await fresh.waitForTimeout(500);
+    now = await values();
+    if (now.shown !== now.lines || now.boxes !== now.lines || await u54Steps(fresh) !== steps + 1) throw new Error('Show distances on: ' + JSON.stringify(now) + ' in ' + (await u54Steps(fresh) - steps) + ' steps');
+    u54Clear('labels and values with Show distances on', await u54Clearance(fresh));
+    await p4Undo(fresh);
+    if ((await values()).shown || await fresh.isChecked('#gpv-focus-distances')) throw new Error('Undo left the values or the switch on');
+    await fresh.evaluate(() => document.querySelector('#gpv-redo').click()); await fresh.waitForTimeout(400);
+    if ((await values()).shown !== now.lines || !(await fresh.isChecked('#gpv-focus-distances'))) throw new Error('Redo did not put the values and the switch back on');
+    /* The next Focus follows the switch, and the switch is a preference. */
+    await fresh.selectOption('#gpv-focus-ligand', 'D|1|'); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+    now = await values();
+    if (now.shown !== now.lines || !now.lines) throw new Error('the next Focus with the switch on: ' + JSON.stringify(now));
+    await fresh.reload(); await fresh.waitForTimeout(2500);
+    if (!(await fresh.isChecked('#gpv-focus-distances'))) throw new Error('Show distances was not remembered over a reload');
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-focus-distances'); await fresh.waitForTimeout(300);
+  } finally { await fresh.close(); }
+  /* Polar contacts on a card keeps its values with the switch off. */
+  const card = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  try {
+    await u54Goto(card, 'A:35'); await u54OpenCard(card);
+    await card.click('#gpv-label-editor-polar'); await card.waitForTimeout(500);
+    const lines = (await u54State(card)).measurements;
+    if (!lines.length || lines.some(record => record.showValue === false || record.focus)) throw new Error('Polar contacts: ' + JSON.stringify(lines.map(record => record.showValue)));
+    console.log('       Focus values off · on and back in one step each · remembered · Polar contacts on Lys35 keeps ' + lines.length + ' values');
+  } finally { await card.close(); }
+});
+
+await step('[u54 G3] Focus\'s labels are clear of each other, of the focused group\'s atoms and of the stage edge — on the AURKA ATP, its Mg and the Mpro inhibitor — and the values Show distances adds are placed clear of them too', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  const seen = [];
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    for (const value of ['C|1|', 'D|1|']) {
+      await fresh.selectOption('#gpv-focus-ligand', value); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+      const found = await u54Clearance(fresh); u54Clear(value, found); seen.push(value.split('|').slice(0, 2).join(':') + ' ' + found.count);
+    }
+    await fresh.selectOption('#gpv-focus-ligand', 'C|1|'); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+    await fresh.click('#gpv-focus-distances'); await fresh.waitForTimeout(500);
+    const found = await u54Clearance(fresh); u54Clear('ATP with its values', found); seen.push('C:1 with values ' + found.count);
+    await fresh.click('#gpv-focus-distances'); await fresh.waitForTimeout(300);
+  } finally { await fresh.close(); }
+  const mpro = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
+  try {
+    await mpro.click('[data-gpv-tab="annotate"]'); await mpro.click('#gpv-focus-run'); await mpro.waitForTimeout(700);
+    const found = await u54Clearance(mpro); u54Clear('LIG_B', found); seen.push('LIG_B ' + found.count);
+  } finally { await mpro.close(); }
+  console.log('       boxes clear: ' + seen.join(' · '));
+});
+
+await step('[u54 G4] The card\'s Contacts list tags a metal coordination "metal" in the metal colour, and lists the metals a ligand or a residue binds: the ATP\'s two Mg and Asp147\'s', async () => {
+  const fresh = await freshViewer(u54Aurka);
+  try {
+    const rows = async () => { await fresh.click('#gpv-label-editor-contacts'); await fresh.waitForTimeout(600); return fresh.evaluate(() => [...document.querySelectorAll('.gpv-residue-contact')].map(row => ({ name: row.querySelector('.gpv-contact-name').firstChild.textContent, interaction: row.dataset.interaction, metal: row.querySelector('.gpv-contact-metal') ? getComputedStyle(row.querySelector('.gpv-contact-metal')).color + ' ' + row.querySelector('.gpv-contact-metal').textContent : '' }))); };
+    await u54Goto(fresh, 'ATP');
+    const atp = await rows();
+    const mgs = atp.filter(row => /^MG/.test(row.name));
+    if (mgs.length !== 2 || mgs.some(row => row.metal !== 'rgb(162, 28, 175) metal' || row.interaction !== 'metal')) throw new Error('ATP contacts: ' + JSON.stringify(atp));
+    await fresh.keyboard.press('Escape');
+    await u54Goto(fresh, 'A:147'); await u54OpenCard(fresh);
+    const asp = await rows();
+    if (asp.filter(row => /^MG/.test(row.name) && row.metal).length !== 2) throw new Error('Asp147 contacts: ' + JSON.stringify(asp));
+    console.log('       ATP: ' + mgs.map(row => row.name).join(', ') + ' tagged metal · Asp147: ' + asp.filter(row => row.metal).map(row => row.name).join(', '));
+  } finally { await fresh.close(); }
 });
 await page.bringToFront();
 /* batch-u54 end */

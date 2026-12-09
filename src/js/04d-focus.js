@@ -15,6 +15,11 @@
   const focusNearestCount = 6;
   const focusAnimationMs = 350;
   let focusAnimation = 0;
+  /* How far, in screen pixels, a Focus label keeps from each atom of the focused group: the sticks are
+     about 4 px across at a site's zoom, and a label edge closer than this reads as sitting on them. */
+  const focusAtomClearance = 7;
+  /* The least a Focus frames across, in ångströms (see focusOnResidue). */
+  const focusMinimumFrame = 12;
 
   function focusKey(atom) {
     return (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom);
@@ -143,7 +148,10 @@
     /* The lines: what drawPolarInteractions would add, under this one step and tagged as Focus's. */
     const plan = polarPlan(entry, interactions);
     const many = polarApplyPlan(plan);
-    plan.fresh.forEach(record => { record.focus = true; });
+    /* Without their values unless Show distances is on: a site's dozen "2.9 Å" boxes cover the residue
+       names, which are what a Focus is read for. Polar contacts and Show interactions keep theirs. */
+    const values = focusDistancesWanted() && !many;
+    plan.fresh.forEach(record => { record.focus = true; record.showValue = values; });
     plan.adopt.forEach(([record]) => { record.focusAdopted = true; });
     /* The labels: the residues it interacts with, nearest first, or with none the nearest few. */
     const byKey = new Map(found.residues.map(item => [item.key, item]));
@@ -155,9 +163,18 @@
     const labels = focusLabelRecords(entry, [ownAtom, ...named]);
     labels.forEach(label => labelRecords.push(label));
     renderLabelList(); renderMeasurementList(); applyStyle(); renderFocusControls();
-    const separated = focusCamera(entry, new Set([focusKey(site), ...found.residues.map(item => item.key)]));
+    /* Framed on what the figure is about — the group, both atoms of every line (a metal's other
+       partners too) and the atom each label hangs from (its partners' Cα, or with no lines the nearest
+       few residues') — not every residue within 5 Å, which pulls the camera back until the names
+       crowd; the sticks still cover the whole site. */
+    let framed = new Set([...found.own, ...interactions.flatMap(item => [item.a, item.b]), ...labels.map(label => labelAnchor(label))]);
+    /* An ion's three or four partners span a few ångströms: framed that tight, the helix in front fills
+       the view. Under focusMinimumFrame across, the whole site is framed instead, as before. */
+    const spread = [...framed]; const span = Math.max(...['x', 'y', 'z'].map(axis => Math.max(...spread.map(point => point[axis])) - Math.min(...spread.map(point => point[axis]))));
+    if (span < focusMinimumFrame) framed = new Set([...framed, ...heavyAtoms(entry).filter(atom => found.residues.some(item => sameResidue(atom, item.chain, item.resi, item.icode)))]);
+    const separated = focusCamera(entry, framed, site);
     const counts = polarCounts(plan.fresh.map(record => ({ type: record.interaction })).concat(plan.adopt.map(([, type]) => ({ type }))));
-    const lineWords = plan.fresh.length + plan.adopt.length ? polarCountText(counts) + ' drawn' + (many ? ' without their values' : '') : interactions.length ? 'its interactions already drawn' : 'no interactions found';
+    const lineWords = plan.fresh.length + plan.adopt.length ? polarCountText(counts) + ' drawn' + (many ? ' without their values' : values || !plan.fresh.length ? '' : ' (Show distances adds their values)') : interactions.length ? 'its interactions already drawn' : 'no interactions found';
     updateStatus('Focused on ' + name + ' · ' + plural(found.residues.length, 'residue') + ' within ' + focusRadius + ' Å as sticks · ' + plural(labels.length, 'label') + (partners.length ? '' : ' (the ' + Math.min(focusNearestCount, found.residues.length) + ' nearest residues)') + ' · ' + lineWords + (separated ? ' · labels separated' : '') + ' · Undo or Clear focus takes it back');
     return true;
   }
@@ -166,16 +183,21 @@
      labels are pushed apart at that final framing (Separate labels, Focus's own labels and lines only),
      and then the view moves there from where it was over a third of a second — or at once under reduced
      motion. Returns whether any label was moved. */
-  function focusCamera(entry, keys) {
+  /* `framed` holds atoms, or for a label's anchor its position, all of the focused model. */
+  function focusCamera(entry, framed, site) {
     if (typeof viewer.getView !== 'function' || typeof viewer.setView !== 'function') return false;
     if (focusAnimation) { cancelAnimationFrame(focusAnimation); focusAnimation = 0; }
     const start = viewer.getView();
-    viewer.zoomTo({ model: entry.model.getID(), predicate: atom => keys.has(focusKey(atom)) });
+    const near = (atom, point) => Math.abs(atom.x - point.x) < 1e-3 && Math.abs(atom.y - point.y) < 1e-3 && Math.abs(atom.z - point.z) < 1e-3;
+    const points = [...framed];
+    viewer.zoomTo({ model: entry.model.getID(), predicate: atom => framed.has(atom) || points.some(point => near(atom, point)) });
     viewer.render();
     const end = viewer.getView();
-    const result = separateLabels({ include: record => Boolean(record.focus), includeMeasurements: true });
+    /* At the final framing: every label and shown value placed clear of the others and of the focused
+       group's own atoms. */
+    const moved = focusPlaceLabels(entry, site);
     rebuildOverlays();
-    if (reduceMotion || start.length !== end.length) { viewer.setView(end); viewer.render(); syncViewsFrom(viewer); return Boolean(result && result.changed); }
+    if (reduceMotion || start.length !== end.length) { viewer.setView(end); viewer.render(); syncViewsFrom(viewer); return moved > 0; }
     viewer.setView(start); viewer.render();
     const began = performance.now();
     const frame = now => {
@@ -188,7 +210,94 @@
       syncViewsFrom(viewer);
     };
     focusAnimation = requestAnimationFrame(frame);
-    return Boolean(result && result.changed);
+    return moved > 0;
+  }
+
+  /* Focus's labels — and its lines' values, when shown — placed on screen at the current camera, each
+     at the nearest free spot on rings around where it belongs (down, up, sideways, diagonally, in steps
+     of its own box, as a figure panel places its labels, 04 panelLabelPlacement), so that none covers
+     another, a label or value of the user's, or an atom of the focused group: the group's own label
+     ("ATP") starts on its centre atom and is the one that most needs to move. In order — the group's
+     label, its partners' nearest first, then the values — and written as each record's offset (a leader
+     is drawn back when it is long enough), not marked automatic, so a later Separate labels keeps them
+     where they are, as it keeps one dragged by hand. With `labels` off (Show distances turned on) the
+     labels stay where they are and only the values are placed around them. Returns how many moved. */
+  function focusPlaceLabels(entry, site, labels = true) {
+    const projection = screenProjection(); if (!projection) return 0;
+    const byId = entriesById();
+    const ownKey = residueKey(entry.id, site.chain, site.resi, insertionCodeOf(site));
+    const focusLabels = labelRecords.filter(label => label.focus && label.entryId === entry.id).sort((a, b) => (a.key === ownKey ? -1 : b.key === ownKey ? 1 : 0));
+    const values = measurementRecords.filter(record => record.focus && measurementLabelText(record));
+    const items = (labels ? focusLabels.map(label => ({ record: label, anchor: labelAnchor(label, byId), text: label.text, size: label.size || 12 })) : [])
+      .concat(values.map(record => ({ record, anchor: measurementAnchor(null, record), text: measurementLabelText(record), size: 12 }))).filter(item => item.anchor);
+    if (!items.length) return 0;
+    const rect = box => (box ? { left: box.x - box.halfWidth, right: box.x + box.halfWidth, top: box.y - box.halfHeight, bottom: box.y + box.halfHeight } : null);
+    const overlap = (a, b, pad = 0) => { const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left) + pad; const tall = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + pad; return wide > 0 && tall > 0 ? wide * tall : 0; };
+    const clear = focusAtomClearance;
+    const atoms = focusTargetAtoms(entry, site).map(atom => projection.project(atom)).filter(point => point && Number.isFinite(point.x)).map(point => ({ left: point.x - clear, right: point.x + clear, top: point.y - clear, bottom: point.y + clear }));
+    const shown = new Set(displayedEntries().map(item => item.id));
+    const others = labelRecords.filter(label => shown.has(label.entryId) && (!label.focus || !labels)).map(label => rect(labelScreenBox(label, byId)))
+      .concat(measurementRecords.filter(record => !record.focus).map(record => rect(measurementScreenBox(record)))).filter(Boolean);
+    const stage = root.querySelector('#gpv-stage').getBoundingClientRect();
+    const frame = { left: stage.left + scrollX, top: stage.top + scrollY, right: stage.right + scrollX, bottom: stage.bottom + scrollY };
+    const outside = r => Math.max(0, frame.left - r.left) + Math.max(0, r.right - frame.right) + Math.max(0, frame.top - r.top) + Math.max(0, r.bottom - frame.bottom);
+    const padding = labelSeparationPadding;
+    const up = screenAxisInModelSpace(projection.view, { x: 0, y: 1, z: 0 });
+    const right = screenAxisInModelSpace(projection.view, { x: 1, y: 0, z: 0 });
+    const placed = []; let moved = 0;
+    items.forEach(item => {
+      const r0 = rect(labelBoxAt(projection, item, item.anchor));
+      if (!r0) return;
+      const w = r0.right - r0.left + padding; const h = r0.bottom - r0.top + padding;
+      const cost = r => placed.reduce((sum, other) => sum + overlap(r, other, padding), 0) + others.reduce((sum, other) => sum + overlap(r, other, padding), 0) + atoms.reduce((sum, other) => sum + overlap(r, other), 0) * 4 + outside(r) * (r.right - r.left) * 4;
+      const candidates = [[0, 0]];
+      for (let k = 1; k <= 12; k += 1) {
+        const dx = k * w * 0.5; const dy = k * h * 0.75;
+        candidates.push([0, dy], [0, -dy], [dx, 0], [-dx, 0], [dx, dy], [-dx, dy], [dx, -dy], [-dx, -dy]);
+      }
+      let best = null;
+      for (const [dx, dy] of candidates) {
+        const r = { left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy };
+        const score = cost(r);
+        if (!best || score < best.score - 1e-6) best = { dx, dy, r, score };
+        if (score <= 0) break;
+      }
+      placed.push(best.r);
+      delete item.record.autoPlaced;
+      if (!best.dx && !best.dy) { item.record.offset = null; return; }
+      const step = 1 / ((projection.perAngstromAt && projection.perAngstromAt(item.anchor)) || projection.perAngstrom);
+      item.record.offset = { x: (right.x * best.dx - up.x * best.dy) * step, y: (right.y * best.dx - up.y * best.dy) * step, z: (right.z * best.dx - up.z * best.dy) * step };
+      moved += 1;
+    });
+    return moved;
+  }
+
+  /* Annotate → Ligands → Show distances: off unless asked, remembered as a preference (41). */
+  function focusDistancesWanted() {
+    const box = root.querySelector('#gpv-focus-distances');
+    return Boolean(box && box.checked);
+  }
+
+  /* The switch turned: the values of Focus's own lines on or off, in one undo step, and the next Focus
+     follows it. Lines drawn by Polar contacts or Show interactions are not Focus's and keep theirs. */
+  function focusDistancesChanged() {
+    const on = focusDistancesWanted();
+    const lines = measurementRecords.filter(record => record.focus && record.interaction);
+    if (!lines.length) { updateStatus('Show distances ' + (on ? 'on' : 'off') + ' · the next Focus draws its lines ' + (on ? 'with' : 'without') + ' their values'); return; }
+    remember('focus distances');
+    lines.forEach(record => { record.showValue = on; });
+    /* Shown values are placed clear of the labels, which stay where Focus put them. */
+    const entry = focusSite && entryById(focusSite.entryId);
+    if (on && entry && entry.model) focusPlaceLabels(entry, focusSite, false);
+    renderMeasurementList(); rebuildOverlays();
+    updateStatus((on ? 'Values shown on ' : 'Values hidden on ') + plural(lines.length, 'Focus line') + ' · one undo step');
+  }
+
+  /* After an undo or redo, the switch says what the focused lines show (the records are the truth). */
+  function syncFocusDistances() {
+    const box = root.querySelector('#gpv-focus-distances'); if (!box) return;
+    const lines = measurementRecords.filter(record => record.focus && record.interaction);
+    if (lines.length) box.checked = lines.some(record => record.showValue !== false);
   }
 
   /* Clear focus: the sticks, Focus's labels and its lines go, in one undo step; the camera stays. */
