@@ -736,6 +736,9 @@ stand on the left of the direction it was drawn: drawn downwards it reads "[", u
 goes back to Select, then lets go of the shape. Every change is one undo step. Text is in the figure
 font at the figure's text size, in its own colour, boxed, outlined or plain as the *Label style* says.
 
+In the synchronized multi-view every panel draws the shapes, each in its own camera — a shape with an
+end on an atom only in the panels that show that atom's model — and they are edited on the first panel.
+
 Every shape is listed under Annotate → Figure annotations, with **Select** and **Remove**, so one
 that is off screen can be found; **Clear annotations** clears them with the rest. Shapes are drawn
 in every export exactly as on screen — PNG, TIFF, JPEG and WebP at print size (lines and arrowheads
