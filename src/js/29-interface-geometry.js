@@ -151,7 +151,7 @@
     rows.forEach(row => {
       const tr = document.createElement('tr'); tr.setAttribute('role', 'row');
       const counts = row.polar ? polarCounts(row.polar) : null;
-      const cells = [row.chains.join(' – '), String(row.contacts), String(row.residuePairs.size), row.residuesA.size + ' + ' + row.residuesB.size, Number.isFinite(row.bsa) ? row.bsa.toFixed(0) : '—', counts ? String(counts.hbonds) : '—', counts ? String(counts.salts) : '—'];
+      const cells = [row.chains.join(' – '), String(row.contacts), String(row.residuePairs.size), row.residuesA.size + ' + ' + row.residuesB.size, Number.isFinite(row.bsa) ? row.bsa.toFixed(0) : '—', counts ? String(counts.hbonds) : '—', counts ? String(counts.salts) : '—', counts ? String(counts.metals) : '—'];
       cells.forEach((value, index) => { const cell = document.createElement(index === 0 ? 'th' : 'td'); cell.textContent = value; cell.setAttribute('role', index === 0 ? 'rowheader' : 'cell'); if (index > 0) cell.className = 'text-end'; tr.append(cell); });
       const action = document.createElement('td'); action.setAttribute('role', 'cell');
       /* The row's actions sit on a line of their own under the pair (CSS: the row is a grid whose last
@@ -165,11 +165,11 @@
       highlight.addEventListener('click', () => highlightInterface(row));
       /* Highlight stays the row's first button (the suite presses it as the first). */
       const show = document.createElement('button'); show.className = 'btn btn-ghost'; show.type = 'button'; show.textContent = 'Show interactions';
-      show.title = 'Draw this pair’s hydrogen bonds (blue) and salt bridges (red) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
+      show.title = 'Draw this pair’s hydrogen bonds (blue), salt bridges (red) and metal coordination (violet) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
       show.disabled = !row.polar || !row.polar.length;
       show.addEventListener('click', () => showInterfaceInteractions(row));
       const hide = document.createElement('button'); hide.className = 'btn btn-ghost'; hide.type = 'button'; hide.textContent = 'Hide interactions';
-      hide.title = 'Remove the hydrogen bonds and salt bridges drawn between these two chains, and nothing else, in one undo step';
+      hide.title = 'Remove the interaction lines drawn between these two chains, and nothing else, in one undo step';
       hide.dataset.chains = row.chains.join('|'); hide.classList.add('gpv-interface-hide');
       hide.addEventListener('click', () => hideInterfaceInteractions(row));
       action.append(highlight, show, hide); tr.append(action); body.append(tr);
@@ -184,7 +184,7 @@
     root.querySelectorAll('#gpv-contacts-rows .gpv-interface-hide').forEach(button => {
       const drawn = entryId !== null && polarPairRecords(entryId, button.dataset.chains.split('|')).length > 0;
       button.disabled = !drawn;
-      button.title = drawn ? 'Remove the hydrogen bonds and salt bridges drawn between these two chains, and nothing else, in one undo step' : 'No hydrogen bonds or salt bridges are drawn between these two chains';
+      button.title = drawn ? 'Remove the interaction lines drawn between these two chains, and nothing else, in one undo step' : 'No hydrogen bonds, salt bridges or metal coordination are drawn between these two chains';
     });
   }
 
@@ -232,11 +232,12 @@
     if (!interfaceResults || !interfaceResults.rows.length) return;
     const entry = entryById(interfaceResults.entryId);
     const quote = value => '"' + String(value).replace(/"/g, '""') + '"';
-    /* The counts of hydrogen bonds and salt bridges come last, so every earlier column keeps its place. */
-    const lines = [['model', 'chain_a', 'chain_b', 'cutoff_angstrom', 'atom_contacts', 'residue_pairs', 'interface_residues_a', 'interface_residues_b', 'buried_surface_area_A2', 'residues_a', 'residues_b', 'hbonds', 'salt_bridges'].join(',')];
+    /* The counts of hydrogen bonds and salt bridges come last, so every earlier column keeps its place;
+       metal coordination (2.54.0) after them for the same reason. */
+    const lines = [['model', 'chain_a', 'chain_b', 'cutoff_angstrom', 'atom_contacts', 'residue_pairs', 'interface_residues_a', 'interface_residues_b', 'buried_surface_area_A2', 'residues_a', 'residues_b', 'hbonds', 'salt_bridges', 'metal_coordination'].join(',')];
     interfaceResults.rows.forEach(row => {
       const counts = row.polar ? polarCounts(row.polar) : null;
-      lines.push([entry ? entry.name : '', row.chains[0], row.chains[1], interfaceResults.cutoff, row.contacts, row.residuePairs.size, row.residuesA.size, row.residuesB.size, Number.isFinite(row.bsa) ? row.bsa.toFixed(1) : '', interfaceResidueItems(row.residuesA).map(residueNumber).join(' '), interfaceResidueItems(row.residuesB).map(residueNumber).join(' '), counts ? counts.hbonds : '', counts ? counts.salts : ''].map(quote).join(','));
+      lines.push([entry ? entry.name : '', row.chains[0], row.chains[1], interfaceResults.cutoff, row.contacts, row.residuePairs.size, row.residuesA.size, row.residuesB.size, Number.isFinite(row.bsa) ? row.bsa.toFixed(1) : '', interfaceResidueItems(row.residuesA).map(residueNumber).join(' '), interfaceResidueItems(row.residuesB).map(residueNumber).join(' '), counts ? counts.hbonds : '', counts ? counts.salts : '', counts ? counts.metals : ''].map(quote).join(','));
     });
     downloadBlob(lines.join('\n'), 'text/csv', 'interface-geometry.csv');
     announce('Interface CSV downloaded');
@@ -309,7 +310,7 @@
      counts the lines this press adds: 5 new beside 40 already drawn keep their values, as a press of 5
      would. */
   function drawPolarInteractions(entry, list, where, tail = '') {
-    if (!list.length) { updateStatus('No hydrogen bonds or salt bridges ' + where); return; }
+    if (!list.length) { updateStatus('No hydrogen bonds, salt bridges or metal coordination ' + where); return; }
     const plan = polarPlan(entry, list);
     if (!plan.fresh.length && !plan.adopt.length) { updateStatus('Already drawn: ' + polarCountText(polarCounts(list)) + ' ' + where + ' · nothing added' + tail); return; }
     remember('hydrogen bonds and salt bridges');
@@ -421,7 +422,7 @@
   function hideInterfaceInteractions(row) {
     if (!interfaceResults) return;
     const gone = polarPairRecords(interfaceResults.entryId, row.chains);
-    if (!gone.length) { updateStatus('No hydrogen bonds or salt bridges are drawn between ' + row.chains[0] + ' and ' + row.chains[1]); return; }
+    if (!gone.length) { updateStatus('No hydrogen bonds, salt bridges or metal coordination are drawn between ' + row.chains[0] + ' and ' + row.chains[1]); return; }
     remember('hiding hydrogen bonds and salt bridges');
     const counts = polarCounts(gone.map(record => ({ type: record.interaction })));
     /* A measurement made by hand that a press adopted goes back to being that measurement. */
@@ -464,13 +465,14 @@
   }
 
   /* One row per interaction of every analysed pair. `donor` says which atom donates a hydrogen bond
-     — a, b, or either when both atoms can — and for a salt bridge which atom is the cation. A
-     prediction's confidence comes last (plddt_a, plddt_b, pae_ab; blank where the model has none), so
-     every earlier column keeps its place. */
+     — a, b, or either when both atoms can — for a salt bridge which atom is the cation, and for a
+     metal coordination which atom gives its lone pair to the metal (the N, O or S). A prediction's
+     confidence comes after (plddt_a, plddt_b, pae_ab; blank where the model has none), and the metal's
+     element last (2.54.0; blank for the other types), so every earlier column keeps its place. */
   function downloadInteractionsCsv() {
     if (!interfaceResults || !interfaceResults.rows.some(row => row.polar && row.polar.length)) return;
     const entry = entryById(interfaceResults.entryId);
-    const lines = [['model', 'chain_a', 'resi_a', 'resn_a', 'atom_a', 'chain_b', 'resi_b', 'resn_b', 'atom_b', 'type', 'distance_angstrom', 'donor', 'by_element', 'plddt_a', 'plddt_b', 'pae_ab'].join(',')];
+    const lines = [['model', 'chain_a', 'resi_a', 'resn_a', 'atom_a', 'chain_b', 'resi_b', 'resn_b', 'atom_b', 'type', 'distance_angstrom', 'donor', 'by_element', 'plddt_a', 'plddt_b', 'pae_ab', 'metal_element'].join(',')];
     let count = 0;
     const confidence = polarConfidenceReader(entry);
     const number = value => (value === null ? '' : value.toFixed(2));
@@ -478,7 +480,7 @@
       count += 1;
       const donor = item.donor === item.a ? 'a' : item.donor === item.b ? 'b' : 'either';
       const read = confidence(item.a, item.b);
-      lines.push([entry ? entry.name : '', item.a.chain || '', residueNumber(item.a), item.a.resn || '', item.a.atom || '', item.b.chain || '', residueNumber(item.b), item.b.resn || '', item.b.atom || '', item.type === 'hbond' ? 'hydrogen bond' : 'salt bridge', item.distance.toFixed(3), donor, item.byElement ? 'yes' : 'no', number(read.plddtA), number(read.plddtB), number(read.pae)].map(csvCell).join(','));
+      lines.push([entry ? entry.name : '', item.a.chain || '', residueNumber(item.a), item.a.resn || '', item.a.atom || '', item.b.chain || '', residueNumber(item.b), item.b.resn || '', item.b.atom || '', item.type === 'hbond' ? 'hydrogen bond' : item.type === 'salt' ? 'salt bridge' : 'metal coordination', item.distance.toFixed(3), donor, item.byElement ? 'yes' : 'no', number(read.plddtA), number(read.plddtB), number(read.pae), item.type === 'metal' ? atomElement(item.acceptor) : ''].map(csvCell).join(','));
     }));
     downloadBlob(lines.join('\n'), 'text/csv', 'interface-interactions.csv');
     announce('Interactions CSV downloaded · ' + count + ' row' + (count === 1 ? '' : 's'));
@@ -592,7 +594,7 @@
     const typeWords = list => {
       const counts = polarCounts(list.map(type => ({ type })));
       if (!list.length) return null;
-      return list.length === 1 ? (list[0] === 'hbond' ? 'a hydrogen bond' : 'a salt bridge') : polarCountText(counts);
+      return list.length === 1 ? 'a ' + polarTypeName(list[0], 'words') : polarCountText(counts);
     };
     const sentences = [...changes.values()].map(change => {
       const after = typeWords(change.after);
@@ -697,11 +699,12 @@
   }
 
   /* The legend's entries for them (31 legendItems): one per type, colour and line as they are drawn
-     now — a recoloured hydrogen bond gets an entry of its own colour — hydrogen bonds first. */
+     now — a recoloured hydrogen bond gets an entry of its own colour — hydrogen bonds first, then salt
+     bridges, then metal coordination. */
   function polarLegendItems(kind = 'figure') {
     const records = polarShownRecords(kind);
     const seen = new Map();
-    ['hbond', 'salt'].forEach(type => records.forEach(record => {
+    ['hbond', 'salt', 'metal'].forEach(type => records.forEach(record => {
       if (record.interaction !== type) return;
       const color = String(measurementColor(record) || '').toLowerCase(); const line = record.dashed === false ? 'solid' : 'dashed';
       const key = type + '|' + color + '|' + line;
@@ -721,17 +724,36 @@
   }
 
   /* The figure legend's sentence (28): "Dashed lines: 12 hydrogen bonds (blue) and 3 salt bridges
-     (red), by geometry (…)", in the colours and line the records are drawn in now. */
+     (red), by geometry (…)", in the colours and line the records are drawn in now; with metal
+     coordination drawn, "… and 4 metal coordination bonds (violet)" and its distances. */
   function polarLegendSentence(shownIds) {
     const records = measurementRecords.filter(record => record.interaction && measurementDrawnIn(record, shownIds));
     if (!records.length) return '';
     const part = type => {
       const own = records.filter(record => record.interaction === type); if (!own.length) return '';
       const colours = [...new Set(own.map(record => colourName(measurementColor(record))))];
-      return own.length + ' ' + (type === 'hbond' ? 'hydrogen bond' : 'salt bridge') + (own.length === 1 ? '' : 's') + ' (' + colours.join(', ') + ')';
+      return own.length + ' ' + polarTypeName(type, 'words') + (own.length === 1 ? '' : 's') + ' (' + colours.join(', ') + ')';
     };
     const dashed = records.every(record => record.dashed !== false); const solid = records.every(record => record.dashed === false);
-    return (dashed ? 'Dashed lines' : solid ? 'Solid lines' : 'Lines') + ': ' + ['hbond', 'salt'].map(part).filter(Boolean).join(' and ') + ' ' + polarChainPairsText(records) + ', by geometry (donor–acceptor 2.2–3.5 Å, angles ≥ 90°; N–O 2.2–4.0 Å between charged groups' + (polarHistidineStated(records) ? ', histidine counted as charged' : '') + ').';
+    /* Only metal lines drawn: only their definition. */
+    const metal = records.some(record => record.interaction === 'metal') ? 'a metal to an N, O or S within ' + polarMetalRangeText(records) : '';
+    const polar = records.some(record => record.interaction !== 'metal') ? 'donor–acceptor 2.2–3.5 Å, angles ≥ 90°; N–O 2.2–4.0 Å between charged groups' + (polarHistidineStated(records) ? ', histidine counted as charged' : '') : '';
+    return (dashed ? 'Dashed lines' : solid ? 'Solid lines' : 'Lines') + ': ' + polarJoin(['hbond', 'salt', 'metal'].map(part).filter(Boolean)) + ' ' + polarChainPairsText(records) + ', by geometry (' + [polar, metal].filter(Boolean).join('; ') + ').';
+  }
+
+  /* The cutoffs of the metals the drawn metal lines join: "2.6 Å (Mg)", "2.6 Å (Mg) or 2.7 Å (Mn,
+     Zn)". A metal outside the table is an ion of its own at polarMetalOtherCutoff. */
+  function polarMetalRangeText(records) {
+    const byCutoff = new Map();
+    records.filter(record => record.interaction === 'metal').forEach(record => record.points.map(resolvePoint).forEach(atom => {
+      if (!atom) return;
+      const element = atomElement(atom); if (polarMetalPartners.has(element)) return;
+      const cutoff = polarMetalCutoffs[element] || polarMetalOtherCutoff;
+      if (!byCutoff.has(cutoff)) byCutoff.set(cutoff, new Set());
+      byCutoff.get(cutoff).add(element.charAt(0) + element.slice(1).toLowerCase());
+    }));
+    const parts = [...byCutoff.entries()].sort((x, y) => x[0] - y[0]).map(([cutoff, elements]) => cutoff.toFixed(1) + ' Å (' + [...elements].sort().join(', ') + ')');
+    return parts.length ? parts.join(' or ') : 'its element’s distance';
   }
 
   /* "between chains A and D", "between chains A and D and chains B and E", "within chain A", or
@@ -761,7 +783,10 @@
     const records = measurementRecords.filter(record => record.interaction && measurementDrawnIn(record, shownIds));
     if (!records.length) return '';
     const histidine = polarHistidineStated(records) ? 'histidine ND1 and NE2 counted as charged' : 'histidine treated as neutral';
-    return 'Hydrogen bonds and salt bridges were identified from heavy-atom geometry (no hydrogens were placed) ' + polarChainPairsText(records) + ': a hydrogen bond joined a donor and an acceptor N or O of different residues at 2.2–3.5 Å with every antecedent–donor···acceptor and donor···acceptor–antecedent angle ≥ 90°, roles being assigned by atom name for the standard amino acids, phosphoserine, phosphothreonine, phosphotyrosine and the nucleotides and by element otherwise; a salt bridge joined a charged N (Lys NZ, Arg NE/NH1/NH2, an uncapped chain N-terminus) and a charged O (Asp OD1/OD2, Glu OE1/OE2, an uncapped C-terminus, a nucleotide or phosphorylated residue\'s phosphate, a ligand phosphate O bonded only to its P) at 2.2–4.0 Å, one per residue pair (' + histidine + '; water excluded).';
+    /* Metal coordination (2.54.0) has a sentence of its own when any is drawn, with every cutoff. */
+    const metal = records.some(record => record.interaction === 'metal') ? ' Metal coordination was assigned between a metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as a single-atom ion) and an N, O or S of a different residue at 1.5 Å to an element-specific cutoff set about 0.5 Å above the target distances of Harding (2006): ' + Object.entries(polarMetalCutoffs).map(([element, cutoff]) => element.charAt(0) + element.slice(1).toLowerCase() + ' ' + cutoff.toFixed(1)).join(', ') + ' Å, ' + polarMetalOtherCutoff.toFixed(1) + ' Å for other metals; a metal\'s bonds within its own residue (a haem iron to its pyrrole N) were not counted.' : '';
+    if (records.every(record => record.interaction === 'metal')) return metal.trim().replace('was assigned', 'was identified from heavy-atom geometry ' + polarChainPairsText(records) + ',');
+    return 'Hydrogen bonds and salt bridges were identified from heavy-atom geometry (no hydrogens were placed) ' + polarChainPairsText(records) + ': a hydrogen bond joined a donor and an acceptor N or O of different residues at 2.2–3.5 Å with every antecedent–donor···acceptor and donor···acceptor–antecedent angle ≥ 90°, roles being assigned by atom name for the standard amino acids, phosphoserine, phosphothreonine, phosphotyrosine and the nucleotides, by element for other residues in the polymer chain, and for ligands from each N and O atom\'s covalently bonded heavy atoms and bond lengths (an N bonded to three heavy atoms, or an N or O bonded to a metal of its own residue, taking no part; nitrile N and ether, ester, carbonyl, carboxylate, phosphate and sulphonyl O accepting only; hydroxyl O and other N both donating and accepting); a salt bridge joined a charged N (Lys NZ, Arg NE/NH1/NH2, an uncapped chain N-terminus) and a charged O (Asp OD1/OD2, Glu OE1/OE2, an uncapped C-terminus, a nucleotide or phosphorylated residue\'s phosphate, a ligand phosphate O bonded only to its P, a ligand carboxylate O) at 2.2–4.0 Å, one per residue pair (' + histidine + '; water excluded).' + metal;
   }
 
   /* The debug hook's view (validate.mjs, validate-experimental.mjs, the suite): the hydrogen bonds and

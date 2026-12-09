@@ -326,7 +326,7 @@
          them again and the exports could no longer re-place them at print size. */
       /* `adopted`: a distance measured by hand that Show interactions took over — Hide interactions gives
          it back as that distance, after a reopened scene as before. */
-      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
+      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && ['hbond', 'salt', 'metal'].includes(record.interaction) ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
       /* A record whose atoms do not make the type it claims loads as the plain measurement it is, here
          where the scene is read (29 polarRecordHolds; 29 polarSettleRecords asks again of a model whose
          atoms are read later). Its type's colour goes with the type; a colour of its own stays. */
@@ -1141,7 +1141,7 @@
     /* A coloured or highlighted set's entries and heading are renamed whatever the scheme (2.53.0). */
     if (item[7]) return item[7] + '|' + (line === 'heading' ? 'title' : short);
     if (!line) return mode + '|' + short;
-    const type = short === polarTypeName('hbond') ? 'hbond' : short === polarTypeName('salt') ? 'salt' : null;
+    const type = ['hbond', 'salt', 'metal'].find(name => short === polarTypeName(name)) || null;
     const own = String(color || '').toLowerCase();
     if (type && own === polarTypeColor(type) && line === 'dashed') return mode + '|' + short;
     return mode + '|' + short + '|' + own + (line === 'dashed' ? '' : '|' + line);

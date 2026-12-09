@@ -399,6 +399,7 @@
   function measurementDefaultTitle(record) {
     if (record && record.interaction === 'hbond') return 'Back to the default colour: a hydrogen bond’s blue';
     if (record && record.interaction === 'salt') return 'Back to the default colour: a salt bridge’s red';
+    if (record && record.interaction === 'metal') return 'Back to the default colour: a metal coordination’s violet';
     return 'Back to the default colour: a crimson line and plain ink text';
   }
 
