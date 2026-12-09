@@ -10,13 +10,13 @@ All notable changes to this project are recorded here.
   metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as
   an ion on its own) and an N, O or S of another residue within that metal's coordination distance
   (Mg 2.6 Å; Mn, Fe, Co, Ni, Cu, Zn 2.7 Å; Ca, Na 3.0 Å; K 3.2 Å …, about 0.5 Å above usual metal–donor
-  bond lengths). Drawn purple and dashed wherever the other two are found — Interfaces' *Show
+  bond lengths). Drawn magenta (`#a21caf`) and dashed wherever the other two are found — Interfaces' *Show
   interactions* (a new **Metal** column; `metal_coordination` in the interface CSV; rows of type
   `metal coordination` with a `metal_element` column in the interactions CSV) and the card's *Polar
   contacts*, which also draws the rest of each bound metal's coordination, so an ATP's Mg is shown
   bridging the phosphates and the Asp. A haem's iron is drawn to its histidine, not to its own four N.
   The type is named in the legend, the legend key (standalone and on the figure) and its text starter
-  ("Metal coordination (purple, dashed line)"), the figure legend sentence, the methods text (with every
+  ("Metal coordination (magenta, dashed line)"), the figure legend sentence, the methods text (with every
   cutoff), Figure labels, the HTML report, scenes, sessions and share links; an older scene loads
   unchanged. Checked against the depositors' own `_struct_conn` metal sites of 2HHB (four haem Fe–His),
   1CA2 (Zn by three His and a water) and 1ATP (two Mn by Asn, Asp, ATP and waters) — every row found,

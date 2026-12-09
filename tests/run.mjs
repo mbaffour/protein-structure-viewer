@@ -7738,7 +7738,7 @@ await step('[c54 D] AlphaFold 3 Mpro–nirmatrelvir: the eight hydrogen bonds of
   } finally { await fresh.close(); }
 });
 
-await step('[c54 E] A metal coordination drawn: purple and dashed on the model, in the legend, the legend key (PNG entry, SVG) and its text, the figure legend and methods with the cutoffs, renamable in Figure labels, and kept by a scene', async () => {
+await step('[c54 E] A metal coordination drawn: magenta and dashed on the model, in the legend, the legend key (PNG entry, SVG) and its text, the figure legend and methods with the cutoffs, renamable in Figure labels, and kept by a scene', async () => {
   const fresh = await freshViewer([c54Aurka]);
   let scene;
   try {
@@ -7750,27 +7750,27 @@ await step('[c54 E] A metal coordination drawn: purple and dashed on the model, 
     if (!/^2 metal coordination bonds drawn between C and E · .* · one undo step$/.test(said)) throw new Error('status: ' + said);
     if ((await fresh.evaluate(() => window.__viewerDebug.rememberedSteps())) !== depth + 1) throw new Error('not one undo step');
     const records = await x4Records(fresh);
-    if (records.length !== 2 || records.some(record => record.interaction !== 'metal' || record.color !== '#7c3aed')) throw new Error('records: ' + JSON.stringify(records));
+    if (records.length !== 2 || records.some(record => record.interaction !== 'metal' || record.color !== '#a21caf')) throw new Error('records: ' + JSON.stringify(records));
     const state = await fresh.evaluate(() => {
       const d = window.__viewerDebug; const legend = d.legendItems('figure');
       return { items: legend.items.filter(item => item[3] === 'dashed'), text: document.querySelector('#gpv-legend-key-text').value, methods: d.methodsText(), label: d.measurementLabelText(d.measurementRecords()[0]), rows: [...document.querySelectorAll('#gpv-measurement-list .gpv-entry-source')].map(item => item.textContent) };
     });
-    if (JSON.stringify(state.items) !== JSON.stringify([['#7c3aed', 'Metal coordination', 'Metal coordination (dashed line)', 'dashed']])) throw new Error('legend: ' + JSON.stringify(state.items));
-    if (!/Metal coordination \(purple, dashed line\)/.test(state.text)) throw new Error('key text: ' + state.text);
+    if (JSON.stringify(state.items) !== JSON.stringify([['#a21caf', 'Metal coordination', 'Metal coordination (dashed line)', 'dashed']])) throw new Error('legend: ' + JSON.stringify(state.items));
+    if (!/Metal coordination \(magenta, dashed line\)/.test(state.text)) throw new Error('key text: ' + state.text);
     if (!/Metal coordination was identified from heavy-atom geometry between chains C and E, between a metal atom .* Mg 2\.6, Mn 2\.7/.test(state.methods)) throw new Error('methods: ' + state.methods);
     if (state.rows.some(text => !text.startsWith('Metal · '))) throw new Error('rows: ' + JSON.stringify(state.rows));
     await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(300);
     const sentence = await fresh.inputValue('#gpv-legend-text');
-    if (!/Dashed lines: 2 metal coordination bonds \(purple\) between chains C and E, by geometry \(a metal to an N, O or S within 2\.6 Å \(Mg\)\)\./.test(sentence)) throw new Error('figure legend: ' + sentence);
-    /* The SVG: the lines and the legend swatch, dashed, in purple; and the standalone key's SVG names it. */
+    if (!/Dashed lines: 2 metal coordination bonds \(magenta\) between chains C and E, by geometry \(a metal to an N, O or S within 2\.6 Å \(Mg\)\)\./.test(sentence)) throw new Error('figure legend: ' + sentence);
+    /* The SVG: the lines and the legend swatch, dashed, in magenta; and the standalone key's SVG names it. */
     if (!(await fresh.isChecked('#gpv-export-legend'))) await fresh.check('#gpv-export-legend');
     const svg = (await freshDownload(fresh, '#gpv-svg')).toString('utf8');
-    if (!/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+"\/>/.test(svg) || !/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+" data-legend-line="dashed"\/>/.test(svg) || !/>Metal coordination</.test(svg)) throw new Error('the SVG has no dashed purple line, swatch or name');
+    if (!/<line [^>]*stroke="#a21caf"[^>]*stroke-dasharray="[^"]+"\/>/.test(svg) || !/<line [^>]*stroke="#a21caf"[^>]*stroke-dasharray="[^"]+" data-legend-line="dashed"\/>/.test(svg) || !/>Metal coordination</.test(svg)) throw new Error('the SVG has no dashed magenta line, swatch or name');
     const key = (await freshDownload(fresh, '#gpv-legend-key-svg')).toString('utf8');
-    if (!/stroke="#7c3aed"[^>]*data-legend-line="dashed"/.test(key) || !/>Metal coordination</.test(key)) throw new Error('the legend key SVG does not key the metal line');
-    /* The HTML report draws the lines in purple and says what each is ("Metal · 2.38 Å"). */
+    if (!/stroke="#a21caf"[^>]*data-legend-line="dashed"/.test(key) || !/>Metal coordination</.test(key)) throw new Error('the legend key SVG does not key the metal line');
+    /* The HTML report draws the lines in magenta and says what each is ("Metal · 2.38 Å"). */
     const report = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
-    if (!/"color":"#7c3aed"/.test(report) || !/Metal · \d\.\d\d Å/.test(report)) throw new Error('the HTML report has no purple metal line with its label');
+    if (!/"color":"#a21caf"/.test(report) || !/Metal · \d\.\d\d Å/.test(report)) throw new Error('the HTML report has no magenta metal line with its label');
     /* Renamed in Figure labels: the key, its text and the drawn legend follow. */
     await fresh.click('#gpv-legend-edit'); await fresh.waitForTimeout(400);
     const renamed = await fresh.evaluate(() => {
@@ -7781,7 +7781,7 @@ await step('[c54 E] A metal coordination drawn: purple and dashed on the model, 
     });
     await fresh.waitForTimeout(400);
     const after = await fresh.evaluate(() => ({ items: window.__viewerDebug.legendItems('figure').items.map(item => item[1]), text: document.querySelector('#gpv-legend-key-text').value }));
-    if (!renamed || !after.items.includes('Mg²⁺ coordination') || !/Mg²⁺ coordination \(purple, dashed line\)/.test(after.text)) throw new Error('Figure labels: ' + renamed + ' ' + JSON.stringify(after));
+    if (!renamed || !after.items.includes('Mg²⁺ coordination') || !/Mg²⁺ coordination \(magenta, dashed line\)/.test(after.text)) throw new Error('Figure labels: ' + renamed + ' ' + JSON.stringify(after));
     scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
   } finally { await fresh.close(); }
   if (scene.measurements.map(record => record.interaction).join() !== 'metal,metal') throw new Error('scene written: ' + JSON.stringify(scene.measurements));
@@ -7789,7 +7789,7 @@ await step('[c54 E] A metal coordination drawn: purple and dashed on the model, 
   try {
     await x4Scene(second, scene); await second.waitForTimeout(1500);
     const back = await second.evaluate(() => ({ records: window.__viewerDebug.measurementRecords().map(record => record.interaction + ' ' + (record.color || '')), text: document.querySelector('#gpv-legend-key-text').value }));
-    if (back.records.join() !== 'metal #7c3aed,metal #7c3aed' || !/Mg²⁺ coordination \(purple, dashed line\)/.test(back.text)) throw new Error('scene reopened: ' + JSON.stringify(back));
+    if (back.records.join() !== 'metal #a21caf,metal #a21caf' || !/Mg²⁺ coordination \(magenta, dashed line\)/.test(back.text)) throw new Error('scene reopened: ' + JSON.stringify(back));
   } finally { await second.close(); }
 });
 
@@ -7823,11 +7823,11 @@ await step('[c54 G] A 2.53.0 scene loads unchanged (its hydrogen bonds and salt 
       measurements: [
         { type: 'distance', interaction: 'hbond', color: '#0284c7', points: [point('A', 102, 'NE2'), point('D', 39, 'OD2')] },
         { type: 'distance', interaction: 'salt', color: '#dc2626', points: [point('A', 83, 'NH2'), point('D', 39, 'OD1')] },
-        { type: 'distance', interaction: 'metal', color: '#7c3aed', points: [point('A', 59, 'NH1'), point('D', 76, 'OE1')] }
+        { type: 'distance', interaction: 'metal', color: '#a21caf', points: [point('A', 59, 'NH1'), point('D', 76, 'OE1')] }
       ] });
     await fresh.waitForTimeout(1200);
     const state = await fresh.evaluate(() => ({ interactions: window.__viewerDebug.measurementRecords().map(record => record.interaction || null), colours: window.__viewerDebug.measurementRecords().map(record => record.color || null), text: document.querySelector('#gpv-legend-key-text').value }));
-    /* The third is a plain distance, and the type's purple went with the type (as 2.53.0 does for a
+    /* The third is a plain distance, and the type's magenta went with the type (as 2.53.0 does for a
        false hydrogen bond); the key is the 2.53.0 key of the same scene. */
     if (state.interactions.join() !== 'hbond,salt,' || state.colours[2] !== null) throw new Error('scene read: ' + JSON.stringify(state));
     if (state.text !== 'Lines: Hydrogen bond (blue, dashed line); Salt bridge (red, #dc2626, dashed line); Distance (red, #e11d48, dashed line).') throw new Error('key text: ' + state.text);

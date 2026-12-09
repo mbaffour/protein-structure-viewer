@@ -1371,7 +1371,7 @@ html>body{padding:0}</style>
         <li><strong>Download comparison PNG</strong> stitches the current panels into one lettered figure at the export size you chose; the <strong>SVG</strong> variants keep labels, arrows, captions, and the legend as editable vector layers over the rendered molecule.</li>
         <li>Every residue label and annotation is editable in its list row — text, colour, and size — and can be nudged with the arrow buttons; it moves in screen space and stays put when the model turns. Callouts also take a leader length.</li>
         <li><strong>Interfaces</strong> in the Confidence tab counts inter-chain contacts and buried surface area for a model, and can highlight the interface residues. Read it next to ipTM and PAE; a predicted contact is not an observed one.</li>
-        <li><strong>Hydrogen bonds, salt bridges and metal coordination</strong>: Interfaces counts them per chain pair and <em>Show interactions</em> draws them as dashed lines (blue and red, and metal coordination in purple) with their side chains (and any backbone atom that takes part) as sticks; the residue card tags each contact and its <em>Polar contacts</em> draws one residue's. By geometry, heavy atoms only — the legend and the methods text name them.</li>
+        <li><strong>Hydrogen bonds, salt bridges and metal coordination</strong>: Interfaces counts them per chain pair and <em>Show interactions</em> draws them as dashed lines (blue and red, and metal coordination in magenta) with their side chains (and any backbone atom that takes part) as sticks; the residue card tags each contact and its <em>Polar contacts</em> draws one residue's. By geometry, heavy atoms only — the legend and the methods text name them.</li>
         <li>Tick <em>Embed 3Dmol.js for offline use</em> before sharing a report that must open without internet; drop the PAE detail to <em>Compact</em> or <em>Omit</em> to keep it small.</li>
         <li>Keep <em>Report contents</em> on <em>Models currently shown</em> for a small file reviewers can open on a laptop; switch to <em>Every loaded model</em> for an archive.</li>
       </ul>
@@ -5471,7 +5471,7 @@ html>body{padding:0}</style>
   function measurementDefaultTitle(record) {
     if (record && record.interaction === 'hbond') return 'Back to the default colour: a hydrogen bond’s blue';
     if (record && record.interaction === 'salt') return 'Back to the default colour: a salt bridge’s red';
-    if (record && record.interaction === 'metal') return 'Back to the default colour: a metal coordination’s purple';
+    if (record && record.interaction === 'metal') return 'Back to the default colour: a metal coordination’s magenta';
     return 'Back to the default colour: a crimson line and plain ink text';
   }
 
@@ -7374,7 +7374,7 @@ html>body{padding:0}</style>
     distances.addEventListener('click', downloadResidueDistancesFromCard);
     const polar = document.createElement('button');
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
-    polar.title = 'Draw this residue’s hydrogen bonds (blue), salt bridges (red) and metal coordination (purple, with the rest of each bound metal’s coordination) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
+    polar.title = 'Draw this residue’s hydrogen bonds (blue), salt bridges (red) and metal coordination (magenta, with the rest of each bound metal’s coordination) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
     /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
        Colour residues row of one residue, one undo step. */
@@ -11913,7 +11913,7 @@ html>body{padding:0}</style>
       highlight.addEventListener('click', () => highlightInterface(row));
       /* Highlight stays the row's first button (the suite presses it as the first). */
       const show = document.createElement('button'); show.className = 'btn btn-ghost'; show.type = 'button'; show.textContent = 'Show interactions';
-      show.title = 'Draw this pair’s hydrogen bonds (blue), salt bridges (red) and metal coordination (purple) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
+      show.title = 'Draw this pair’s hydrogen bonds (blue), salt bridges (red) and metal coordination (magenta) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
       show.disabled = !row.polar || !row.polar.length;
       show.addEventListener('click', () => showInterfaceInteractions(row));
       const hide = document.createElement('button'); hide.className = 'btn btn-ghost'; hide.type = 'button'; hide.textContent = 'Hide interactions';
@@ -12021,10 +12021,10 @@ html>body{padding:0}</style>
     return Boolean(box && box.checked);
   }
 
-  /* Metal coordination (2.54.0) is purple (#7c3aed, a violet that colourName calls purple): apart from the blue and red, and from the crimson of a
-     plain distance. Every list, legend and sentence gives the types in the order hbond, salt, metal. */
+  /* Metal coordination (2.54.0) is magenta (#a21caf; colourName calls it magenta): apart from the blue and red, from the crimson of a
+     plain distance, and from the purple (#8b5cf6) a first model's cartoon is drawn in by default. Every list, legend and sentence gives the types in the order hbond, salt, metal. */
   function polarTypeColor(type) {
-    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : type === 'metal' ? '#7c3aed' : null;
+    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : type === 'metal' ? '#a21caf' : null;
   }
 
   function polarTypeName(type, form = 'legend') {
@@ -12473,7 +12473,7 @@ html>body{padding:0}</style>
 
   /* The figure legend's sentence (28): "Dashed lines: 12 hydrogen bonds (blue) and 3 salt bridges
      (red), by geometry (…)", in the colours and line the records are drawn in now; with metal
-     coordination drawn, "… and 4 metal coordination bonds (purple)" and its distances. */
+     coordination drawn, "… and 4 metal coordination bonds (magenta)" and its distances. */
   function polarLegendSentence(shownIds) {
     const records = measurementRecords.filter(record => record.interaction && measurementDrawnIn(record, shownIds));
     if (!records.length) return '';

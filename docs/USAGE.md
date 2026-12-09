@@ -911,7 +911,7 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   Li, or any other metal present as an ion on its own) and an N, O or S of another residue, closer than
   the metal's coordination distance: Mg 2.6 Å; Mn, Fe, Co, Ni, Cu and Zn 2.7 Å; Li 2.5 Å; Cd 2.9 Å; Ca,
   Na and Hg 3.0 Å; Sr 3.1 Å; K 3.2 Å; Ba 3.3 Å; any other metal 3.0 Å — the usual metal–ligand distances
-  plus about half an ångström — and no closer than 1.5 Å. Drawn in purple (`#7c3aed`),
+  plus about half an ångström — and no closer than 1.5 Å. Drawn in magenta (`#a21caf`),
   dashed, named "Metal coordination" (rows "Metal · …"), counted in the Interfaces table's **Metal**
   column and the interface CSV's `metal_coordination`. Every atom pair counts (a metal holding both O of
   one Asp is two lines). A metal inside a larger ligand counts too, but not its bonds within that
