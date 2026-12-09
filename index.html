@@ -8916,11 +8916,15 @@ html>body{padding:0}</style>
      border in the text's colour, plain, or outlined with a halo in the figure's paper colour (white
      when the background is transparent). A style that draws no box and is not Plain text is read as
      outlined. */
+  /* The join with the label styles (03 labelStyle): a style with a `halo` is Outlined text (2.55.0
+     labels), one with a background is Boxed, anything else Plain. Before Outlined exists, an unboxed
+     style that is not Plain is drawn outlined in the paper colour, so the two branches agree once merged. */
   function drawingTextLook(color) {
     const style = labelStyle(null, { color });
     const boxed = style.showBackground !== false;
     const plain = root.querySelector('#gpv-label-style').value === 'plain';
-    return { boxed, outlined: !boxed && !plain, paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, halo: figurePalette().paper };
+    const halo = style.halo || figurePalette().paper;
+    return { boxed, outlined: !boxed && (Boolean(style.halo) || !plain), paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, halo };
   }
 
   /* A pinned point's model position: its atom's when it has one still loaded, else its own. */
