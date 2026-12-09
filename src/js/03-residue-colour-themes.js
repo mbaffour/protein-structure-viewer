@@ -187,7 +187,12 @@
   const surfaceAtomLimit = 40000;
   let surfaceWarned = false;
   function applyModelStyle(model, entry, host = null) {
-    model.setStyle({}, styleFor(entry));
+    const base = styleFor(entry);
+    /* While a Focus is on (04d), the focused model's cartoon is see-through, so the site's sticks and
+       lines are not hidden by the helix in front of them. One opacity for the whole model: 3Dmol draws
+       a cartoon's transparency per chain, so a mixed one would be ambiguous. */
+    if (base.cartoon && focusSeeThrough(entry)) base.cartoon.opacity = focusCartoonOpacity;
+    model.setStyle({}, base);
     const threshold = hideBelow();
     if (threshold && entry.scores.length) model.setStyle({ predicate: atom => Number(atom.b) < threshold }, {});
     /* Hetero groups are invisible in cartoon mode unless styled on their own.
@@ -1396,7 +1401,16 @@
         target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
         return true;
       };
-      const line = (start, end) => { if (!stroke(start, end, 2 * scale, record.dashed !== false)) target.addLine({ start, end, color, dashed: record.dashed !== false, linewidth }); };
+      /* A Focus line (04d) is focusLineWidth across, a cylinder on screen and in panels as in exports. */
+      const width = (record.focus ? focusLineWidth : 2) * scale;
+      const thick = (start, end, dashed) => {
+        if (!record.focus) return false;
+        const perAngstrom = pixelsPerAngstrom(target, midpoint(start, end)); if (!perAngstrom) return false;
+        const radius = width / 2 / perAngstrom;
+        target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
+        return true;
+      };
+      const line = (start, end) => { const dashed = record.dashed !== false; if (!stroke(start, end, width, dashed) && !thick(start, end, dashed)) target.addLine({ start, end, color, dashed, linewidth }); };
       line(points[0], points[1]);
       if (record.type === 'angle') line(points[1], points[2]);
       const anchor = measurementAnchor(points, record);

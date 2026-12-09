@@ -115,8 +115,10 @@
       /* The record's colour and dash when it has them, the crimson dashed line otherwise; the text and
          its place exactly as drawMeasurements puts them on this panel's PNG, leader line included. */
       const color = measurementColor(record) || '#e11d48'; const dashed = record.dashed !== false;
-      parts.push(svgLine(screen[0], screen[1], color, 2 * scale, dashed));
-      if (record.type === 'angle') parts.push(svgLine(screen[1], screen[2], color, 2 * scale, dashed));
+      /* A Focus line is drawn wider, as on screen (04d focusLineWidth). */
+      const width = (record.focus ? focusLineWidth : 2) * scale;
+      parts.push(svgLine(screen[0], screen[1], color, width, dashed));
+      if (record.type === 'angle') parts.push(svgLine(screen[1], screen[2], color, width, dashed));
       const anchor = measurementAnchor(points, record);
       /* A hydrogen bond or salt bridge drawn without its value has no label (03 measurementLabelText). */
       const words = measurementLabelText(record); if (!words) return;

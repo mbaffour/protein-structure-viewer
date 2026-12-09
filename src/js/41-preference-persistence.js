@@ -13,7 +13,9 @@
        selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
     '#gpv-interface-histidine', '#gpv-selection-action',
     /* Annotate → Ligands → Show distances (2.54.0): whether Focus writes its lines' values. */
-    '#gpv-focus-distances'
+    '#gpv-focus-distances',
+    /* … and See-through cartoon (2.54.0), whether a focused model's cartoon is drawn see-through. */
+    '#gpv-focus-seethrough'
   ];
 
   function savePreferences() {

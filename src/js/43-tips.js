@@ -144,6 +144,7 @@
   });
   root.querySelector('#gpv-focus-run').addEventListener('click', focusFromPicker);
   root.querySelector('#gpv-focus-distances').addEventListener('change', focusDistancesChanged);
+  root.querySelector('#gpv-focus-seethrough').addEventListener('change', focusSeeThroughChanged);
   root.querySelector('#gpv-focus-clear').addEventListener('click', clearFocus);
   root.querySelector('#gpv-goto-run').addEventListener('click', () => goToResidue(root.querySelector('#gpv-goto').value));
   root.querySelector('#gpv-goto').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); goToResidue(root.querySelector('#gpv-goto').value); } });

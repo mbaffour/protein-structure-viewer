@@ -20,6 +20,15 @@
   const focusAtomClearance = 7;
   /* The least a Focus frames across, in ångströms (see focusOnResidue). */
   const focusMinimumFrame = 12;
+  /* See-through cartoon: the focused model's cartoon at this opacity while a Focus is on, so the site's
+     sticks and its lines show through the helix or loop in front of them. 3Dmol's cartoon transparency
+     is much stronger than the number says — at 0.6 the fold is a ghost, at 0.45 gone — and 0.75 keeps
+     the fold legible while the sticks and dashed lines behind a helix still read (judged on the AURKA
+     ATP, its Mg and the Mpro inhibitor). */
+  const focusCartoonOpacity = 0.75;
+  /* Focus's lines, in pixels across (other measurement lines are 2): drawn as cylinders on screen too,
+     since a GL line is clamped to one device pixel and a thread of it is lost against the sticks. */
+  const focusLineWidth = 4;
 
   function focusKey(atom) {
     return (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom);
@@ -270,6 +279,23 @@
       moved += 1;
     });
     return moved;
+  }
+
+  /* Whether `entry`'s cartoon is drawn see-through: it is the focused model and Annotate → Ligands →
+     See-through cartoon is on (on to begin with, remembered). Read by applyModelStyle (03), so the main
+     view, panels, every export and built figure draw it, and by the report (35); Clear focus and Undo
+     take it away with the focus. */
+  function focusSeeThrough(entry) {
+    const box = root.querySelector('#gpv-focus-seethrough');
+    return Boolean(focusSite && entry && focusSite.entryId === entry.id && box && box.checked);
+  }
+
+  /* The switch turned: a view setting, as the surface is, restyled at once (no undo step); a scene
+     records it (30) so a reopened Focus looks as it was saved. */
+  function focusSeeThroughChanged() {
+    const on = root.querySelector('#gpv-focus-seethrough').checked;
+    applyStyle();
+    updateStatus('See-through cartoon ' + (on ? 'on' : 'off') + (focusSite ? ' · the focused model’s cartoon is ' + (on ? 'drawn see-through so the site shows' : 'solid again') : ' · the next Focus draws its model’s cartoon ' + (on ? 'see-through' : 'solid')));
   }
 
   /* Annotate → Ligands → Show distances: off unless asked, remembered as a preference (41). */

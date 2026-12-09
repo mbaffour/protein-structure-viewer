@@ -952,7 +952,7 @@ html>body{padding:0}</style>
 
   <section class="gpv-tool-panel" data-gpv-panel="annotate" hidden>
     <div class="viz-controls gpv-history"><div class="gpv-selected-state" id="gpv-residue">Click a residue in the viewer or the sequence strip to inspect it — a label editor opens at it. L opens it for the selected residue. Shift-drag over the model, or Drag to select, picks a region to highlight and label.</div><label class="form-label gpv-goto">Go to<input class="form-control" id="gpv-goto" type="text" placeholder="B:45, 45 or ATP" aria-label="Residue to go to, optionally with its chain, or a ligand by name"></label><button class="btn" type="button" id="gpv-goto-run" data-tooltip="Select the residue and zoom to it — a ligand or ion (its name, such as ATP, or its chain and number, such as C:1) opens its card">Go</button><button class="btn btn-ghost" type="button" id="gpv-undo" disabled data-tooltip="Undo the last label, selection, measurement or annotation change (Ctrl/⌘ + Z)">Undo</button><button class="btn btn-ghost" type="button" id="gpv-redo" disabled data-tooltip="Redo (Ctrl/⌘ + Shift + Z)">Redo</button></div>
-    <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
+    <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="While a Focus is on, draw the focused model&#39;s cartoon see-through, so the site&#39;s sticks and lines show through the helix or loop in front of them — on screen and in every export. Clear focus makes it solid again"><input class="form-check-input" type="checkbox" id="gpv-focus-seethrough" checked><span class="form-check-label">See-through cartoon</span></label><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
     <div class="viz-controls">
       <label class="form-label">Residue label<input class="form-control" id="gpv-label-text" type="text" placeholder="Custom label"></label>
       <button class="btn" type="button" id="gpv-add-label" disabled>Add or update</button>
@@ -1301,7 +1301,7 @@ html>body{padding:0}</style>
         <li><em>Annotate → Selections → Action</em>: <strong>Highlight (sticks)</strong> draws sticks over the colour scheme; <strong>Colour residues</strong> draws the residues themselves in the <em>Highlight colour</em> over any colour scheme — in every export, the sequence strip and the report, and listed in the colour key under <em>Coloured</em>; <strong>Hide</strong> hides them. Every Highlight button follows the choice, and each row of the list can switch action, change colour and take a name for the key in place.</li>
         <li>Click any atom to inspect its residue: a small card opens at it with the residue, chain, pLDDT, secondary structure and how many residues sit within the Annotate tab's <em>Within (Å)</em> distance — type a label and press <kbd>Enter</kbd>, or press <strong>Measure to…</strong> and click a second residue for the distance — Cα–Cα, or the closest pair of heavy atoms when the card's <em>Measure</em> choice says <em>closest atoms</em> (remembered). The neighbour count, or <strong>Contacts</strong>, lists those residues nearest first with their closest atoms and Cα–Cα distance: hover a row to name it on the view, click it to measure it, or use <strong>Measure all</strong> (one undo step), <strong>Highlight</strong> or <strong>Copy</strong>. <em>Appearance → Colour scheme → Distance from selected residue</em> colours the model by each residue's closest heavy-atom distance to the selected one. A small marker keeps naming the selected residue on the view (never in an export). Click a label without dragging it to edit its text.</li>
         <li>The card's <strong>Colour</strong> draws its residue — or a whole ligand or ion — in the colour of the well beside it (the <em>Highlight colour</em> to begin with); while it is coloured, a new colour in the well recolours it in place and the button reads <strong>Uncolour</strong>. Each is one undo step, and the row is listed in Annotate → Selections and the colour key.</li>
-        <li><strong>Focus</strong> — on the card, on each row of Confidence → Ligand sites, or with Annotate → <em>Ligands</em> — draws the side chains within 5 Å of a ligand or a residue as sticks, draws its hydrogen bonds, salt bridges and metal coordination, labels the residues at their ends (His163, ATP) clear of one another and of the ligand, and zooms onto them, in one undo step. Its lines are drawn without their values unless <strong>Show distances</strong> is on. <strong>Clear focus</strong> takes exactly that away and leaves the camera; scenes, share links and figures keep it. <em>Go to</em> takes a ligand by name (<code>ATP</code>) or by its chain (<code>C:1</code>) and opens its card.</li>
+        <li><strong>Focus</strong> — on the card, on each row of Confidence → Ligand sites, or with Annotate → <em>Ligands</em> — draws the side chains within 5 Å of a ligand or a residue as sticks, draws its hydrogen bonds, salt bridges and metal coordination, labels the residues at their ends (His163, ATP) clear of one another and of the ligand, and zooms onto them, in one undo step. Its lines are drawn wide and without their values unless <strong>Show distances</strong> is on, and the model's cartoon is see-through while the Focus is on (<strong>See-through cartoon</strong>). <strong>Clear focus</strong> takes exactly that away and leaves the camera; scenes, share links and figures keep it. <em>Go to</em> takes a ligand by name (<code>ATP</code>) or by its chain (<code>C:1</code>) and opens its card.</li>
         <li>Use <strong>Figure annotations</strong> in the Annotate tab to draw arrows, lines, residue markers, and text callouts by clicking atoms, and to add corner titles. They follow rotation and alignment and are included in PNG exports and reports.</li>
         <li>Turn on <strong>Synchronized multi-view</strong> in the Compare tab to show up to six models in linked viewports. Dragging, spinning, or rocking any one of them moves them all.</li>
       </ul>
@@ -3175,7 +3175,12 @@ html>body{padding:0}</style>
   const surfaceAtomLimit = 40000;
   let surfaceWarned = false;
   function applyModelStyle(model, entry, host = null) {
-    model.setStyle({}, styleFor(entry));
+    const base = styleFor(entry);
+    /* While a Focus is on (04d), the focused model's cartoon is see-through, so the site's sticks and
+       lines are not hidden by the helix in front of them. One opacity for the whole model: 3Dmol draws
+       a cartoon's transparency per chain, so a mixed one would be ambiguous. */
+    if (base.cartoon && focusSeeThrough(entry)) base.cartoon.opacity = focusCartoonOpacity;
+    model.setStyle({}, base);
     const threshold = hideBelow();
     if (threshold && entry.scores.length) model.setStyle({ predicate: atom => Number(atom.b) < threshold }, {});
     /* Hetero groups are invisible in cartoon mode unless styled on their own.
@@ -4384,7 +4389,16 @@ html>body{padding:0}</style>
         target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
         return true;
       };
-      const line = (start, end) => { if (!stroke(start, end, 2 * scale, record.dashed !== false)) target.addLine({ start, end, color, dashed: record.dashed !== false, linewidth }); };
+      /* A Focus line (04d) is focusLineWidth across, a cylinder on screen and in panels as in exports. */
+      const width = (record.focus ? focusLineWidth : 2) * scale;
+      const thick = (start, end, dashed) => {
+        if (!record.focus) return false;
+        const perAngstrom = pixelsPerAngstrom(target, midpoint(start, end)); if (!perAngstrom) return false;
+        const radius = width / 2 / perAngstrom;
+        target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
+        return true;
+      };
+      const line = (start, end) => { const dashed = record.dashed !== false; if (!stroke(start, end, width, dashed) && !thick(start, end, dashed)) target.addLine({ start, end, color, dashed, linewidth }); };
       line(points[0], points[1]);
       if (record.type === 'angle') line(points[1], points[2]);
       const anchor = measurementAnchor(points, record);
@@ -8325,6 +8339,15 @@ html>body{padding:0}</style>
   const focusAtomClearance = 7;
   /* The least a Focus frames across, in ångströms (see focusOnResidue). */
   const focusMinimumFrame = 12;
+  /* See-through cartoon: the focused model's cartoon at this opacity while a Focus is on, so the site's
+     sticks and its lines show through the helix or loop in front of them. 3Dmol's cartoon transparency
+     is much stronger than the number says — at 0.6 the fold is a ghost, at 0.45 gone — and 0.75 keeps
+     the fold legible while the sticks and dashed lines behind a helix still read (judged on the AURKA
+     ATP, its Mg and the Mpro inhibitor). */
+  const focusCartoonOpacity = 0.75;
+  /* Focus's lines, in pixels across (other measurement lines are 2): drawn as cylinders on screen too,
+     since a GL line is clamped to one device pixel and a thread of it is lost against the sticks. */
+  const focusLineWidth = 4;
 
   function focusKey(atom) {
     return (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom);
@@ -8575,6 +8598,23 @@ html>body{padding:0}</style>
       moved += 1;
     });
     return moved;
+  }
+
+  /* Whether `entry`'s cartoon is drawn see-through: it is the focused model and Annotate → Ligands →
+     See-through cartoon is on (on to begin with, remembered). Read by applyModelStyle (03), so the main
+     view, panels, every export and built figure draw it, and by the report (35); Clear focus and Undo
+     take it away with the focus. */
+  function focusSeeThrough(entry) {
+    const box = root.querySelector('#gpv-focus-seethrough');
+    return Boolean(focusSite && entry && focusSite.entryId === entry.id && box && box.checked);
+  }
+
+  /* The switch turned: a view setting, as the surface is, restyled at once (no undo step); a scene
+     records it (30) so a reopened Focus looks as it was saved. */
+  function focusSeeThroughChanged() {
+    const on = root.querySelector('#gpv-focus-seethrough').checked;
+    applyStyle();
+    updateStatus('See-through cartoon ' + (on ? 'on' : 'off') + (focusSite ? ' · the focused model’s cartoon is ' + (on ? 'drawn see-through so the site shows' : 'solid again') : ' · the next Focus draws its model’s cartoon ' + (on ? 'see-through' : 'solid')));
   }
 
   /* Annotate → Ligands → Show distances: off unless asked, remembered as a preference (41). */
@@ -14886,6 +14926,8 @@ html>body{padding:0}</style>
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),
+      /* Annotate → Ligands → See-through cartoon (2.54.0): how a saved Focus draws its model. */
+      focusSeeThrough: root.querySelector('#gpv-focus-seethrough').checked,
       fitScope: root.querySelector('#gpv-fit-scope').value,
       fitRegion: root.querySelector('#gpv-fit-region').value,
       positionCutoff: positionCutoff(),
@@ -15169,6 +15211,8 @@ html>body{padding:0}</style>
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
     if (typeof settings.histidineCharged === 'boolean') { root.querySelector('#gpv-interface-histidine').checked = settings.histidineCharged; polarHistidineRecount(); }
+    /* See-through cartoon as the scene's Focus was saved with it (2.54.0); an older scene leaves it. */
+    if (typeof settings.focusSeeThrough === 'boolean') root.querySelector('#gpv-focus-seethrough').checked = settings.focusSeeThrough;
     if (['all', 'region', 'selection'].includes(settings.fitScope)) root.querySelector('#gpv-fit-scope').value = settings.fitScope;
     if (typeof settings.fitRegion === 'string') root.querySelector('#gpv-fit-region').value = settings.fitRegion.slice(0, 120);
     if (Number.isFinite(Number(settings.positionCutoff))) root.querySelector('#gpv-position-cutoff').value = String(Math.min(12, Math.max(3, Number(settings.positionCutoff))));
@@ -17061,8 +17105,10 @@ html>body{padding:0}</style>
       /* The record's colour and dash when it has them, the crimson dashed line otherwise; the text and
          its place exactly as drawMeasurements puts them on this panel's PNG, leader line included. */
       const color = measurementColor(record) || '#e11d48'; const dashed = record.dashed !== false;
-      parts.push(svgLine(screen[0], screen[1], color, 2 * scale, dashed));
-      if (record.type === 'angle') parts.push(svgLine(screen[1], screen[2], color, 2 * scale, dashed));
+      /* A Focus line is drawn wider, as on screen (04d focusLineWidth). */
+      const width = (record.focus ? focusLineWidth : 2) * scale;
+      parts.push(svgLine(screen[0], screen[1], color, width, dashed));
+      if (record.type === 'angle') parts.push(svgLine(screen[1], screen[2], color, width, dashed));
       const anchor = measurementAnchor(points, record);
       /* A hydrogen bond or salt bridge drawn without its value has no label (03 measurementLabelText). */
       const words = measurementLabelText(record); if (!words) return;
@@ -18002,7 +18048,9 @@ html>body{padding:0}</style>
       const points = record.points.map(resolvePoint);
       if (points.some(point => !point)) return;
       const color = measurementColor(record); const dashed = record.dashed !== false;
-      shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
+      /* A Focus line as a dashed cylinder, as thick as on the page at the site's zoom (04d). */
+      if (record.focus) shapes.push({ kind: 'cylinder', start: xyz(points[0]), end: xyz(points[1]), radius: 0.08, color: color || '#e11d48', dashed });
+      else shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
       if (record.type === 'angle') shapes.push({ kind: 'line', start: xyz(points[1]), end: xyz(points[2]), color: color || '#e11d48', dashed });
       const anchor = measurementAnchor(points, record);
       const position = shiftBy(anchor, record.offset);
@@ -18155,6 +18203,8 @@ html>body{padding:0}</style>
       selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
       /* The focused site's residues (2.54.0, 04d), chain|resi|icode: drawn as sticks as the page draws them. */
       focusSticks: focusReportSticks(entry),
+      /* Its cartoon see-through while focused, as the page draws it (04d). */
+      ...(focusSeeThrough(entry) ? { focusSeeThrough: focusCartoonOpacity } : {}),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -18390,6 +18440,8 @@ function styleSpec(s) {
     if (colorOf) options = { colorfunc: a => s.fadedChains.includes(a.chain || '') ? mixHex(colorOf(a), paper, 0.72) : colorOf(a) };
   }
   if (rep === 'line') options.linewidth = 2;
+  /* A focused model's cartoon see-through, as on the page, so the site's sticks and lines show (2.54.0). */
+  if (rep === 'cartoon' && Number(s.focusSeeThrough) > 0) options.opacity = Number(s.focusSeeThrough);
   const spec = {}; spec[rep] = options; return spec;
 }
 function drawContacts(s) {
@@ -20021,7 +20073,9 @@ applyBackground();
        selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
     '#gpv-interface-histidine', '#gpv-selection-action',
     /* Annotate → Ligands → Show distances (2.54.0): whether Focus writes its lines' values. */
-    '#gpv-focus-distances'
+    '#gpv-focus-distances',
+    /* … and See-through cartoon (2.54.0), whether a focused model's cartoon is drawn see-through. */
+    '#gpv-focus-seethrough'
   ];
 
   function savePreferences() {
@@ -20823,6 +20877,7 @@ applyBackground();
   });
   root.querySelector('#gpv-focus-run').addEventListener('click', focusFromPicker);
   root.querySelector('#gpv-focus-distances').addEventListener('change', focusDistancesChanged);
+  root.querySelector('#gpv-focus-seethrough').addEventListener('change', focusSeeThroughChanged);
   root.querySelector('#gpv-focus-clear').addEventListener('click', clearFocus);
   root.querySelector('#gpv-goto-run').addEventListener('click', () => goToResidue(root.querySelector('#gpv-goto').value));
   root.querySelector('#gpv-goto').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); goToResidue(root.querySelector('#gpv-goto').value); } });

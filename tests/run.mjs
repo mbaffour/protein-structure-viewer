@@ -8158,6 +8158,66 @@ await step('[u54 G4] The card\'s Contacts list tags a metal coordination "metal"
     console.log('       ATP: ' + mgs.map(row => row.name).join(', ') + ' tagged metal · Asp147: ' + asp.filter(row => row.metal).map(row => row.name).join(', '));
   } finally { await fresh.close(); }
 });
+await step('[u54 G5] While a Focus is on, its model\'s cartoon is see-through and its lines are drawn wider — on screen, in the PNG export\'s viewer, in the SVG and in the HTML report; Clear focus and Undo take it away and bring it back; the switch turns it off, is remembered and is written in a scene', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  let report = null;
+  try {
+    /* The cartoon opacity a viewer's model draws a Cα with (undefined: solid). */
+    const opacity = () => fresh.evaluate(() => { const d = window.__viewerDebug; const model = d.viewer.getModel(); const atom = model && model.selectedAtoms({ atom: 'CA', chain: 'A' })[20]; return atom && atom.style && atom.style.cartoon ? (atom.style.cartoon.opacity === undefined ? 'solid' : atom.style.cartoon.opacity) : 'none'; });
+    await fresh.click('[data-gpv-tab="annotate"]');
+    if (!(await fresh.isChecked('#gpv-focus-seethrough'))) throw new Error('See-through cartoon starts off');
+    if (await opacity() !== 'solid') throw new Error('before Focus the cartoon is ' + await opacity());
+    await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+    const seen = await opacity();
+    if (!(seen > 0 && seen < 1)) throw new Error('the focused cartoon is ' + seen);
+    /* The exports: the PNG's viewer draws the same style; the SVG draws Focus's lines twice as wide as
+       a Polar contacts line. */
+    await fresh.click('[data-gpv-tab="publish"]');
+    /* The export viewer's model is gone once the PNG is written: the cartoon styles set on any model
+       other than the main view's, while it is drawn, are what it drew. */
+    await fresh.evaluate(() => {
+      const main = window.__viewerDebug.viewer.getModel(); const proto = Object.getPrototypeOf(main);
+      window.__u54Styles = []; const setStyle = proto.setStyle;
+      proto.setStyle = function (selection, style, add) { if (this !== main && style && style.cartoon) window.__u54Styles.push(style.cartoon.opacity === undefined ? 'solid' : style.cartoon.opacity); return setStyle.call(this, selection, style, add); };
+      window.__u54Restore = () => { proto.setStyle = setStyle; };
+    });
+    await freshDownload(fresh, '#gpv-image');
+    const exported = await fresh.evaluate(() => { window.__u54Restore(); return [...new Set(window.__u54Styles)]; });
+    if (exported.length !== 1 || exported[0] !== seen) throw new Error('the PNG export viewer drew the cartoon ' + JSON.stringify(exported));
+    /* The interaction lines drawn on the model (rounded ends), not the legend's swatches. */
+    const widths = svg => [...svg.matchAll(/<line [^>]*stroke="(#0284c7|#dc2626|#a21caf)" stroke-width="([\d.]+)" stroke-linecap="round" stroke-dasharray/g)].map(match => Number(match[2]));
+    const focused = widths((await freshDownload(fresh, '#gpv-svg')).toString('utf8'));
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'u54-g5-report.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('U54 G5 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/u54-g5-report.html'); await report.waitForTimeout(2500);
+    const inReport = await report.evaluate(() => { const s = structures[panes[0].index]; const spec = styleSpec(s); return spec.cartoon ? spec.cartoon.opacity : 'no cartoon'; });
+    if (inReport !== seen) throw new Error('the report draws the cartoon at ' + inReport);
+    /* Clear focus, Undo, the switch. */
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.click('#gpv-focus-clear'); await fresh.waitForTimeout(400);
+    if (await opacity() !== 'solid') throw new Error('Clear focus left the cartoon ' + await opacity());
+    await p4Undo(fresh);
+    if (await opacity() !== seen) throw new Error('Undo of Clear focus: ' + await opacity());
+    await fresh.click('#gpv-focus-seethrough'); await fresh.waitForTimeout(400);
+    if (await opacity() !== 'solid') throw new Error('the switch off left the cartoon ' + await opacity());
+    await fresh.click('[data-gpv-tab="publish"]');
+    const scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
+    if (scene.settings.focusSeeThrough !== false) throw new Error('the scene says focusSeeThrough ' + scene.settings.focusSeeThrough);
+    /* A Polar contacts line, for the width it is drawn at. */
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-focus-clear'); await fresh.waitForTimeout(400);
+    await u54Goto(fresh, 'A:35'); await u54OpenCard(fresh);
+    await fresh.click('#gpv-label-editor-polar'); await fresh.waitForTimeout(500);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const plain = widths((await freshDownload(fresh, '#gpv-svg')).toString('utf8'));
+    if (!focused.length || !plain.length || Math.min(...focused) < 1.9 * Math.max(...plain)) throw new Error('SVG line widths: Focus ' + focused.join(',') + ' · Polar contacts ' + plain.join(','));
+    await fresh.reload(); await fresh.waitForTimeout(2500);
+    if (await fresh.isChecked('#gpv-focus-seethrough')) throw new Error('See-through cartoon off was not remembered');
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-focus-seethrough'); await fresh.waitForTimeout(200);
+    console.log('       cartoon opacity ' + seen + ' on screen, in the PNG viewer and the report · SVG Focus lines ' + focused[0] + ' wide, Polar contacts ' + plain[0] + ' · off, remembered, in the scene');
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
 await page.bringToFront();
 /* batch-u54 end */
 

@@ -17,7 +17,12 @@ All notable changes to this project are recorded here.
   the current Focus on or off in one undo step; and the camera zooms onto the group and those partners,
   keeping the orientation (a short glide, a jump under reduced motion; an ion's small site is framed
   whole). The labels, and the values when shown, are placed at that framing clear of one another, of
-  the group's own atoms and of the edge of the view. The card closes and the status says what was drawn.
+  the group's own atoms and of the edge of the view. While the Focus is on, its model's cartoon is
+  drawn see-through (**See-through cartoon**, beside Focus, on to begin with, remembered and written in
+  scenes) and its lines twice as wide as other measurement lines, as cylinders on screen too, so the
+  sticks and lines behind a helix or loop are seen — on screen, in PNG, SVG and PDF, panels, built
+  figures and the report; Clear focus and Undo take both away with the focus. The card closes and the
+  status says what was drawn.
   **Clear focus** removes exactly what Focus added and leaves the camera; a second Focus replaces the
   first. The focus travels in scenes, share links and the kept session, the HTML report draws the site
   sticks, and the exports draw the sticks, labels and lines as they draw any other (the sticks are
@@ -26,7 +31,10 @@ All notable changes to this project are recorded here.
   interaction partners, Clear focus keeps a label of yours, Undo/Redo, a second focus, a round trip
   through a scene, a restored session and a share link, the SVG labels and lines, the report sticks;
   the framing closer than the whole site; values off, the switch, its undo and its memory; no label box
-  over another, over the group or past the edge on the ATP, its Mg and the Mpro inhibitor).
+  over another, over the group or past the edge on the ATP, its Mg and the Mpro inhibitor; the
+  see-through cartoon on screen, in the PNG's viewer and the report, gone with Clear focus and back
+  with Undo, the switch remembered and in the scene; the SVG's Focus lines twice a Polar contacts
+  line's width, `[u54 G5]`).
 
 - **Metals in the card's Contacts list.** A contact that is a metal coordination carries a **metal**
   tag in the metal colour, as an H-bond or salt bridge carries its own, and a ligand's or a residue's

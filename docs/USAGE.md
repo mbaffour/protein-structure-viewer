@@ -476,9 +476,14 @@ range. The well and the button are reached with <kbd>Tab</kbd>.
   ion's, is framed whole;
 - at that framing the labels (and the values, when shown) are placed clear of one another, of the
   group's own atoms and of the edge of the view, each at the nearest free spot, with a leader back to
-  its residue when it had to move far. *Separate labels* afterwards leaves them where they are.
+  its residue when it had to move far. *Separate labels* afterwards leaves them where they are;
+- while the Focus is on, the model's cartoon is drawn see-through and the Focus lines twice as wide as
+  other measurement lines, so the sticks and lines behind the helix or loop in front of the site are
+  seen — on screen and in every export, panel, built figure and the report. Clear focus (or Undo)
+  makes the cartoon solid again.
 
-**Show distances**, beside Focus and Clear focus, writes the value on each line Focus draws. It is off
+**See-through cartoon**, beside Focus, is on to begin with and remembered, and a scene records it; off,
+a Focus leaves the cartoon solid. **Show distances**, beside it, writes the value on each line Focus draws. It is off
 to begin with and remembered; turning it changes the current Focus's lines in one undo step (the values
 placed clear of the labels) and every Focus after. Lines drawn by *Polar contacts* or *Show interactions*
 keep their values whatever it says.

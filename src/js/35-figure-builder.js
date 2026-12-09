@@ -342,7 +342,9 @@
       const points = record.points.map(resolvePoint);
       if (points.some(point => !point)) return;
       const color = measurementColor(record); const dashed = record.dashed !== false;
-      shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
+      /* A Focus line as a dashed cylinder, as thick as on the page at the site's zoom (04d). */
+      if (record.focus) shapes.push({ kind: 'cylinder', start: xyz(points[0]), end: xyz(points[1]), radius: 0.08, color: color || '#e11d48', dashed });
+      else shapes.push({ kind: 'line', start: xyz(points[0]), end: xyz(points[1]), color: color || '#e11d48', dashed });
       if (record.type === 'angle') shapes.push({ kind: 'line', start: xyz(points[1]), end: xyz(points[2]), color: color || '#e11d48', dashed });
       const anchor = measurementAnchor(points, record);
       const position = shiftBy(anchor, record.offset);
@@ -495,6 +497,8 @@
       selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
       /* The focused site's residues (2.54.0, 04d), chain|resi|icode: drawn as sticks as the page draws them. */
       focusSticks: focusReportSticks(entry),
+      /* Its cartoon see-through while focused, as the page draws it (04d). */
+      ...(focusSeeThrough(entry) ? { focusSeeThrough: focusCartoonOpacity } : {}),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -730,6 +734,8 @@ function styleSpec(s) {
     if (colorOf) options = { colorfunc: a => s.fadedChains.includes(a.chain || '') ? mixHex(colorOf(a), paper, 0.72) : colorOf(a) };
   }
   if (rep === 'line') options.linewidth = 2;
+  /* A focused model's cartoon see-through, as on the page, so the site's sticks and lines show (2.54.0). */
+  if (rep === 'cartoon' && Number(s.focusSeeThrough) > 0) options.opacity = Number(s.focusSeeThrough);
   const spec = {}; spec[rep] = options; return spec;
 }
 function drawContacts(s) {

@@ -1219,6 +1219,8 @@
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),
+      /* Annotate → Ligands → See-through cartoon (2.54.0): how a saved Focus draws its model. */
+      focusSeeThrough: root.querySelector('#gpv-focus-seethrough').checked,
       fitScope: root.querySelector('#gpv-fit-scope').value,
       fitRegion: root.querySelector('#gpv-fit-region').value,
       positionCutoff: positionCutoff(),
