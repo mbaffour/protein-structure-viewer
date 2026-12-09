@@ -8425,8 +8425,9 @@ html>body{padding:0}</style>
     const found = focusSiteResidues(entry, site);
     if (!found.own.length) { updateStatus('No atoms of that residue are loaded to focus on'); return false; }
     const name = focusTargetName(entry, site);
-    /* Every interaction type the chemistry offers (29a), found as the card's Polar contacts finds them. */
-    const interactions = residuePolarInteractions(entry, site.chain, site.resi, insertionCodeOf(site));
+    /* Every interaction type the chemistry offers (29a), found as the card's Polar contacts finds them:
+       with the rest of each bound metal's coordination, so an ATP's Mg is seen bridging it to the Asp. */
+    const interactions = polarWithMetalSpheres(residuePolarInteractions(entry, site.chain, site.resi, insertionCodeOf(site)), entry);
     remember('focus');
     if (focusSite || labelRecords.some(label => label.focus) || measurementRecords.some(record => record.focus || record.focusAdopted)) stripFocusRecords();
     focusSite = site;
@@ -8440,7 +8441,8 @@ html>body{padding:0}</style>
     /* The labels: the residues it interacts with, nearest first, or with none the nearest few. */
     const byKey = new Map(found.residues.map(item => [item.key, item]));
     /* Every interaction partner is within the site: the longest, a salt bridge, is 4 Å. */
-    const partners = [...new Set(interactions.map(item => focusKey(item.b)))].map(key => byKey.get(key)).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    /* Both ends: a metal's other partners (the Asp the Mg also binds) are named as well as the metal. */
+    const partners = [...new Set(interactions.flatMap(item => [focusKey(item.a), focusKey(item.b)]))].map(key => byKey.get(key)).filter(Boolean).sort((a, b) => a.distance - b.distance);
     const named = partners.length ? partners : found.residues.slice(0, focusNearestCount);
     const ownAtom = residueAlphaCarbon(entry, site.chain, site.resi, insertionCodeOf(site)) || found.own[0];
     const labels = focusLabelRecords(entry, [ownAtom, ...named]);
