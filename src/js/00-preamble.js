@@ -76,6 +76,8 @@
   let measurementDraft = [];
   let measurementActive = false;
   let annotationRecords = [];
+  /* Arrows, lines, boxes, ellipses, brackets and text drawn with the Draw toolbar (04e). */
+  let drawnShapes = [];
   let interfaceResults = null;
   let annotationDraft = [];
   let annotationActive = false;
@@ -92,7 +94,7 @@
   let busyDepth = 0;
   let restoreMotion = null;
   const listPageSize = 60;
-  const viewerVersion = '2.54.0';
+  const viewerVersion = '2.55.0';
   const preferenceKey = 'protein-structure-viewer:preferences';
   const themeKey = 'protein-structure-viewer:theme';
   const labelColors = getComputedStyle(root);

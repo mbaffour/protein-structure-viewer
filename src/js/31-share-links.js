@@ -352,6 +352,7 @@
       const offset = record.offset && ['x', 'y', 'z'].every(axis => Number.isFinite(Number(record.offset[axis]))) ? { x: Number(record.offset.x), y: Number(record.offset.y), z: Number(record.offset.z) } : { x: 0, y: 0, z: 0 };
       return { id: nextAnnotationId++, type, points, text: String(record.text || ''), color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', size: Math.min(3, Math.max(0.5, Number(record.size) || 1)), dashed: record.dashed === true, corner: screenCorners.includes(record.corner) ? record.corner : 'top-left', offset, distance: Number.isFinite(Number(record.distance)) ? Number(record.distance) : null, dx: Number(record.dx) || 0, dy: Number(record.dy) || 0 };
     }).filter(Boolean);
+    drawnShapes = readSceneDrawings(scene.drawings, byName); drawingsReplaced();
     domainRecords = (scene.domains || []).map(record => {
       const entry = byName.get(record.model) || (record.scope === 'all' ? structures[0] : null);
       if (!entry || !record.name) return null;
@@ -965,8 +966,10 @@
       throw error;
     }
     const uri = target.pngURI();
+    /* The shapes drawn on the figure (04e), read now while the export viewer has this panel's camera. */
+    const drawn = overlays ? drawingExportPrimitives(target, shownIds, dimensions) : [];
     if (restore) applyViewState(restore, { panels: false });
-    return uri;
+    return drawn.length ? paintDrawingsOn(uri, dimensions, drawn) : uri;
   }
 
   function hexLuminance(hex) {

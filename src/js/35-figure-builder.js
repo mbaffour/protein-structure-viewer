@@ -406,7 +406,7 @@
   /* The page around the data — styles, controls, the report's own script — measured once. */
   let reportShellBytes = 0;
   function reportShellSize() {
-    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
+    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), drawingCode: drawingReportCode(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
     return reportShellBytes;
   }
 
@@ -530,6 +530,8 @@
       /* The caution about predictions only when the report holds one, by the methods text's rule (28):
          a crystal structure alone was introduced as a prediction. */
       predicted: chosen.some(reportPredicted),
+      /* The shapes drawn with the Draw toolbar (2.55.0, 04e) and the figure font their text is in. */
+      drawings: drawingReportItems(chosen), drawFont: figureFont(),
       screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0 })),
       /* The figure's key for every colour scheme the report offers, with its text starter (FC4-9,
          FA4-8): the report shows the one for the scheme its own Colors select is on, interaction and
@@ -546,6 +548,8 @@
       residueThemes: JSON.stringify(residueThemeTables()),
       /* The viewer's own ramp, as source, so the report's spectrum is the viewer's to the colour. */
       spectrumRamp: spectrumRampColor.toString(),
+      /* The drawing code the page uses for its own overlay and the SVG export, from its source (04e). */
+      drawingCode: drawingReportCode(),
       residueData: JSON.stringify(residueData ? (() => { const owner = entryById(residueData.entryId); return { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: owner ? owner.name : null, collection: owner ? owner.collection || '' : '', min: dataRange().min, max: dataRange().max, stops: dataScales[residueData.scale] || dataScales.viridis, rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) }; })() : null),
       heteroMode: JSON.stringify(root.querySelector('#gpv-hetero').value),
       title: (provenanceValues().title || 'Protein Model Report').replace(/[<>&]/g, ''),
@@ -659,6 +663,7 @@ const domainRecords=${data.domains};
 const residueDataset=${data.residueData};
 const residueThemes=${data.residueThemes};
 ${data.spectrumRamp}
+${data.drawingCode}
 const initialHetero=${data.heteroMode};
 const el = id => document.getElementById(id);
 const directContexts = typeof OffscreenCanvas !== 'undefined' && !(window.chrome && /Chrom/.test(navigator.userAgent));
@@ -772,6 +777,32 @@ function syncTick() {
   requestAnimationFrame(syncTick);
 }
 requestAnimationFrame(syncTick);
+/* The shapes drawn on the figure, over each panel as the viewer draws them: pinned ones in every
+   panel showing their model (any panel when they are on no atom), fixed ones in the first panel only,
+   as its corner text is. Redrawn when a panel's camera, size or model changes. */
+function paneDrawings(pane) {
+  const list = initial.drawings || [];
+  if (!pane.drawLayer) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'drawn'); svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden';
+    pane.stage.append(svg); pane.drawLayer = svg; pane.drawKey = '';
+  }
+  const view = pane.viewer.getView(); const width = pane.stage.clientWidth, height = pane.stage.clientHeight;
+  const key = view.join(',') + '|' + width + '|' + height + '|' + pane.index + '|' + panes.indexOf(pane);
+  if (key === pane.drawKey) return;
+  pane.drawKey = key;
+  const canvas = pane.stage.querySelector('canvas'); const rect = (canvas || pane.stage).getBoundingClientRect();
+  const project = p => { const s = pane.viewer.modelToScreen(p); return { x: s.x - rect.left - window.scrollX, y: s.y - rect.top - window.scrollY }; };
+  const right = screenAxisInModelSpace(view, { x: 1, y: 0, z: 0 });
+  const perAngstrom = p => { const a = project(p), b = project({ x: p.x + right.x, y: p.y + right.y, z: p.z + right.z }); return Math.hypot(b.x - a.x, b.y - a.y) || 1; };
+  const name = structures[pane.index] ? structures[pane.index].name : null;
+  const frame = { width: rect.width || width, height: rect.height || height };
+  const shown = list.filter(d => (d.fixed ? panes.indexOf(pane) === 0 : !d.models.length || d.models.includes(name)));
+  pane.drawLayer.innerHTML = drawingSvgMarkup(shown.flatMap(d => drawingPrimitives(drawingResolve(d, project, perAngstrom, frame, 12, initial.drawFont || 'Arial, Helvetica, sans-serif'), 1)));
+}
+function drawingsTick() { panes.forEach(paneDrawings); requestAnimationFrame(drawingsTick); }
+if ((initial.drawings || []).length) requestAnimationFrame(drawingsTick);
 function show(pane, preserveView) {
   const oldView = preserveView ? pane.viewer.getView() : null;
   pane.index = ((pane.index % structures.length) + structures.length) % structures.length;
