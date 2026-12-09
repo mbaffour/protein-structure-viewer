@@ -23,7 +23,12 @@
     }
     else if ((match = text.match(/^(-?\d+)$/))) resi = Number(match[1]);
     else if ((match = text.match(/^([A-Za-z]{1,4})(-?\d+)([A-Za-z]?)$/)) && [...chains].some(name => name.toUpperCase() === match[1].toUpperCase())) { chain = match[1]; resi = Number(match[2]); icode = match[3] || null; }
-    if (resi === null) { updateStatus('Type a residue number, optionally with its chain and insertion code: B:45, B45, 45B, 45, or H:100A'); return; }
+    /* A ligand or ion by its name — ATP, MG, LIG_B — when no residue reading took the text or no such
+       residue is there ("PO4" reads as chain PO, residue 4 only where the model has a chain PO). The
+       first copy in chain order is the one gone to; the status names the others. */
+    const ligand = ligandByName(entry, text);
+    if (ligand && (resi === null || !entry.atoms.some(atom => atom.resi === resi && (!chain || (atom.chain || '') === chain || (atom.chain || '').toUpperCase() === chain.toUpperCase())))) { goToLigand(entry, ligand); return; }
+    if (resi === null) { updateStatus('Type a residue number, optionally with its chain and insertion code: B:45, B45, 45B, 45, or H:100A — or a ligand by name, such as ATP'); return; }
     if (chain && !chains.has(chain)) chain = [...chains].find(name => name.toUpperCase() === chain.toUpperCase()) ?? chain;
     let candidates = entry.atoms.filter(atom => atom.resi === resi && (!chain || (atom.chain || '') === chain));
     if (icode !== null) candidates = candidates.filter(atom => insertionCodeOf(atom) === icode || insertionCodeOf(atom) === icode.toUpperCase());
@@ -46,5 +51,23 @@
     viewer.zoomTo(selection); viewer.render(); syncViewsFrom(viewer);
     sequenceHover = { entryId: entry.id, chain: atom.chain || '', resi, icode: insertionCodeOf(atom) }; renderSequenceSoon();
     if (!measuring) updateStatus(residueText(entry, atom));
+    /* A ligand or ion gone to opens its card, which has its Colour and Focus — unless a mode took the
+       pick (Measure to…, measuring, drawing). */
+    if (atom.hetflag && !isWater(atom) && !measuring && !measurementActive && !annotationActive) openLabelEditorForResidue(entry, atom);
+  }
+
+  /* The ligand groups of a model named `text` (case aside), first in chain order; null when none. */
+  function ligandByName(entry, text) {
+    const name = String(text || '').trim().toUpperCase();
+    if (!name || !/^[A-Z0-9_]{1,8}$/.test(name)) return null;
+    const groups = ligandGroups(entry).filter(group => group.resn === name).sort((a, b) => compareChains(a.chain, b.chain) || a.resi - b.resi);
+    return groups.length ? groups : null;
+  }
+
+  function goToLigand(entry, groups) {
+    const group = groups[0];
+    const where = (group.chain ? group.chain + ':' : '') + residueNumber(group);
+    goToResidue(where);
+    if (groups.length > 1) updateStatus(group.resn + ' ' + where + ' · ' + groups.length + ' copies in ' + displayName(entry) + ': ' + groups.map(item => item.chain + ':' + residueNumber(item)).join(', ') + ' — type one of them to go to it');
   }
 

@@ -105,6 +105,27 @@
     return Number(atom.b) || 0;
   }
 
+  /* A ligand's or ion's atoms: the hetero group at this chain, number and insertion code (water is
+     never one), hydrogens left out. Empty for a polymer residue. */
+  function heteroGroupAtoms(entry, atom) {
+    if (!atom || !atom.hetflag) return [];
+    const chain = atom.chain || ''; const code = insertionCodeOf(atom);
+    return entry.atoms.filter(item => item.hetflag && (item.chain || '') === chain && item.resi === atom.resi && insertionCodeOf(item) === code && String(item.resn || '') === String(atom.resn || '') && String(item.elem || '').toUpperCase() !== 'H');
+  }
+
+  /* What the card, the marker, the hover readout and the Annotate readout say a residue's confidence
+     is: "pLDDT 94.8" from the residue's confidence atom (residueConfidence), or for a ligand of several
+     atoms "mean pLDDT 87.3", the mean over its atoms — AlphaFold 3 gives each ligand atom its own, and
+     the card's facts line and its head read different atoms of one ligand. '' for a model with no
+     confidence scores. residueConfidence itself keeps a ligand atom's own value: the interaction rows
+     and their CSV are per atom. */
+  function residueConfidenceText(entry, atom) {
+    if (!entry || !entry.scores.length || !atom || !Number.isFinite(Number(atom.b))) return '';
+    const group = heteroGroupAtoms(entry, atom);
+    if (group.length > 1) return 'mean pLDDT ' + mean(group.map(item => Number(item.b) || 0)).toFixed(1);
+    return 'pLDDT ' + residueConfidence(entry, atom).toFixed(1);
+  }
+
   /* How an experimental structure says what it is: mmCIF _exptl.method or PDB EXPDTA. A crystal
      structure opened from disk has B-factors in the pLDDT column, as a fetched one does; predictions
      either say nothing or say THEORETICAL MODEL. */

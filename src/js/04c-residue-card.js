@@ -39,16 +39,40 @@
      atom — so the card, the marker and a measurement read the same atom whichever atom of the
      residue the click happened to land nearest. With an insertion code ('' for none) it is that
      residue's atom — 100A's, not 100's; with null, as the contacts rows call it, any residue numbered
-     resi. */
+     resi. A ligand or ion — a group of hetero atoms alone — stands for itself by its centre atom
+     (ligandCentreAtom): its first atom was an arbitrary end of it, and the card's measure choice read
+     "CHA–CHA" for a haem. */
   function residueAlphaCarbon(entry, chain, resi, icode = null) {
-    let found = null;
+    let found = null; const own = [];
     for (const atom of entry.atoms) {
       if ((atom.chain || '') !== (chain || '') || atom.resi !== resi) continue;
       if (icode !== null && insertionCodeOf(atom) !== icode) continue;
       if (atom.atom === 'CA' && !atom.hetflag) return atom;
+      own.push(atom);
       if (!found || (atom.atom === 'P' && found.atom !== 'P')) found = atom;
     }
+    if (found && own.every(atom => atom.hetflag)) return ligandCentreAtom(own) || found;
     return found;
+  }
+
+  /* The heavy atom of a ligand nearest the centroid of its heavy atoms — the atom a measurement from
+     the ligand starts at, its marker sits on and its label is anchored to; the first such atom in file
+     order on a tie, so the answer depends on the file alone. An ion is its own atom. */
+  function ligandCentreAtom(atoms) {
+    const heavy = atoms.filter(atom => atomElement(atom) !== 'H' && atomElement(atom) !== 'D');
+    if (!heavy.length) return null;
+    const centre = heavy.reduce((sum, atom) => ({ x: sum.x + atom.x / heavy.length, y: sum.y + atom.y / heavy.length, z: sum.z + atom.z / heavy.length }), { x: 0, y: 0, z: 0 });
+    let best = null; let bestDistance = Infinity;
+    heavy.forEach(atom => { const d2 = squaredDistance(atom, centre); if (d2 < bestDistance - 1e-9) { bestDistance = d2; best = atom; } });
+    return best;
+  }
+
+  /* How the card names the atom its distances start from: "Cα–Cα" between amino acids, "P–P" between
+     nucleotides, "centre atom C14" for a ligand of several atoms, the ion's own atom for an ion. */
+  function cardReachWords(entry, atom) {
+    const word = atomWord(atom);
+    if (atom.hetflag) return heteroGroupAtoms(entry, atom).length > 1 ? 'centre atom ' + word : word;
+    return word === 'Cα' ? 'Cα–Cα' : word + '–' + word;
   }
 
   /* Whether this model's secondary structure says anything. 3Dmol assigns `ss` from HELIX/SHEET
@@ -64,7 +88,8 @@
 
   const secondaryStructureWords = { h: 'α-helix', s: 'β-strand', c: 'loop' };
   function secondaryStructureWord(entry, atom) {
-    if (!atom || !entryHasSecondaryStructure(entry)) return '';
+    /* A ligand or ion has no secondary structure; 3Dmol gives its atoms 'c', which read "loop". */
+    if (!atom || atom.hetflag || !entryHasSecondaryStructure(entry)) return '';
     return secondaryStructureWords[atom.ss] || '';
   }
 
@@ -77,7 +102,8 @@
     const parts = [];
     /* The residue's confidence atom — its Cα, a nucleotide's C1′ — as Composition, the FASTA and the
        profile read it, not the P the card stands a nucleotide by (J3-2). */
-    if (entry.scores.length && Number.isFinite(Number(atom.b))) parts.push('pLDDT ' + residueConfidence(entry, atom).toFixed(1));
+    const confidence = residueConfidenceText(entry, atom);
+    if (confidence) parts.push(confidence);
     const ss = secondaryStructureWord(entry, atom);
     if (ss) parts.push(ss);
     const near = entry.model ? nearbyResidues({ entry, mode: 'residue', residue: { chain: atom.chain || '', resi: atom.resi, icode: insertionCodeOf(atom) } }) : null;
@@ -107,12 +133,26 @@
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
     polar.title = 'Draw this residue’s hydrogen bonds (blue) and salt bridges (red) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
-    /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
-       Colour residues row of one residue, one undo step. */
+    /* Colour: this residue drawn in the well's colour over the colour scheme — a Colour residues row of
+       one residue, one undo step — and Uncolour once it is. The well starts at Annotate's Highlight
+       colour; while the residue is coloured it shows that colour, and changing it recolours the row in
+       place, one undo step per change, as a row's own well does. */
     const paint = document.createElement('button');
     paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
-    paint.title = 'Draw this residue in the Annotate tab’s Highlight colour, over the colour scheme (a Colour residues selection)';
+    paint.title = 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
     paint.addEventListener('click', colourResidueFromCard);
+    const paintColor = document.createElement('input');
+    paintColor.type = 'color'; paintColor.className = 'form-control form-control-color'; paintColor.id = 'gpv-label-editor-paint-color';
+    paintColor.title = 'The colour Colour draws this residue in; while it is coloured, a new colour here recolours it';
+    paintColor.setAttribute('aria-label', 'Colour for this residue');
+    paintColor.addEventListener('input', () => recolourResidueFromCard(paintColor));
+    paintColor.addEventListener('change', () => { delete paintColor.dataset.remembered; renderSelectionList(); refreshCardPaint(); });
+    /* Focus (2.54.0): zoom to the residue's site, its side chains as sticks, its residues labelled and
+       its interactions drawn, in one undo step (focusOnResidue). */
+    const focus = document.createElement('button');
+    focus.type = 'button'; focus.className = 'btn btn-ghost'; focus.id = 'gpv-label-editor-focus'; focus.textContent = 'Focus';
+    focus.title = 'Zoom to this residue and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step; Clear focus or Undo takes it back';
+    focus.addEventListener('click', focusFromCard);
     const atoms = document.createElement('label');
     atoms.className = 'gpv-residue-card-atoms text-small'; atoms.id = 'gpv-label-editor-measure-atoms-wrap';
     atoms.title = 'What Measure to…, M, a click on a contact and Measure all join: the two residues’ Cα atoms, or their closest pair of heavy atoms. Remembered for next time; the contact and distance map always measures Cα–Cα';
@@ -123,7 +163,7 @@
     select.addEventListener('change', () => setMeasureAtoms(select.value));
     atoms.append('Measure ', select);
     const list = residueContactsElement();
-    return { facts, measure, contacts, distances, polar, paint, atoms, list };
+    return { facts, measure, contacts, distances, polar, paint, paintColor, focus, atoms, list };
   }
 
   /* The contacts list: three actions over a scrolling list of rows, each row a button so the list
@@ -158,7 +198,7 @@
   function fillResidueCard(host, target, residueLine) {
     resetResidueContacts(true);
     const facts = host.querySelector('#gpv-residue-card-facts');
-    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
+    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-paint-color', '#gpv-label-editor-focus', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
     const entry = residueLine && !textWithoutResidue(target) ? entryById(target.entryId) : null;
     if (!entry || !target.atom) { facts.hidden = true; facts.textContent = ''; own.forEach(item => { item.hidden = true; }); return; }
     const chain = target.atom.chain || '';
@@ -181,9 +221,14 @@
     own.forEach(item => { item.hidden = false; });
     const select = host.querySelector('#gpv-label-editor-measure-atoms');
     if (select.value !== measureAtoms) select.value = measureAtoms;
-    /* A nucleotide stands for itself by its P: its card says P–P, never Cα–Cα. */
-    const representative = atomWord(atom);
-    select.options[0].textContent = representative === 'Cα' ? 'Cα–Cα' : representative + '–' + representative;
+    /* A nucleotide stands for itself by its P: its card says P–P, never Cα–Cα; a ligand by its centre
+       atom, named. The buttons' tooltips name the same atoms. */
+    const reach = cardReachWords(entry, atom);
+    select.options[0].textContent = reach;
+    host.dataset.reach = reach;
+    host.querySelector('#gpv-label-editor-contacts').title = 'List the residues in contact with this one — the residues counted on the line above — nearest first, with the closest atoms and the ' + (atom.hetflag ? 'distance from the ' + reach : reach + ' distance');
+    host.querySelector('#gpv-label-editor-distances').title = 'Download the distance from this ' + (atom.hetflag ? 'ligand' : 'residue') + ' to every residue of its model — ' + (atom.hetflag ? 'from its ' + reach : reach) + ' and closest heavy atoms — nearest first';
+    fillCardPaint(host, entry, atom);
     refreshMeasureToButton();
   }
 
@@ -207,24 +252,93 @@
     const button = labelEditorHost && labelEditorHost.querySelector('#gpv-label-editor-measure');
     if (!button || button.hidden) return;
     const blocker = measureToBlocker();
-    const title = blocker || 'Measure the ' + (measureAtoms === 'closest' ? 'closest heavy-atom' : 'Cα–Cα') + ' distance from this residue to the next residue you click (M)';
+    const reach = labelEditorHost.dataset.reach || 'Cα–Cα';
+    const ligand = !/–/.test(reach);
+    const title = blocker || (measureAtoms === 'closest' ? 'Measure the closest heavy-atom distance from this ' + (ligand ? 'ligand' : 'residue') : ligand ? 'Measure the distance from this ligand’s ' + reach : 'Measure the ' + reach + ' distance from this residue') + ' to the next residue you click (M)';
     if (button.disabled !== Boolean(blocker)) button.disabled = Boolean(blocker);
     if (button.title !== title) button.title = title;
   }
 
+  /* The card's residue as a Colour residues row would name it — { chain, residues, icodes? } — and
+     the paint rows of its model that take it in: `exact`, a row of this residue alone, and `covering`,
+     the row whose colour it is drawn in now (the later row wins, as paintLookup decides). */
+  function cardPaintState(entry, atom) {
+    const chain = atom.chain || ''; const code = insertionCodeOf(atom);
+    const made = { chain, ...selectionResidues([atom]) };
+    const takes = record => record.action === 'paint' && record.entryId === entry.id && (!record.chain || record.chain === chain) && record.residues.some((resi, index) => resi === atom.resi && (!Array.isArray(record.icodes) || (record.icodes[index] || '') === code));
+    const rows = selectionRecords.filter(takes);
+    const key = selectionResidueKeys(made).join();
+    const exact = rows.filter(record => (record.chain || '') === chain && selectionResidueKeys(record).join() === key).pop() || null;
+    return { made, exact, covering: rows[rows.length - 1] || null };
+  }
+
+  /* The well and the button follow the residue's paint: its colour and Uncolour while it is coloured,
+     the Highlight colour and Colour while it is not. */
+  function fillCardPaint(host, entry, atom) {
+    const { covering } = cardPaintState(entry, atom);
+    const well = host.querySelector('#gpv-label-editor-paint-color');
+    /* An uncoloured residue keeps a colour picked for it in the well until the card moves on, so the
+       next press of Colour uses it; otherwise the well shows the residue's colour or the Highlight colour. */
+    const chosen = !covering && well.dataset.chosen === cardPaintKey(entry, atom);
+    if (!chosen) delete well.dataset.chosen;
+    const wanted = covering ? covering.color : root.querySelector('#gpv-selection-color').value;
+    if (well.value !== wanted && !well.dataset.remembered && !chosen) well.value = wanted;
+    const button = host.querySelector('#gpv-label-editor-paint');
+    button.textContent = covering ? 'Uncolour' : 'Colour';
+    button.title = covering ? 'Take this residue’s own colour away (the colour scheme shows again)' : 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
+  }
+
+  function cardPaintKey(entry, atom) { return entry.id + '|' + (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom); }
+
+  function refreshCardPaint() {
+    const picked = cardResidue(); if (!picked || !labelEditorHost) return;
+    fillCardPaint(labelEditorHost, picked.entry, picked.atom);
+  }
+
+  /* A ligand's row is named by the ligand in the key ("ATP C:1"); a residue's by its residues, as
+     every row is by default. */
+  function cardPaintName(atom) {
+    return atom.hetflag ? (atom.resn || 'LIG') + ' ' + (atom.chain ? atom.chain + ':' : '') + residueNumber(atom) : '';
+  }
+
   function colourResidueFromCard() {
-    const editor = labelEditor;
-    if (!editor || textWithoutResidue(editor) || !editor.atom) return;
-    const entry = entryById(editor.entryId);
-    if (!entry) { updateStatus('That residue’s model is no longer loaded'); return; }
-    const atom = editor.atom; const color = root.querySelector('#gpv-selection-color').value;
-    const made = { chain: atom.chain || '', ...selectionResidues([atom]) };
+    const picked = cardResidue();
+    if (!picked) { if (labelEditor && !textWithoutResidue(labelEditor)) updateStatus('That residue’s model is no longer loaded'); return; }
+    const { entry, atom } = picked;
     const words = residueName(atom, 'prose');
-    if (!newHighlightRecords(entry.id, [made], color, 'paint').length) { updateStatus(words + ' is already coloured ' + colourName(color)); return; }
+    const state = cardPaintState(entry, atom);
+    if (state.exact) {
+      remember('uncolour residue');
+      selectionRecords = selectionRecords.filter(record => record !== state.exact);
+      renderSelectionList(); applyStyle(); refreshCardPaint();
+      updateStatus('Uncoloured ' + words + (cardPaintState(entry, atom).covering ? ' · it is still coloured by the row ' + selectionDefaultName(cardPaintState(entry, atom).covering) : '') + ' · one undo step');
+      return;
+    }
+    if (state.covering) {
+      updateStatus(words + ' is coloured as part of the row ' + (state.covering.name || selectionDefaultName(state.covering)) + ' — remove or recolour that row in Annotate → Selections; a new colour in the well here colours this residue alone');
+      return;
+    }
+    const color = labelEditorHost.querySelector('#gpv-label-editor-paint-color').value;
     remember('colour residue');
-    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'paint', color });
-    renderSelectionList(); applyStyle();
-    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Annotate → Selections to rename, recolour or remove it');
+    const name = cardPaintName(atom);
+    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...state.made, action: 'paint', color, ...(name ? { name } : {}) });
+    renderSelectionList(); applyStyle(); refreshCardPaint();
+    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Uncolour takes it away · Annotate → Selections to rename it');
+  }
+
+  /* The well changed: a coloured residue's own row takes the colour in place; a residue coloured only
+     as part of a longer row gets a row of its own over it (the later row wins); an uncoloured one keeps
+     the colour for the next press of Colour. The undo step is taken on the first input of a drag. */
+  function recolourResidueFromCard(well) {
+    const picked = cardResidue(); if (!picked) return;
+    const { entry, atom } = picked;
+    const state = cardPaintState(entry, atom);
+    if (!state.covering) { well.dataset.chosen = cardPaintKey(entry, atom); return; }
+    if (!well.dataset.remembered) { remember('residue colour'); well.dataset.remembered = '1'; }
+    if (state.exact) state.exact.color = well.value;
+    else { const name = cardPaintName(atom); selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...state.made, action: 'paint', color: well.value, ...(name ? { name } : {}) }); }
+    applyStyle();
+    updateStatus(residueName(atom, 'prose') + ' coloured ' + colourName(well.value));
   }
 
   function measureToFromCard() {
@@ -445,8 +559,8 @@
     if (labelRecords.some(label => label.key === key)) return null;
     const atom = residueAlphaCarbon(entry, picked.chain, picked.resi, insertionCodeOf(picked)) || picked;
     /* The marker names the residue, not an atom: its confidence atom's pLDDT, as the card says (J3-2). */
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + residueConfidence(entry, atom).toFixed(1) : '';
-    return { text: labelEditorDefaultText(atom) + confidence, style: residueMarkerStyle(atom) };
+    const confidence = residueConfidenceText(entry, atom);
+    return { text: labelEditorDefaultText(atom) + (confidence ? ' · ' + confidence : ''), style: residueMarkerStyle(atom) };
   }
 
   function residueMarkerStyle(atom) {
@@ -551,7 +665,7 @@
     if (!entry || !entry.model) return null;
     const chain = editor.atom.chain || '';
     const atom = residueAlphaCarbon(entry, chain, editor.atom.resi, insertionCodeOf(editor.atom)) || editor.atom;
-    return { entry, chain, resi: editor.atom.resi, icode: insertionCodeOf(editor.atom), name: labelEditorDefaultText(atom) };
+    return { entry, atom, chain, resi: editor.atom.resi, icode: insertionCodeOf(editor.atom), name: labelEditorDefaultText(atom) };
   }
 
   /* The card's count and its contacts list use Annotate → Within (Å). A new cutoff is a new answer,

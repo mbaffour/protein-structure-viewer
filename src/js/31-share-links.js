@@ -239,7 +239,7 @@
     /* A restore replaces every record, so it is one undo step: ⌘Z puts back the labels, measurements,
        selections and views it replaced. Before 2.52.0 it emptied the history instead, and the work it
        wrote over was gone. A page with nothing to lose (a share link opening) takes no step. */
-    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length) {
+    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0)) {
       remember('scene restore');
       /* The step also holds the display the scene is about to replace — colour scheme, representation,
          background, projection, title, model colours, camera — so ⌘Z gives back the page as it looked,
@@ -288,7 +288,7 @@
       const icode = sceneInsertionCode(label);
       const atom = entry.atoms.find(item => sameResidue(item, label.chain, label.resi, icode) && (item.atom === label.atom || item.atom === 'CA'));
       if (!atom) return null;
-      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
+      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
     }).filter(Boolean);
     /* A compared position carries its insertion code as `icode`, the way the scene wrote it: without
        it 100A would be restored onto 100, a different residue in an antibody-numbered model. */
@@ -334,8 +334,14 @@
         if (!measurementColourChanged(made)) delete made.color;
         polarRelease(made);
       }
+      /* What Focus added, so Clear focus takes it away after a reopen (2.54.0). */
+      if (record.focus === true) made.focus = true;
+      if (record.focusAdopted === true && made.interaction) made.focusAdopted = true;
       return made;
     }).filter(Boolean);
+    /* The focused residue, on the model of that name, or none. */
+    const focusModel = scene.focus && byName.get(scene.focus.model);
+    focusSite = focusModel && Number.isFinite(Number(scene.focus.resi)) ? { entryId: focusModel.id, chain: String(scene.focus.chain || '').slice(0, 8), resi: Number(scene.focus.resi), ...(sceneInsertionCode(scene.focus) ? { icode: sceneInsertionCode(scene.focus) } : {}) } : null;
     annotationRecords = (scene.annotations || []).map(record => {
       const type = record.type === 'screen' || annotationTools[record.type] ? record.type : null;
       if (!type) return null;
