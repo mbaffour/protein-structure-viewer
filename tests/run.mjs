@@ -6029,7 +6029,9 @@ await step('[x4 FA4-7 I1] No hydrogen bond or salt bridge under 2.2 Å; phosphot
     /* 2.54.0 adds metal_element as the last column (blank but for a metal coordination). */
     if (csv[0] !== 'model,chain_a,resi_a,resn_a,atom_a,chain_b,resi_b,resn_b,atom_b,type,distance_angstrom,donor,by_element,plddt_a,plddt_b,pae_ab,metal_element') throw new Error('header: ' + csv[0]);
     const rows = csv.slice(1).map(csvCells);
-    if (rows.some(cells => Number(cells[10]) < 2.2)) throw new Error('the CSV carries a pair under 2.2 Å');
+    /* The 2.2 Å floor is the hydrogen bonds' and salt bridges'; a metal coordination (2.54.0) starts at
+       1.5 Å, and this model's Mg E sits 1.62 Å from ATP O2G. */
+    if (rows.some(cells => cells[9] !== 'metal coordination' && Number(cells[10]) < 2.2)) throw new Error('the CSV carries a pair under 2.2 Å');
     const atp = rows.find(cells => cells[5] === 'C' && cells[8] === 'O1A');
     if (!atp || atp[9] !== 'salt bridge' || !/^\d+\.\d\d$/.test(atp[13]) || !/^\d+\.\d\d$/.test(atp[14]) || !/^\d+\.\d\d$/.test(atp[15])) throw new Error('Lys35–ATP row: ' + JSON.stringify(atp));
   } finally { await aurka.close(); }

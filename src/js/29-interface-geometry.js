@@ -165,7 +165,7 @@
       highlight.addEventListener('click', () => highlightInterface(row));
       /* Highlight stays the row's first button (the suite presses it as the first). */
       const show = document.createElement('button'); show.className = 'btn btn-ghost'; show.type = 'button'; show.textContent = 'Show interactions';
-      show.title = 'Draw this pair’s hydrogen bonds (blue), salt bridges (red) and metal coordination (violet) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
+      show.title = 'Draw this pair’s hydrogen bonds (blue), salt bridges (red) and metal coordination (purple) as dashed lines with their side chains, and the backbone atoms that take part, as sticks, in one undo step';
       show.disabled = !row.polar || !row.polar.length;
       show.addEventListener('click', () => showInterfaceInteractions(row));
       const hide = document.createElement('button'); hide.className = 'btn btn-ghost'; hide.type = 'button'; hide.textContent = 'Hide interactions';
@@ -273,7 +273,7 @@
     return Boolean(box && box.checked);
   }
 
-  /* Metal coordination (2.54.0) is violet: apart from the blue and red, and from the crimson of a
+  /* Metal coordination (2.54.0) is purple (#7c3aed, a violet that colourName calls purple): apart from the blue and red, and from the crimson of a
      plain distance. Every list, legend and sentence gives the types in the order hbond, salt, metal. */
   function polarTypeColor(type) {
     return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : type === 'metal' ? '#7c3aed' : null;
@@ -725,7 +725,7 @@
 
   /* The figure legend's sentence (28): "Dashed lines: 12 hydrogen bonds (blue) and 3 salt bridges
      (red), by geometry (…)", in the colours and line the records are drawn in now; with metal
-     coordination drawn, "… and 4 metal coordination bonds (violet)" and its distances. */
+     coordination drawn, "… and 4 metal coordination bonds (purple)" and its distances. */
   function polarLegendSentence(shownIds) {
     const records = measurementRecords.filter(record => record.interaction && measurementDrawnIn(record, shownIds));
     if (!records.length) return '';
