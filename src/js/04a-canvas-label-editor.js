@@ -60,8 +60,8 @@
     return resolved && resolved.kind === 'measurement' ? resolved.record : null;
   }
 
-  /* A 2 px ring in the interface accent. A plain-text label has no box to ring, so it is given a
-     transparent one — the border alone shows, and the text keeps its look. */
+  /* A 2 px ring in the interface accent. Outlined and plain text have no box to ring, so they are given
+     a transparent one — the border alone shows, and the text keeps its look, halo included. */
   function activeLabelStyle(style) {
     const ring = { ...style, borderColor: themeColor('--primary', '#339cff'), borderOpacity: 1, borderThickness: 2 };
     if (!style.showBackground) { ring.showBackground = true; ring.backgroundOpacity = 0; }
@@ -122,7 +122,15 @@
     const residue = document.createElement('span'); residue.className = 'gpv-label-editor-residue text-small';
     const close = document.createElement('button'); close.type = 'button'; close.className = 'btn btn-ghost gpv-label-editor-close';
     close.textContent = '×'; close.title = 'Close (Esc)'; close.setAttribute('aria-label', 'Close the editor');
-    head.append(residue, close);
+    /* Box (2.55.0): whether this text sits on its paper. It shows what the figure's Label style gives
+       until it is switched; a switch is this text's own (`box`, 03 recordLabelStyle), one undo step. */
+    const box = document.createElement('label'); box.className = 'form-check gpv-check text-small gpv-label-editor-box';
+    box.title = 'On: this text sits on a box of the figure’s paper. Off: the letters alone, outlined in the paper colour (plain when Label style is Plain text). Overrides Annotate → Label style for this text only';
+    const boxInput = document.createElement('input'); boxInput.type = 'checkbox'; boxInput.className = 'form-check-input'; boxInput.id = 'gpv-label-editor-box';
+    const boxText = document.createElement('span'); boxText.className = 'form-check-label'; boxText.textContent = 'Box';
+    box.append(boxInput, boxText);
+    boxInput.addEventListener('change', () => setLabelEditorBox(boxInput.checked));
+    head.append(residue, box, close);
     const input = document.createElement('input');
     input.id = 'gpv-label-editor-text'; input.className = 'form-control'; input.type = 'text'; input.maxLength = 120;
     input.autocomplete = 'off'; input.setAttribute('aria-label', 'Label text');
@@ -235,6 +243,7 @@
     host.setAttribute('aria-label', measuring ? 'Text for the measurement ' + residueLine : residueLine ? 'Label for ' + residueLine : 'Edit annotation text');
     fillResidueCard(host, target, residueLine);
     fillMeasurementEditor(host, measuring ? labelEditorRecord() : null);
+    refreshLabelEditorBox();
     const commit = host.querySelector('#gpv-label-editor-commit');
     commit.textContent = target.kind === 'new' ? 'Label' : 'Update';
     host.querySelector('#gpv-label-editor-remove').hidden = target.kind !== 'label' && !measuring;
@@ -360,6 +369,8 @@
       root.querySelector('#gpv-label-text').value = text;
       addOrEditLabel();
       const record = labelRecords.find(label => label.key === editor.key);
+      /* A Box switched before the label existed is the new label's own, in the same undo step. */
+      if (record && typeof editor.box === 'boolean') record.box = editor.box;
       closeLabelEditor(true);
       if (record) setActiveText('label', record);
       updateStatus('Label added at ' + locationText(editor.atom.chain, residueNumber(editor.atom)) + ' · arrow keys move it, Esc lets go');
@@ -418,6 +429,28 @@
     clearActiveText(false);
     renderLabelList(); rebuildOverlays();
     updateStatus('Label removed');
+  }
+
+  /* The Box switch shows how the text in the editor is drawn: its own `box`, else the figure's style.
+     A label not yet made keeps its switch on the editor until Label commits it. */
+  function refreshLabelEditorBox() {
+    const editor = labelEditor; const input = labelEditorHost && labelEditorHost.querySelector('#gpv-label-editor-box');
+    if (!editor || !input) return;
+    const record = editor.kind === 'new' ? null : labelEditorRecord();
+    input.checked = recordLabelStyle(editor.kind === 'new' ? editor.box : record ? record.box : undefined) === 'boxed';
+  }
+
+  function setLabelEditorBox(on) {
+    const editor = labelEditor; if (!editor) return;
+    const unboxed = recordLabelStyle(false) === 'plain' ? 'plain text' : 'outlined text';
+    if (editor.kind === 'new') { editor.box = on; updateStatus('The label will be ' + (on ? 'boxed' : unboxed) + ' · Label or Enter adds it'); return; }
+    const record = labelEditorRecord(); if (!record) return;
+    const kind = editor.kind === 'annotation' ? 'annotation' : editor.kind;
+    remember(kind === 'measurement' ? 'measurement box' : kind === 'label' ? 'label box' : 'annotation box');
+    record.box = on;
+    rebuildOverlays();
+    const noun = canvasTextNoun(kind);
+    updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (kind === 'measurement' ? ' text' : '') + (on ? ' boxed' : ' drawn as ' + unboxed) + ' · Undo puts it back');
   }
 
   /* Anything that changes what is on screen underneath the editor or the active text — another

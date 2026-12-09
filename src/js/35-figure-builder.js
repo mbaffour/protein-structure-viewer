@@ -355,7 +355,7 @@
       const words = record.interaction && !String(record.text || '').trim() ? (record.showValue === false ? '' : polarTypeName(record.interaction, 'short') + ' · ' + measurementText(record)) : measurementLabelText(record);
       /* A moved label keeps a thin leader back to what it measures, as on screen. */
       if (leaderLength(anchor, position) > leaderMinimum) shapes.push({ kind: 'line', start: xyz(anchor), end: xyz(position), color: color || '#e11d48', dashed: false, width: 1 });
-      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1 });
+      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen' || !record.points.every(point => point.entryId === entry.id)) return;
@@ -368,10 +368,10 @@
         const anchor = calloutAnchor(points[0], record);
         shapes.push({ kind: 'cylinder', start: xyz(points[0]), end: xyz(anchor), radius: 0.08 * record.size, color: record.color, dashed: record.dashed });
         shapes.push({ kind: 'sphere', center: xyz(points[0]), radius: 0.45 * record.size, color: record.color, alpha: 1 });
-        shapes.push({ kind: 'label', position: xyz(anchor), text: record.text || pointName(record.points[0]), color: record.color, size: record.size });
+        shapes.push({ kind: 'label', position: xyz(anchor), text: record.text || pointName(record.points[0]), color: record.color, size: record.size, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
         return;
       }
-      if (record.text) shapes.push({ kind: 'label', position: xyz(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), text: record.text, color: record.color, size: record.size });
+      if (record.text) shapes.push({ kind: 'label', position: xyz(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), text: record.text, color: record.color, size: record.size, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
     });
     return shapes;
   }
@@ -403,10 +403,11 @@
     const timing = typeof performance !== 'undefined' && performance.getEntriesByType ? performance.getEntriesByType('resource').find(item => /3Dmol[^/]*\.js/i.test(item.name) && item.decodedBodySize > 0) : null;
     return timing ? timing.decodedBodySize : 513564;
   }
+  function reportTextHaloSource() { return textHaloWidth.toString() + '\n' + textHaloSpec.toString(); }
   /* The page around the data — styles, controls, the report's own script — measured once. */
   let reportShellBytes = 0;
   function reportShellSize() {
-    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
+    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), textHalo: reportTextHaloSource(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
     return reportShellBytes;
   }
 
@@ -503,7 +504,7 @@
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
       shapes: reportShapes(entry),
-      labels: labelRecords.filter(label => label.entryId === entry.id).map(label => ({ text: label.text, chain: label.chain, resi: label.resi, ...(insertionCodeOf(label) ? { icode: insertionCodeOf(label) } : {}), atom: label.atom, ...labelPosition(label), color: label.color || null, size: label.size || 12 })),
+      labels: labelRecords.filter(label => label.entryId === entry.id).map(label => ({ text: label.text, chain: label.chain, resi: label.resi, ...(insertionCodeOf(label) ? { icode: insertionCodeOf(label) } : {}), atom: label.atom, ...labelPosition(label), color: label.color || null, size: label.size || 12, ...(typeof label.box === 'boolean' ? { box: label.box } : {}) })),
       ...reportAtomNotes(entry)
     }));
     const chosenNames = new Set(chosen.map(entry => entry.name));
@@ -530,7 +531,7 @@
       /* The caution about predictions only when the report holds one, by the methods text's rule (28):
          a crystal structure alone was introduced as a prediction. */
       predicted: chosen.some(reportPredicted),
-      screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0 })),
+      screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) })),
       /* The figure's key for every colour scheme the report offers, with its text starter (FC4-9,
          FA4-8): the report shows the one for the scheme its own Colors select is on, interaction and
          distance lines included. */
@@ -546,6 +547,8 @@
       residueThemes: JSON.stringify(residueThemeTables()),
       /* The viewer's own ramp, as source, so the report's spectrum is the viewer's to the colour. */
       spectrumRamp: spectrumRampColor.toString(),
+      /* The viewer's outlined-text halo (03), as source, so the report draws it as the page does. */
+      textHalo: reportTextHaloSource(),
       residueData: JSON.stringify(residueData ? (() => { const owner = entryById(residueData.entryId); return { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: owner ? owner.name : null, collection: owner ? owner.collection || '' : '', min: dataRange().min, max: dataRange().max, stops: dataScales[residueData.scale] || dataScales.viridis, rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) }; })() : null),
       heteroMode: JSON.stringify(root.querySelector('#gpv-hetero').value),
       title: (provenanceValues().title || 'Protein Model Report').replace(/[<>&]/g, ''),
@@ -659,6 +662,7 @@ const domainRecords=${data.domains};
 const residueDataset=${data.residueData};
 const residueThemes=${data.residueThemes};
 ${data.spectrumRamp}
+${data.textHalo}
 const initialHetero=${data.heteroMode};
 const el = id => document.getElementById(id);
 const directContexts = typeof OffscreenCanvas !== 'undefined' && !(window.chrome && /Chrom/.test(navigator.userAgent));
@@ -699,6 +703,18 @@ function mixHex(color, target, amount) {
 }
 function luminance(hex) { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 1; const [r, g, b] = [0, 2, 4].map(o => parseInt(m[1].slice(o, o + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
 function paperColor() { const bg = backgroundFor(el('background').value); return bg.alpha === 0 ? '#ffffff' : bg.color; }
+/* A label as the viewer draws it (2.55.0): the figure's Label style, or the label's own Box switch —
+   true boxed, false outlined (plain under Plain text). Boxed on white card, plain the letters alone,
+   outlined the letters with a halo in the paper colour (textHaloSpec, the viewer's own source); the
+   default ink turns light on a dark paper so it reads on its halo. */
+function addReportLabel(viewer, text, spec, box) {
+  const figure = ['boxed', 'outlined', 'plain'].includes(initial.labelStyle) ? initial.labelStyle : 'boxed';
+  const style = typeof box === 'boolean' ? (box ? 'boxed' : figure === 'plain' ? 'plain' : 'outlined') : figure;
+  if (style === 'boxed') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 1, showBackground: true });
+  if (style === 'plain') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 0, showBackground: false });
+  const halo = paperColor(); const dark = luminance(halo) < 0.45;
+  return viewer.addLabel(text, textHaloSpec(text, { ...spec, fontColor: dark && spec.fontColor === '#111827' ? '#f8fafc' : spec.fontColor, backgroundColor: halo, borderThickness: 0, showBackground: false, halo }));
+}
 /* Silhouette outline and depth cueing as set in the viewer when the report was made. */
 function applyViewStyle(v) {
   if (!v || typeof v.setViewStyle !== 'function') return;
@@ -800,17 +816,17 @@ function show(pane, preserveView) {
   styleFocusSticks(m, s);
   styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
-  (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
+  (s.labels || []).forEach(l => addReportLabel(pane.viewer, l.text, { position: { x: l.x, y: l.y, z: l.z }, fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', fontSize: l.size || 12, inFront: true }, l.box));
   (s.shapes || []).forEach(sh => {
     if (sh.kind === 'arrow') pane.viewer.addArrow({ start: sh.start, end: sh.end, radius: sh.radius, radiusRatio: 2.2, mid: 0.72, color: sh.color });
     else if (sh.kind === 'cylinder') pane.viewer.addCylinder({ start: sh.start, end: sh.end, radius: sh.radius, color: sh.color, dashed: !!sh.dashed, fromCap: 1, toCap: 1 });
     else if (sh.kind === 'line') pane.viewer.addLine({ start: sh.start, end: sh.end, color: sh.color, dashed: !!sh.dashed, linewidth: sh.width || 2 });
     else if (sh.kind === 'sphere') pane.viewer.addSphere({ center: sh.center, radius: sh.radius, color: sh.color, alpha: sh.alpha === undefined ? 1 : sh.alpha });
-    else if (sh.kind === 'label') pane.viewer.addLabel(sh.text, { position: sh.position, backgroundColor: '#fff', fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    else if (sh.kind === 'label') addReportLabel(pane.viewer, sh.text, { position: sh.position, fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 }, sh.box);
   });
   if (panes.indexOf(pane) === 0) (initial.screenText || []).forEach(t => {
     const w = pane.stage.clientWidth || 800, h = pane.stage.clientHeight || 480, margin = 16, right = t.corner.endsWith('right'), bottom = t.corner.startsWith('bottom');
-    pane.viewer.addLabel(t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), backgroundColor: '#fff', fontColor: t.color, borderColor: t.color, borderThickness: 1, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    addReportLabel(pane.viewer, t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), fontColor: t.color, borderColor: t.color, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 }, t.box);
   });
   if (oldView) pane.viewer.setView(oldView); else pane.viewer.zoomTo();
   pane.viewer.render();

@@ -42,10 +42,11 @@
      that paper, its border the label's own colour, and no box at all in Plain text. The SVG took its
      text colour from the interface theme and its box from the figure, so in the dark theme every
      uncoloured label and measurement was white on a white box, and it boxed every label whatever the
-     style. `color` is the record's own colour, or nothing for the default. */
-  function svgLabelLook(color) {
-    const style = labelStyle(null, { color });
-    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false };
+     style. `color` is the record's own colour, or nothing for the default; `box` the record's own Box
+     switch (03 recordLabelStyle). Outlined text carries its halo colour. */
+  function svgLabelLook(color, box) {
+    const style = labelStyle(null, { color, box });
+    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false, halo: style.halo || null };
   }
 
   function svgLabel(position, text, fontSize, look, anchor = 'middle') {
@@ -54,7 +55,12 @@
     const x = anchor === 'start' ? position.x : anchor === 'end' ? position.x - width : position.x - width / 2;
     const y = position.y - height / 2;
     return '<g>' + (look.boxed ? '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(width) + '" height="' + f(height) + '" rx="' + f(fontSize * 0.3) + '" fill="' + look.paper + '" fill-opacity="0.88" stroke="' + look.border + '" stroke-width="1"/>' : '')
-      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '">' + svgEscape(text) + '</text></g>';
+      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '"'
+      /* Outlined text: one text element, stroked in the paper colour under its fill (paint-order), so
+         the halo is the PNG's — the same width rule (03 textHaloWidth) — and the words stay one
+         editable string. */
+      + (look.halo ? ' stroke="' + look.halo + '" stroke-width="' + f(textHaloWidth(fontSize)) + '" stroke-linejoin="round" paint-order="stroke"' : '')
+      + '>' + svgEscape(text) + '</text></g>';
   }
 
   /* The same rows legendMetrics hands the canvas drawer, so a PNG and an SVG of one figure wrap
@@ -91,7 +97,7 @@
     const right = record.corner.endsWith('right'); const bottom = record.corner.startsWith('bottom');
     const x = Math.max(0, Math.min(dimensions.width, (right ? dimensions.width - margin : margin) + (record.dx || 0) * scale));
     const y = Math.max(0, Math.min(dimensions.height, (bottom ? dimensions.height - margin : margin) + (record.dy || 0) * scale)) + (bottom ? -fontSize * 0.8 : fontSize * 0.8);
-    return svgLabel({ x, y }, record.text, fontSize, svgLabelLook(record.color), right ? 'end' : 'start');
+    return svgLabel({ x, y }, record.text, fontSize, svgLabelLook(record.color, record.box), right ? 'end' : 'start');
   }
 
   function overlaySvg(target, shownIds, dimensions, includeScreenText) {
@@ -105,7 +111,7 @@
       const anchor = labelAnchor(label, byId);
       const position = (placement && placement.get(label)) || shiftBy(anchor, label.offset);
       if (leaderLength(anchor, position) > leaderMinimum) parts.push(svgLine(project(anchor), project(position), label.color || leaderColor(true), Math.max(1, scale), false));
-      parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color)));
+      parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color, label.box)));
     });
     measurementRecords.forEach(record => {
       /* Drawn here exactly when the PNG draws it (04 measurementDrawnIn): no end on a hidden chain. */
@@ -129,7 +135,7 @@
          projected ends, which a perspective camera puts a fraction of a pixel from the projected
          midpoint. */
       const at = placed || labelOffsetLength(record) ? project(position) : record.type === 'angle' ? screen[1] : { x: (screen[0].x + screen[1].x) / 2, y: (screen[0].y + screen[1].y) / 2 };
-      parts.push(svgLabel(at, words, 12 * scale, svgLabelLook(measurementColor(record))));
+      parts.push(svgLabel(at, words, 12 * scale, svgLabelLook(measurementColor(record), record.box)));
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen') { if (includeScreenText) parts.push(svgScreenText(record, dimensions, scale)); return; }
@@ -143,10 +149,10 @@
         const anchor = project(calloutAnchor(points[0], record));
         parts.push(svgLine(screen[0], anchor, record.color, Math.max(1, stroke / 2), record.dashed));
         parts.push('<circle cx="' + f(screen[0].x) + '" cy="' + f(screen[0].y) + '" r="' + f(pixelRadius(target, project, points[0], 0.45 * record.size)) + '" fill="' + record.color + '"/>');
-        parts.push(svgLabel(anchor, record.text || pointName(record.points[0]), fontSize, svgLabelLook(record.color)));
+        parts.push(svgLabel(anchor, record.text || pointName(record.points[0]), fontSize, svgLabelLook(record.color, record.box)));
         return;
       }
-      if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color)));
+      if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color, record.box)));
     });
     return parts.join('\n');
   }

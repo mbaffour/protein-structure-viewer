@@ -18,7 +18,7 @@
   }
 
   function annotationLabelStyle(position, record, scale = 1) {
-    return { ...labelStyle(position), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
+    return { ...labelStyle(position, { box: record.box }), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
   }
 
   function modelCentroid(entry) {
