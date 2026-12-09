@@ -12019,13 +12019,17 @@ html>body{padding:0}</style>
     return Boolean(box && box.checked);
   }
 
+  /* Metal coordination (2.54.0) is violet: apart from the blue and red, and from the crimson of a
+     plain distance. Every list, legend and sentence gives the types in the order hbond, salt, metal. */
   function polarTypeColor(type) {
-    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : null;
+    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : type === 'metal' ? '#7c3aed' : null;
   }
 
   function polarTypeName(type, form = 'legend') {
-    if (form === 'short') return type === 'hbond' ? 'H-bond' : type === 'salt' ? 'Salt bridge' : '';
-    return type === 'hbond' ? 'Hydrogen bond' : type === 'salt' ? 'Salt bridge' : '';
+    if (form === 'short') return type === 'hbond' ? 'H-bond' : type === 'salt' ? 'Salt bridge' : type === 'metal' ? 'Metal' : '';
+    /* The words a sentence uses: "a hydrogen bond", "3 salt bridges". */
+    if (form === 'words') return type === 'hbond' ? 'hydrogen bond' : type === 'salt' ? 'salt bridge' : type === 'metal' ? 'metal coordination bond' : '';
+    return type === 'hbond' ? 'Hydrogen bond' : type === 'salt' ? 'Salt bridge' : type === 'metal' ? 'Metal coordination' : '';
   }
 
   /* The interactions of every analysed chain pair, from the chains' own atoms (water already out). */
@@ -12114,7 +12118,7 @@ html>body{padding:0}</style>
      pair) is not asked: that is how a list is made, not what a line is. A model whose atoms are not read
      yet cannot be asked: true. */
   function polarRecordHolds(points, type) {
-    if (points.length !== 2 || points[0].entryId !== points[1].entryId || (type !== 'hbond' && type !== 'salt')) return false;
+    if (points.length !== 2 || points[0].entryId !== points[1].entryId || !['hbond', 'salt', 'metal'].includes(type)) return false;
     const entry = entryById(points[0].entryId);
     if (!entry || !entry.atoms || !entry.atoms.length) return true;
     let held = polarRecordHolds.cache;
@@ -12125,6 +12129,12 @@ html>body{padding:0}</style>
     const { context } = held;
     const [a, b] = points.map(point => held.byKey.get(polarAtomKey(point)));
     if (!a || !b || polarResidueKey(a) === polarResidueKey(b)) return false;
+    /* A metal coordination: one end a metal, the other an N, O or S, within the metal's distance. */
+    if (type === 'metal') {
+      const [metal, partner] = polarMetalCutoff(a, context) ? [a, b] : [b, a];
+      const cutoff = polarMetalCutoff(metal, context); const d2 = squaredDistance(a, b);
+      return Boolean(cutoff) && polarMetalPartners.has(atomElement(partner)) && d2 <= cutoff * cutoff && d2 >= polarMetalMinimum * polarMetalMinimum;
+    }
     const roleA = polarRole(a, context); const roleB = polarRole(b, context);
     const d2 = squaredDistance(a, b);
     if (!roleA || !roleB || d2 < polarMinimumDistance * polarMinimumDistance) return false;
@@ -12504,25 +12514,32 @@ html>body{padding:0}</style>
   /* The debug hook's view (validate.mjs, validate-experimental.mjs, the suite): the hydrogen bonds and
      salt bridges between two chains of a model — within one chain when the two are the same — as rows
      [chainA, resiA, atomA, chainB, resiB, atomB, distance], the shape tests/reference.py writes, with
-     the insertion codes and the by-element flag beside them. Water out, histidine as the option says
-     unless `histidineCharged` is given. */
-  function debugPolarInteractions(entryId, chainA, chainB, histidineCharged = null) {
+     the insertion codes, the by-element flag and the donors of those beside them; and apart, the metal
+     coordination (2.54.0) in the same row shape with the two residue names after it. Water out unless
+     `options.water` (the curated metal sites of 1ATP and 1CA2 include waters), histidine as the option
+     says unless `histidineCharged` is given. */
+  function debugPolarInteractions(entryId, chainA, chainB, histidineCharged = null, options = {}) {
     const entry = debugEntry(entryId); if (!entry) return null;
-    const context = polarModel(entry, histidineCharged === null ? polarHistidineCharged() : histidineCharged);
+    const charged = histidineCharged === null ? polarHistidineCharged() : histidineCharged;
+    const context = options && options.water ? polarContext(entry.atoms, { histidineCharged: charged, water: true }) : polarModel(entry, charged);
     const side = chain => context.all.filter(atom => (atom.chain || '') === (chain || ''));
     const atomsA = side(chainA); const atomsB = (chainA || '') === (chainB || '') ? atomsA : side(chainB);
-    const list = polarInteractions(atomsA, atomsB, { context });
+    const all = polarInteractions(atomsA, atomsB, { context });
+    const list = all.filter(item => item.type !== 'metal');
     const row = item => [item.a.chain || '', item.a.resi, item.a.atom || '', item.b.chain || '', item.b.resi, item.b.atom || '', item.distance];
     return {
       hbonds: list.filter(item => item.type === 'hbond').map(row), salt_bridges: list.filter(item => item.type === 'salt').map(row),
       icodes: list.map(item => [insertionCodeOf(item.a), insertionCodeOf(item.b)]), byElement: list.filter(item => item.byElement).length,
-      donors: list.map(item => (item.donor === item.a ? 'a' : item.donor === item.b ? 'b' : 'either'))
+      donors: list.map(item => (item.donor === item.a ? 'a' : item.donor === item.b ? 'b' : 'either')),
+      metal: all.filter(item => item.type === 'metal').map(item => [...row(item), item.a.resn || '', item.b.resn || ''])
     };
   }
 
   root.querySelector('#gpv-interface-polar-csv').addEventListener('click', downloadInteractionsCsv);
   root.querySelector('#gpv-interface-histidine').addEventListener('change', polarHistidineChanged);
-  /* ---------- Polar interactions: hydrogen bonds and salt bridges (2.53.0) ----------
+  /* ---------- Polar interactions: hydrogen bonds and salt bridges (2.53.0), metal coordination (2.54.0) ----------
+     Metal coordination and how a ligand's N and O take their part are set out where they are worked
+     out (polarMetalCutoffs, polarLigandRole).
      The chemistry only — tables, roles and the search — with no page and no records, so the
      Interfaces table (29), the residue card (04c), the debug hook and a test harness all ask the same
      functions. Heavy atoms only: most structures and every prediction carry no hydrogens, so the
@@ -12540,8 +12557,9 @@ html>body{padding:0}</style>
      and its C-terminal O and OXT anions unless the end is capped (bonded to another residue); a
      nucleotide's free 3′ or 5′ hydroxyl donates as well as accepts, and every free phosphate O
      (OP1, OP2, a 5′ phosphate's OP3) is an anion. So is every phosphate O of a phosphorylated amino
-     acid — TPO, SEP, PTR, by atom name (polarPhosphoSide) — and, in a residue read by element (a
-     ligand), an O bonded to one heavy atom only, a P: ATP's O1A–O3G, not its bridging O3A or O3B.
+     acid — TPO, SEP, PTR, by atom name (polarPhosphoSide) — and, in a ligand, an O bonded to one
+     heavy atom only, a P: ATP's O1A–O3G, not its bridging O3A or O3B; and a ligand carboxylate's two O
+     (polarLigandRole).
      Two atoms closer than 2.2 Å (polarMinimumDistance) are neither: no hydrogen bond or salt bridge is
      that short, and such a pair is a clash or a missing ion between them (an AlphaFold 3 ATP O2B
      1.95 Å from an Asp OD2 whose Mg was not placed).
@@ -12599,6 +12617,30 @@ html>body{padding:0}</style>
   /* Every free phosphate oxygen, a 5′-terminal phosphate's OP3 among them. */
   const polarPhosphateAnions = ['OP1', 'OP2', 'OP3', 'O1P', 'O2P', 'O3P'];
 
+  /* ---------- Metal coordination (2.54.0) ----------
+     A metal atom and an N, O or S of another residue within that metal's coordination distance. The
+     cutoffs are the distances a metal's ligand atoms are found at in well-refined structures plus
+     about 0.5 Å, so a predicted or lower-resolution site is still found but the next shell is not:
+     Harding (2006) Acta Cryst. D62, 678–682, gives target metal–O distances of about 2.1 Å for Mg, Mn,
+     Fe, Co, Ni, Cu and Zn (metal–N of His 2.0–2.2 Å, metal–S of Cys 2.2–2.4 Å), 2.4 Å for Ca and Na
+     and 2.8 Å for K; MESPEUS (Hsin et al. (2008) Bioinformatics 24, 2934–2935) finds metal sites the
+     same way, by element-specific distance. Cd, Hg, Sr, Ba and Li are set from the same kind of
+     survey (Cd–O 2.3, Hg–S 2.4, Sr–O 2.6, Ba–O 2.8, Li–O 2.0 Å). Mg at 2.6 Å and Mn at 2.7 Å leave out
+     the second-shell phosphate O an ATP's metal sits beside without binding (1ATP Mn–O3B 3.0 Å). Any
+     other metal counts when it is an ion on its own (a residue of one heavy atom: W, Pt, Au …), at
+     polarMetalOtherCutoff. A metal inside a larger ligand (haem's Fe) counts as well, but not with the
+     atoms of its own residue: haem's Fe–NA…ND are the ligand's own bonds. Below polarMetalMinimum a
+     pair is a clash, not a bond; real metal–ligand bonds start at about 1.8 Å (1ATP Mn–water 1.85 Å),
+     and an AlphaFold 3 Mg placed 1.6 Å from an ATP O is still drawn — the line shows where the model
+     put it. Water is a partner only where the search includes water (never on screen: the viewer
+     does not draw water). */
+  const polarMetalCutoffs = { MG: 2.6, MN: 2.7, FE: 2.7, CO: 2.7, NI: 2.7, CU: 2.7, ZN: 2.7, CA: 3.0, NA: 3.0, K: 3.2, CD: 2.9, HG: 3.0, SR: 3.1, BA: 3.3, LI: 2.5 };
+  const polarMetalOtherCutoff = 3.0;
+  const polarMetalMinimum = 1.5;
+  /* The elements that are not metals: a one-atom residue of any other element (W, PT, AU …) is a metal ion. */
+  const polarNonMetals = new Set(['H', 'D', 'HE', 'B', 'C', 'N', 'O', 'F', 'NE', 'SI', 'P', 'S', 'CL', 'AR', 'AS', 'SE', 'BR', 'KR', 'TE', 'I', 'XE', 'X']);
+  const polarMetalPartners = new Set(['N', 'O', 'S']);
+
   /* An atom's name with the older '*' for a prime written as one, so O2* and O2′ are the same atom. */
   function polarAtomName(atom) {
     return String(atom.atom || '').replace(/\*/g, "'");
@@ -12650,7 +12692,7 @@ html>body{padding:0}</style>
       if (!firstOfChain.has(chain)) firstOfChain.set(chain, key);
       lastOfChain.set(chain, key);
     });
-    const context = { all, own: new Set(all), residues, grid: spatialGrid(all, 2), nTermini: new Set(), cTermini: new Set(), histidineCharged: Boolean(options.histidineCharged), water: Boolean(options.water), antecedentCache: new Map(), roleCache: new Map() };
+    const context = { all, own: new Set(all), residues, grid: spatialGrid(all, 2), nTermini: new Set(), cTermini: new Set(), histidineCharged: Boolean(options.histidineCharged), water: Boolean(options.water), antecedentCache: new Map(), roleCache: new Map(), metalCache: new Map() };
     const named = (key, name) => residues.get(key).find(atom => polarAtomName(atom) === name);
     const linkedOut = atom => Boolean(atom) && polarAntecedents(atom, context).some(other => polarResidueKey(other) !== polarResidueKey(atom));
     firstOfChain.forEach(key => { const n = named(key, 'N'); if (n && !linkedOut(n)) context.nTermini.add(n); });
@@ -12670,9 +12712,11 @@ html>body{padding:0}</style>
   }
 
   /* An N or O atom's part: { donor, acceptor, cation, anion, byElement }, or null when it takes none
-     (any other element, PRO's N, a nucleotide's glycosidic N). A residue whose chemistry is not in the
-     tables — a ligand, a modified residue — takes every N and O as both donor and acceptor, and says
-     so (byElement), so no chemistry is assumed. */
+     (any other element, PRO's N, a nucleotide's glycosidic N). A modified residue bonded into its
+     chain (hetflag cleared, 03b) whose chemistry is not in the tables takes every N and O as both
+     donor and acceptor, as in 2.53.0. A ligand (a HETATM residue: HEM, ATP, AlphaFold 3's LIG_B) takes
+     its part from its bonding (polarLigandRole). Either way byElement says the part was not read from
+     the name tables. */
   function polarRole(atom, context) {
     if (context.roleCache.has(atom)) return context.roleCache.get(atom);
     const element = atomElement(atom);
@@ -12702,11 +12746,12 @@ html>body{padding:0}</style>
         if (name === "O3'" && !polarAntecedents(atom, context).some(other => polarAtomName(other) === 'P' && polarResidueKey(other) !== polarResidueKey(atom))) code = 'B';
         if (name === "O5'" && !(context.residues.get(polarResidueKey(atom)) || []).some(other => polarAtomName(other) === 'P')) code = 'B';
         if (code) { made = role(code); made.anion = polarPhosphateAnions.includes(name); }
-      } else {
-        /* By element. A phosphate's O bonded to nothing but its P is an anion: a free phosphate O. */
+      } else if (!atom.hetflag) {
+        /* A modified residue bonded into its chain: by element, both ways. A phosphate's O bonded to
+           nothing but its P is an anion: a free phosphate O. */
         const bonded = element === 'O' ? polarAntecedents(atom, context) : [];
         made = { donor: true, acceptor: true, cation: false, anion: bonded.length === 1 && atomElement(bonded[0]) === 'P', byElement: true };
-      }
+      } else made = polarLigandRole(atom, element, context);
       /* The chain's ends, whatever the residue: its N-terminal N is a donor and a cation (PRO's too),
          its C-terminal O and OXT acceptors and anions. */
       if (context.nTermini.has(atom)) { made = made || role('D'); made.donor = true; made.cation = true; }
@@ -12733,6 +12778,129 @@ html>body{padding:0}</style>
     return found;
   }
 
+  /* A ligand's N or O, its part from the heavy atoms bonded to it (polarAntecedents) and their bond
+     lengths — no hydrogens are read, so where hydrogens decide it the rule says so. Until 2.54.0 every
+     ligand N and O was taken as donor and acceptor both, and two acceptors were called a hydrogen bond:
+     haem's pyrrole N to the iron's histidine (2HHB), an ATP phosphate O to an Asp carboxylate O
+     (AlphaFold 3 Aurora A). The rules, in order:
+     - an N or O within its metal's coordination distance of a metal of its own residue gives its lone
+       pair to the metal and carries no H: no part (haem's NA–ND, bonded to its Fe at 2.0 Å, beyond the
+       1.9 Å bond rule). A metal ion of another residue does not take the part away: a phosphate O
+       bound to a Mg still accepts and is still an anion;
+     - an N with three or more heavy neighbours (a tertiary amine or amide N, a ring N bonded to three)
+       has no H and no free lone pair worth counting: no part;
+     - a nitrile N (one carbon neighbour, the C≡N at most 1.20 Å or the N–C–X line within 20° of
+       straight — an AlphaFold 3 nitrile can be 1.24 Å long) has no H: acceptor only;
+     - an O bonded to two heavy atoms (ether, ester, ring O, a phosphate's bridging O) has no H:
+       acceptor only;
+     - an O whose one neighbour is a P or S (a phosphate, sulphate or sulphonyl O) is acceptor only; a
+       phosphate's is an anion too, as before;
+     - an O whose one neighbour is at most 1.30 Å away is double-bonded (carbonyl, nitro, N-oxide) or
+       half of a carboxylate: acceptor only, and an anion when its carbon holds a second such O — a
+       carboxylate. A C–OH is 1.36–1.43 Å, a C=O 1.21–1.25 Å, a carboxylate's two O 1.25–1.27 Å;
+     - an O whose one neighbour is further than 1.30 Å is a hydroxyl: donor and acceptor;
+     - an N with one or two heavy neighbours and an O with none: donor and acceptor, since NH and N
+       (an amide NH or an imine N, a pyrrole-like or a pyridine-like ring N) cannot be told apart
+       without hydrogens.
+     A pair is a hydrogen bond only when one side can donate (polarInteractions), so two acceptors are
+     never one. byElement stays true: the part was inferred, not read from a table. */
+  function polarLigandRole(atom, element, context) {
+    const role = (donor, acceptor, anion = false) => ({ donor, acceptor, cation: false, anion, byElement: true });
+    if (polarOwnMetalBound(atom, context)) return null;
+    const bonded = polarAntecedents(atom, context); const length = other => Math.sqrt(squaredDistance(atom, other));
+    if (element === 'N') {
+      if (bonded.length >= 3) return null;
+      if (bonded.length === 1 && polarNitrile(atom, bonded[0], context)) return role(false, true);
+      return role(true, true);
+    }
+    if (bonded.length >= 2) return role(false, true);
+    if (!bonded.length) return role(true, true);
+    const other = bonded[0]; const otherElement = atomElement(other);
+    if (otherElement === 'P' || otherElement === 'S') return role(false, true, otherElement === 'P');
+    if (length(other) > 1.30) return role(true, true);
+    /* A carboxylate: the carbon's other short, singly bonded O. */
+    const partner = otherElement === 'C' && polarAntecedents(other, context).some(item => item !== atom && atomElement(item) === 'O' && polarAntecedents(item, context).length === 1 && Math.sqrt(squaredDistance(item, other)) <= 1.30);
+    return role(false, true, partner);
+  }
+
+  /* A nitrile N: its one neighbour a carbon, the bond triple-short or the N–C–X line straight. */
+  function polarNitrile(atom, carbon, context) {
+    if (atomElement(carbon) !== 'C') return false;
+    if (squaredDistance(atom, carbon) <= 1.20 * 1.20) return true;
+    const beyond = polarAntecedents(carbon, context).filter(item => item !== atom);
+    if (beyond.length !== 1) return false;
+    const u = ['x', 'y', 'z'].map(axis => atom[axis] - carbon[axis]); const v = ['x', 'y', 'z'].map(axis => beyond[0][axis] - carbon[axis]);
+    const cosine = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / Math.sqrt((u[0] ** 2 + u[1] ** 2 + u[2] ** 2) * (v[0] ** 2 + v[1] ** 2 + v[2] ** 2));
+    return cosine <= Math.cos(160 * Math.PI / 180);
+  }
+
+  /* An atom's metal coordination cutoff (Å) when it is a metal, else null: a listed metal element in
+     any residue, or any other metal standing alone as an ion (a residue of one heavy atom). */
+  function polarMetalCutoff(atom, context) {
+    if (context.metalCache.has(atom)) return context.metalCache.get(atom);
+    const element = atomElement(atom);
+    let cutoff = polarMetalCutoffs[element] || null;
+    if (!cutoff && !polarNonMetals.has(element) && !isWater(atom) && (context.residues.get(polarResidueKey(atom)) || []).length === 1) cutoff = polarMetalOtherCutoff;
+    context.metalCache.set(atom, cutoff);
+    return cutoff;
+  }
+
+  /* Whether an atom is within coordination distance of a metal of its own residue (haem's N and Fe). */
+  function polarOwnMetalBound(atom, context) {
+    return (context.residues.get(polarResidueKey(atom)) || []).some(other => {
+      const cutoff = other !== atom && polarMetalCutoff(other, context);
+      return Boolean(cutoff) && squaredDistance(atom, other) <= cutoff * cutoff;
+    });
+  }
+
+  /* Every metal coordination between the atoms of `sideA` and those of `sideB` (the context's own
+     atoms; the same array for one set): a metal on one side, an N, O or S of another residue on the
+     other, polarMetalMinimum to the metal's cutoff apart. Every pair is kept — a metal binds both O of
+     one Asp (1ATP Mn351–Asp184 OD1 and OD2) — so there is no one-per-residue-pair rule as for salt
+     bridges. a from sideA, b from sideB; `donor` is the atom that gives the lone pair (the N, O or S),
+     `acceptor` the metal. */
+  function polarMetalInteractions(sideA, sideB, same, context) {
+    const metals = side => side.filter(atom => polarMetalCutoff(atom, context));
+    const partners = side => side.filter(atom => polarMetalPartners.has(atomElement(atom)));
+    const found = [];
+    const search = (metalSide, partnerSide, metalFirst) => {
+      const list = partners(partnerSide); if (!list.length) return;
+      const grid = spatialGrid(list, 3.5);
+      metals(metalSide).forEach(metal => {
+        const cutoff = polarMetalCutoff(metal, context); const key = polarResidueKey(metal);
+        grid.near(metal).forEach(index => {
+          const partner = list[index];
+          if (polarResidueKey(partner) === key) return;
+          const d2 = squaredDistance(metal, partner);
+          if (d2 > cutoff * cutoff || d2 < polarMetalMinimum * polarMetalMinimum) return;
+          found.push({ type: 'metal', a: metalFirst ? metal : partner, b: metalFirst ? partner : metal, distance: Math.sqrt(d2), byElement: false, donor: partner, acceptor: metal });
+        });
+      });
+    };
+    search(sideA, sideB, true);
+    if (!same) search(sideB, sideA, false);
+    return found;
+  }
+
+  /* A residue's interactions (`list`, from polarInteractions over it and its neighbourhood) with the
+     rest of the coordination of every metal ion it binds: the card's Polar contacts on an ATP draws
+     its Mg's lines to the Asp and Asn as well, so the figure shows the metal bridging them. Each added
+     line has the metal as `b`, as a line from the residue to an ion has. A metal of the residue's own
+     (haem's Fe) is searched already. */
+  function polarWithMetalSpheres(list, entry) {
+    const context = polarModel(entry);
+    const known = new Set(list.map(item => polarPairKey(item.a, item.b)));
+    const metals = [...new Set(list.filter(item => item.type === 'metal').map(item => item.acceptor))].filter(metal => !list.some(item => item.a === metal));
+    const added = [];
+    metals.forEach(metal => {
+      polarMetalInteractions([metal], polarNear([metal], context).filter(atom => context.own.has(atom)), false, context).forEach(item => {
+        const key = polarPairKey(item.a, item.b); if (known.has(key)) return;
+        known.add(key); added.push({ ...item, a: item.b, b: item.a });
+      });
+    });
+    return list.concat(added);
+  }
+
   /* Whether every antecedent of `atom` makes an angle of at least 90° with `other` at `atom`. */
   function polarAnglesOpen(atom, other, context) {
     return polarAntecedents(atom, context).every(before => (before.x - atom.x) * (other.x - atom.x) + (before.y - atom.y) * (other.y - atom.y) + (before.z - atom.z) * (other.z - atom.z) <= 0);
@@ -12753,11 +12921,12 @@ html>body{padding:0}</style>
     return context.all.filter(atom => atom.x >= low[0] && atom.x <= high[0] && atom.y >= low[1] && atom.y <= high[1] && atom.z >= low[2] && atom.z <= high[2]);
   }
 
-  /* Every hydrogen bond and salt bridge between the atoms of `atomsA` and those of `atomsB` (the same
-     array for the interactions within one set, each pair once): [{ type: 'hbond'|'salt', a, b,
-     distance, byElement, donor, acceptor }], a from atomsA and b from atomsB. For a hydrogen bond
-     `donor` and `acceptor` are the two atoms when the tables decide which is which, null when either
-     could be; for a salt bridge they are the cationic N and the anionic O. Options: `context`
+  /* Every hydrogen bond, salt bridge and metal coordination between the atoms of `atomsA` and those of
+     `atomsB` (the same array for the interactions within one set, each pair once): [{ type:
+     'hbond'|'salt'|'metal', a, b, distance, byElement, donor, acceptor }], a from atomsA and b from
+     atomsB. For a hydrogen bond `donor` and `acceptor` are the two atoms when the roles decide which
+     is which, null when either could be; for a salt bridge they are the cationic N and the anionic O;
+     for a metal coordination the N, O or S and the metal. Options: `context`
      (polarContext over the whole model; built from atomsA and atomsB when left out),
      `histidineCharged`, `water`. Sorted by the residues of a, then those of b, then distance. */
   function polarInteractions(atomsA, atomsB, options = {}) {
@@ -12797,16 +12966,21 @@ html>body{padding:0}</style>
     });
     /* A salt-bridged pair's charged N–O pairs are the salt bridge, not hydrogen bonds beside it. */
     const kept = hbonds.filter(found => !(found.charged && salts.has(found.pairKey))).map(found => found.item);
+    /* Metal coordination (2.54.0), from every atom of the two sets the context knows — not only those
+       with a hydrogen-bond part: a metal has none, nor does a haem N, and an S can coordinate. */
+    const own = atoms => atoms.filter(atom => context.own.has(atom));
+    const ownA = own(atomsA);
+    const metals = polarMetalInteractions(ownA, same ? ownA : own(atomsB), same, context);
     const code = atom => insertionCodeOf(atom);
     const order = (x, y) => compareChains(x.a.chain || '', y.a.chain || '') || x.a.resi - y.a.resi || (code(x.a) < code(y.a) ? -1 : code(x.a) > code(y.a) ? 1 : 0)
       || compareChains(x.b.chain || '', y.b.chain || '') || x.b.resi - y.b.resi || (code(x.b) < code(y.b) ? -1 : code(x.b) > code(y.b) ? 1 : 0) || x.distance - y.distance;
-    return [...kept, ...salts.values()].sort(order);
+    return [...kept, ...salts.values(), ...metals].sort(order);
   }
 
-  /* Hydrogen bonds and salt bridges in a list of interactions. */
+  /* Hydrogen bonds, salt bridges and metal coordination in a list of interactions. */
   function polarCounts(list) {
-    const hbonds = list.filter(item => item.type === 'hbond').length;
-    return { hbonds, salts: list.length - hbonds };
+    const count = type => list.filter(item => item.type === type).length;
+    return { hbonds: count('hbond'), salts: count('salt'), metals: count('metal') };
   }
 
   /* The context over a model's atoms, cached on the atoms array and the histidine option it was
@@ -12819,12 +12993,19 @@ html>body{padding:0}</style>
     return entry.polarCache.context;
   }
 
-  /* "12 hydrogen bonds and 3 salt bridges", "1 hydrogen bond", "no hydrogen bonds or salt bridges". */
+  /* "12 hydrogen bonds and 3 salt bridges", "1 hydrogen bond", "4 hydrogen bonds, 1 salt bridge and 3
+     metal coordination bonds", "no hydrogen bonds, salt bridges or metal coordination". */
   function polarCountText(counts) {
     const parts = [];
     if (counts.hbonds) parts.push(counts.hbonds + ' hydrogen bond' + (counts.hbonds === 1 ? '' : 's'));
     if (counts.salts) parts.push(counts.salts + ' salt bridge' + (counts.salts === 1 ? '' : 's'));
-    return parts.length ? parts.join(' and ') : 'no hydrogen bonds or salt bridges';
+    if (counts.metals) parts.push(counts.metals + ' metal coordination bond' + (counts.metals === 1 ? '' : 's'));
+    return parts.length ? polarJoin(parts) : 'no hydrogen bonds, salt bridges or metal coordination';
+  }
+
+  /* "a", "a and b", "a, b and c". */
+  function polarJoin(parts) {
+    return parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join(' and ');
   }
   /* ---------- Synchronized multi-view ---------- */
 

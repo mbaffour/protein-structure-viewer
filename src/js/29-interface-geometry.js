@@ -272,13 +272,17 @@
     return Boolean(box && box.checked);
   }
 
+  /* Metal coordination (2.54.0) is violet: apart from the blue and red, and from the crimson of a
+     plain distance. Every list, legend and sentence gives the types in the order hbond, salt, metal. */
   function polarTypeColor(type) {
-    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : null;
+    return type === 'hbond' ? '#0284c7' : type === 'salt' ? '#dc2626' : type === 'metal' ? '#7c3aed' : null;
   }
 
   function polarTypeName(type, form = 'legend') {
-    if (form === 'short') return type === 'hbond' ? 'H-bond' : type === 'salt' ? 'Salt bridge' : '';
-    return type === 'hbond' ? 'Hydrogen bond' : type === 'salt' ? 'Salt bridge' : '';
+    if (form === 'short') return type === 'hbond' ? 'H-bond' : type === 'salt' ? 'Salt bridge' : type === 'metal' ? 'Metal' : '';
+    /* The words a sentence uses: "a hydrogen bond", "3 salt bridges". */
+    if (form === 'words') return type === 'hbond' ? 'hydrogen bond' : type === 'salt' ? 'salt bridge' : type === 'metal' ? 'metal coordination bond' : '';
+    return type === 'hbond' ? 'Hydrogen bond' : type === 'salt' ? 'Salt bridge' : type === 'metal' ? 'Metal coordination' : '';
   }
 
   /* The interactions of every analysed chain pair, from the chains' own atoms (water already out). */
@@ -367,7 +371,7 @@
      pair) is not asked: that is how a list is made, not what a line is. A model whose atoms are not read
      yet cannot be asked: true. */
   function polarRecordHolds(points, type) {
-    if (points.length !== 2 || points[0].entryId !== points[1].entryId || (type !== 'hbond' && type !== 'salt')) return false;
+    if (points.length !== 2 || points[0].entryId !== points[1].entryId || !['hbond', 'salt', 'metal'].includes(type)) return false;
     const entry = entryById(points[0].entryId);
     if (!entry || !entry.atoms || !entry.atoms.length) return true;
     let held = polarRecordHolds.cache;
@@ -378,6 +382,12 @@
     const { context } = held;
     const [a, b] = points.map(point => held.byKey.get(polarAtomKey(point)));
     if (!a || !b || polarResidueKey(a) === polarResidueKey(b)) return false;
+    /* A metal coordination: one end a metal, the other an N, O or S, within the metal's distance. */
+    if (type === 'metal') {
+      const [metal, partner] = polarMetalCutoff(a, context) ? [a, b] : [b, a];
+      const cutoff = polarMetalCutoff(metal, context); const d2 = squaredDistance(a, b);
+      return Boolean(cutoff) && polarMetalPartners.has(atomElement(partner)) && d2 <= cutoff * cutoff && d2 >= polarMetalMinimum * polarMetalMinimum;
+    }
     const roleA = polarRole(a, context); const roleB = polarRole(b, context);
     const d2 = squaredDistance(a, b);
     if (!roleA || !roleB || d2 < polarMinimumDistance * polarMinimumDistance) return false;
@@ -757,19 +767,24 @@
   /* The debug hook's view (validate.mjs, validate-experimental.mjs, the suite): the hydrogen bonds and
      salt bridges between two chains of a model — within one chain when the two are the same — as rows
      [chainA, resiA, atomA, chainB, resiB, atomB, distance], the shape tests/reference.py writes, with
-     the insertion codes and the by-element flag beside them. Water out, histidine as the option says
-     unless `histidineCharged` is given. */
-  function debugPolarInteractions(entryId, chainA, chainB, histidineCharged = null) {
+     the insertion codes, the by-element flag and the donors of those beside them; and apart, the metal
+     coordination (2.54.0) in the same row shape with the two residue names after it. Water out unless
+     `options.water` (the curated metal sites of 1ATP and 1CA2 include waters), histidine as the option
+     says unless `histidineCharged` is given. */
+  function debugPolarInteractions(entryId, chainA, chainB, histidineCharged = null, options = {}) {
     const entry = debugEntry(entryId); if (!entry) return null;
-    const context = polarModel(entry, histidineCharged === null ? polarHistidineCharged() : histidineCharged);
+    const charged = histidineCharged === null ? polarHistidineCharged() : histidineCharged;
+    const context = options && options.water ? polarContext(entry.atoms, { histidineCharged: charged, water: true }) : polarModel(entry, charged);
     const side = chain => context.all.filter(atom => (atom.chain || '') === (chain || ''));
     const atomsA = side(chainA); const atomsB = (chainA || '') === (chainB || '') ? atomsA : side(chainB);
-    const list = polarInteractions(atomsA, atomsB, { context });
+    const all = polarInteractions(atomsA, atomsB, { context });
+    const list = all.filter(item => item.type !== 'metal');
     const row = item => [item.a.chain || '', item.a.resi, item.a.atom || '', item.b.chain || '', item.b.resi, item.b.atom || '', item.distance];
     return {
       hbonds: list.filter(item => item.type === 'hbond').map(row), salt_bridges: list.filter(item => item.type === 'salt').map(row),
       icodes: list.map(item => [insertionCodeOf(item.a), insertionCodeOf(item.b)]), byElement: list.filter(item => item.byElement).length,
-      donors: list.map(item => (item.donor === item.a ? 'a' : item.donor === item.b ? 'b' : 'either'))
+      donors: list.map(item => (item.donor === item.a ? 'a' : item.donor === item.b ? 'b' : 'either')),
+      metal: all.filter(item => item.type === 'metal').map(item => [...row(item), item.a.resn || '', item.b.resn || ''])
     };
   }
 
