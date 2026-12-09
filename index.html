@@ -9131,13 +9131,36 @@ html>body{padding:0}</style>
     /* Measuring, drawing atom to atom and Drag to select want the clicks the overlay would take. */
     if (drawTool !== 'select' && (annotationActive || measurementActive || boxSelectMode)) setDrawTool('select');
     const live = drawnShapes.length || drawBarOpen || drawGesture;
-    if (!live) { if (layer.innerHTML) { layer.innerHTML = ''; drawRenderedKey = ''; } return; }
+    if (!live) { if (layer.innerHTML) { layer.innerHTML = ''; drawRenderedKey = ''; } renderDrawPanels(false); return; }
     const frame = drawFrameRect();
     const view = typeof viewer.getView === 'function' ? viewer.getView() : [];
     const background = backgroundSpec();
-    const key = [view.map(value => Math.round(value * 1e6)).join(','), Math.round(frame.left), Math.round(frame.top), Math.round(frame.width), Math.round(frame.height), drawVersion, root.querySelector('#gpv-label-style').value, background.color, background.alpha, figureFont(), displayedEntries().map(entry => entry.id).join(',')].join('|');
-    if (key !== drawRenderedKey) { drawRenderedKey = key; renderDrawLayer(frame); }
+    const key = [view.map(value => Math.round(value * 1e6)).join(','), Math.round(frame.left), Math.round(frame.top), Math.round(frame.width), Math.round(frame.height), drawVersion, root.querySelector('#gpv-label-style').value, background.color, background.alpha, figureFont(), displayedEntries().map(entry => entry.id).join(','), drawPanelsKey()].join('|');
+    if (key !== drawRenderedKey) { drawRenderedKey = key; renderDrawLayer(frame); renderDrawPanels(true); }
     drawFrame = requestAnimationFrame(drawLoop);
+  }
+
+  /* The synchronized multi-view's other panels draw the shapes too, read-only, each in its own camera
+     and for its own model — the rule a per-model export panel follows (drawingDrawnIn) — so the screen
+     shows what the export will. They are edited on the first panel, the one the toolbar sits on. */
+  function drawPanelsKey() {
+    if (!root.querySelector('#gpv-view-grid.is-comparing')) return '';
+    return comparePanels.map(panel => panel.entryId + ':' + (panel.stage ? panel.stage.clientWidth + 'x' + panel.stage.clientHeight : '')).join(',');
+  }
+  function renderDrawPanels(on) {
+    const comparing = on && Boolean(root.querySelector('#gpv-view-grid.is-comparing'));
+    comparePanels.forEach(panel => {
+      if (!panel.stage) return;
+      let layer = panel.stage.querySelector(':scope > svg.gpv-draw-panel');
+      const canvas = panel.stage.querySelector('canvas');
+      const primitives = comparing && panel.viewer && canvas ? drawingPrimitivesFor(panel.viewer, new Set([panel.entryId]), { width: canvas.clientWidth, height: canvas.clientHeight }, 1) : [];
+      if (!primitives.length) { if (layer) layer.remove(); return; }
+      if (!layer) { layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); layer.setAttribute('class', 'gpv-draw-panel'); layer.setAttribute('aria-hidden', 'true'); panel.stage.append(layer); }
+      const stageRect = panel.stage.getBoundingClientRect(); const rect = canvas.getBoundingClientRect();
+      Object.assign(layer.style, { position: 'absolute', pointerEvents: 'none', overflow: 'visible', left: (rect.left - stageRect.left - panel.stage.clientLeft) + 'px', top: (rect.top - stageRect.top - panel.stage.clientTop) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+      layer.setAttribute('viewBox', '0 0 ' + Math.max(1, rect.width) + ' ' + Math.max(1, rect.height));
+      layer.innerHTML = drawingSvgMarkup(primitives);
+    });
   }
 
   /* The outline a pointer can catch: each primitive drawn again, transparent and wide, so a thin line

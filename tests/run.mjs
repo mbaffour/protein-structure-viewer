@@ -8877,6 +8877,34 @@ await step('[d55 I] Keyboard and names: the toolbar is a labelled toolbar of nam
   } finally { await fresh.close(); }
 });
 
+await step('[d55 K] The multi-view\'s other panels draw the shapes too, read-only, in their own camera: a free box in every panel, an arrow on an atom of the first model only in its panel', async () => {
+  const fresh = await freshViewer([models[0], models[1]], { reducedMotion: 'reduce' });
+  try {
+    await fresh.click('[data-gpv-tab="compare"]'); await fresh.check('#gpv-side-by-side'); await fresh.waitForTimeout(1200);
+    if (!(await fresh.locator('#gpv-stage-compare').count())) { await fresh.click('#gpv-add-panel'); await fresh.waitForTimeout(1200); }
+    const box = await d55Canvas(fresh);
+    const shape = await d55Draw(fresh, 'box', { x: box.x + 30, y: box.y + 30 }, { x: box.x + 110, y: box.y + 90 });
+    await fresh.keyboard.press('Escape');
+    const ca = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const id = d.displayedEntries()[0].id; const entry = d.entries().find(item => item.id === id);
+      const atom = entry.atoms.filter(item => item.atom === 'CA')[3]; const page = d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
+      return { x: page.x - scrollX, y: page.y - scrollY };
+    });
+    const arrow = await d55Draw(fresh, 'arrow', { x: ca.x - 80, y: ca.y - 60 }, ca);
+    await fresh.keyboard.press('Escape');
+    if (!arrow.points[1].atom) throw new Error('setup: the arrow did not snap');
+    await fresh.waitForTimeout(300);
+    const panel = await fresh.evaluate(() => { const svg = document.querySelector('#gpv-stage-compare svg.gpv-draw-panel'); return svg ? { rects: svg.querySelectorAll('rect').length, heads: svg.querySelectorAll('polygon').length, events: getComputedStyle(svg).pointerEvents } : null; });
+    if (!panel || panel.rects !== 1 || panel.heads !== 0 || panel.events !== 'none') throw new Error('panel 2 draws ' + JSON.stringify(panel));
+    const main = await fresh.evaluate(id => document.querySelectorAll('#gpv-draw-layer [data-draw-id] polygon').length, shape.id);
+    if (main !== 1) throw new Error('the first panel draws ' + main + ' arrowheads');
+    /* Leaving the multi-view takes the panel's drawing away with it. */
+    await fresh.uncheck('#gpv-side-by-side'); await fresh.waitForTimeout(600);
+    if (await fresh.locator('svg.gpv-draw-panel').count()) throw new Error('a panel drawing outlived the multi-view');
+    console.log('       panel 2: the free box, not the arrow on model 1\'s atom');
+  } finally { await fresh.close(); }
+});
+
 await step('[d55 J] Screenshots: the AURKA ATP site in Focus with an arrow on the Mg, a box round the ATP and "Mg²⁺ bridge", on screen and as the exported PNG', async () => {
   const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
   try {
