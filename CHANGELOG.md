@@ -2,6 +2,41 @@
 
 All notable changes to this project are recorded here.
 
+## 2.54.0
+
+### Added
+
+- **Metal coordination**, a third kind of interaction line beside hydrogen bonds and salt bridges: a
+  metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as
+  an ion on its own) and an N, O or S of another residue within that metal's coordination distance
+  (Mg 2.6 Å; Mn, Fe, Co, Ni, Cu, Zn 2.7 Å; Ca, Na 3.0 Å; K 3.2 Å …, the target distances of Harding
+  2006 plus about 0.5 Å). Drawn purple and dashed wherever the other two are found — Interfaces' *Show
+  interactions* (a new **Metal** column; `metal_coordination` in the interface CSV; rows of type
+  `metal coordination` with a `metal_element` column in the interactions CSV) and the card's *Polar
+  contacts*, which also draws the rest of each bound metal's coordination, so an ATP's Mg is shown
+  bridging the phosphates and the Asp. A haem's iron is drawn to its histidine, not to its own four N.
+  The type is named in the legend, the legend key (standalone and on the figure) and its text starter
+  ("Metal coordination (purple, dashed line)"), the figure legend sentence, the methods text (with every
+  cutoff), Figure labels, the HTML report, scenes, sessions and share links; an older scene loads
+  unchanged. Checked against the depositors' own `_struct_conn` metal sites of 2HHB (four haem Fe–His),
+  1CA2 (Zn by three His and a water) and 1ATP (two Mn by Asn, Asp, ATP and waters) — every row found,
+  the same atoms, the file's distance to 0.0004 Å, and nothing else on those metals
+  (`validate-experimental.mjs`, 27 checks); against PLIP on the same structures and the AlphaFold 3
+  Aurora A model (VALIDATION.md); and by seven suite steps (`[c54`).
+
+### Fixed
+
+- **A ligand's hydrogen bonds no longer pair two acceptors.** 2.53.0 took every N and O of a ligand as
+  both donor and acceptor, so it called the four haem groups of 2HHB hydrogen-bonded to the iron's
+  histidine through their pyrrole N (twelve bonds; those N are bonded to the iron and carry no H) and,
+  in the AlphaFold 3 Aurora A model, an ATP phosphate O hydrogen-bonded to Asp147 and Asn134 side-chain
+  O (three bonds between acceptors, which the model's Mg ions bridge). A ligand's N and O now take their
+  part from their bonded atoms and bond lengths: an N or O bound to its own metal and an N bonded to
+  three atoms take none; nitrile N, ether, ester, carbonyl, phosphate and sulphonyl O only accept; a
+  carboxylate's O accept and are anions (a haem propionate and a Lys now make a salt bridge); a hydroxyl
+  and any other N both donate and accept. The amino-acid, nucleotide and phospho tables are unchanged,
+  and the eight hydrogen bonds of the AlphaFold 3 Mpro–nirmatrelvir model are all still found.
+
 ## 2.53.0
 
 ### Added
