@@ -9587,7 +9587,8 @@ html>body{padding:0}</style>
        in a slide editor. */
     root.querySelector('#gpv-stage').addEventListener('pointerdown', () => { if (drawSelectedId !== null) selectDrawing(null); }, true);
     window.addEventListener('keydown', drawKeydown, true);
-    root.querySelector('#gpv-draw').addEventListener('click', () => setDrawBarOpen(!drawBarOpen));
+    /* Opened, the keyboard is put on the toolbar's current tool, so Tab walks its controls next. */
+    root.querySelector('#gpv-draw').addEventListener('click', () => { setDrawBarOpen(!drawBarOpen); if (drawBarOpen) root.querySelector('[data-draw-tool="' + drawTool + '"]').focus(); });
     root.querySelector('#gpv-draw-open').addEventListener('click', () => { setDrawBarOpen(true); if (drawBarOpen) root.querySelector('[data-draw-tool="arrow"]').focus(); });
     root.querySelector('#gpv-draw-close').addEventListener('click', () => { setDrawBarOpen(false); root.querySelector('#gpv-draw').focus(); });
     root.querySelectorAll('[data-draw-tool]').forEach(button => button.addEventListener('click', () => {
