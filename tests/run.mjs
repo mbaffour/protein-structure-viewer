@@ -7768,6 +7768,9 @@ await step('[c54 E] A metal coordination drawn: purple and dashed on the model, 
     if (!/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+"\/>/.test(svg) || !/<line [^>]*stroke="#7c3aed"[^>]*stroke-dasharray="[^"]+" data-legend-line="dashed"\/>/.test(svg) || !/>Metal coordination</.test(svg)) throw new Error('the SVG has no dashed purple line, swatch or name');
     const key = (await freshDownload(fresh, '#gpv-legend-key-svg')).toString('utf8');
     if (!/stroke="#7c3aed"[^>]*data-legend-line="dashed"/.test(key) || !/>Metal coordination</.test(key)) throw new Error('the legend key SVG does not key the metal line');
+    /* The HTML report draws the lines in purple and says what each is ("Metal · 2.38 Å"). */
+    const report = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    if (!/"color":"#7c3aed"/.test(report) || !/Metal · \d\.\d\d Å/.test(report)) throw new Error('the HTML report has no purple metal line with its label');
     /* Renamed in Figure labels: the key, its text and the drawn legend follow. */
     await fresh.click('#gpv-legend-edit'); await fresh.waitForTimeout(400);
     const renamed = await fresh.evaluate(() => {
