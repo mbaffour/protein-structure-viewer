@@ -486,7 +486,9 @@ range. The well and the button are reached with <kbd>Tab</kbd>.
 a Focus leaves the cartoon solid. **Show distances**, beside it, writes the value on each line Focus draws. It is off
 to begin with and remembered; turning it changes the current Focus's lines in one undo step (the values
 placed clear of the labels) and every Focus after. Lines drawn by *Polar contacts* or *Show interactions*
-keep their values whatever it says.
+keep their values whatever it says. **Label style**, beside them, is the figure's Label style (see
+*Label style* below): *Outlined text*, the default, writes Focus's labels and values with a thin edge
+in the paper colour, so they read over the sticks and cartoon without a box hiding the site.
 
 The card closes, and the status says what was drawn and that *Undo* or **Clear focus** takes it back.
 Clear focus removes exactly what Focus added — a label of yours at a site residue stays, and a distance
@@ -1413,7 +1415,9 @@ callouts, markers, corner titles, panel letters, captions, legend — as SVG ele
 text, colour, solid or dashed line and the place you moved its text to (with its leader line) are written
 exactly as on screen, in the SVG as in the PNG, PDF and TIFF, and every label takes the PNG's colours
 — its box the figure's background, its text the ink that reads on it, its leader line slate grey
-unless the label has a colour of its own — whichever interface theme you work in; *Plain text* labels have no box in either file. Open the file in
+unless the label has a colour of its own — whichever interface theme you work in; *Outlined text* is one
+text element stroked in the paper colour under its letters (`paint-order="stroke"`), so it stays a
+single editable string, and *Plain text* labels have no box in either file. Open the file in
 Illustrator, Inkscape, or Affinity to restyle type, recolour arrows, or move a label without
 re-rendering.
 
@@ -1644,11 +1648,30 @@ reports and share links remain the deliberate ways to keep or hand over work.
 
 
 
-**Label style (Annotate).** *Boxed* labels sit on a small card and read on any background;
-*Plain text* drops the card and border for clean figures where the box would cover the model — in
-the PNG, PDF, TIFF and SVG alike.
-The choice applies to residue labels, measurements and callouts, is saved with scenes, and is
-carried into the shared report.
+**Label style (Annotate).** Three ways to draw every label, measurement value and annotation text:
+
+- *Outlined text* (the default on a new page) — the letters alone with a thin edge in the paper
+  colour, the figure's background (white when it is transparent). The edge is what lets dark text read
+  over a dark cartoon or light sticks, without a box covering the structure behind it. On a dark
+  background the edge is dark and the text light.
+- *Boxed* — the letters on a small card of the paper colour with a thin border; reads on anything, and
+  covers what is behind it.
+- *Plain text* — the letters alone, nothing around them, for those who want exactly that.
+
+The same choice sits beside **Show distances** under Annotate → Ligands, so the labels Focus writes
+can be switched where Focus is pressed; the two are one setting. It is remembered for your next visit
+once you choose it, saved in scenes, sessions and share links, and used by every export — PNG, PDF,
+JPEG, WebP, TIFF, the SVG, per-model panels, built figures, the composite figure and the site figure —
+and by the HTML report. A scene or session saved before 2.55.0 opens in the style it was saved in
+(Boxed, as before), whatever the default.
+
+**One label boxed, the rest outlined.** The residue card (the editor that opens when you click a
+residue or a label, or press L) has a small **Box** switch at its top. It shows how this text is drawn;
+switching it makes the choice this label's own: on puts it on a card whatever Label style says, off
+draws it outlined (or plain, when Label style is *Plain text*). Switch it before pressing Label and the
+new label is made that way. A measurement's editor (its value, or Edit on its row) and annotation text
+have the same switch. Each switch is one undo step and travels in scenes, sessions, share links and
+the report; a label you never switched follows Label style.
 
 
 
