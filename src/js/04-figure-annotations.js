@@ -769,18 +769,39 @@
     return atoms;
   }
 
+  /* Picking prefers ligands and ions. A ligand sits among side chains, and in cartoon those side
+     chains are not drawn, yet their atoms project onto the ligand: by the nearest projected atom
+     alone a click on a haem opened PHE98 or LYS90 unless it landed on a haem atom exactly. The rule: a
+     ligand or ion atom (hetero, not water) projecting within ligandPickRadius px of the pointer wins
+     over a polymer atom unless that polymer atom is clearly nearer — nearer by more than
+     ligandPickMargin px — so a click on a residue beside a ligand still opens the residue. A ligand
+     that is not drawn (Ligands and ions hidden, its chain hidden) is never preferred. The hover
+     readout searches the coarse atoms, which hold every hetero atom; when one is within the radius it
+     asks the click's own atoms for the polymer side, so what the hover names is what a click opens. */
+  const ligandPickRadius = 8;
+  const ligandPickMargin = 4;
   function pickAtomAt(pageX, pageY, coarse = false) {
     if (typeof viewer.modelToScreen !== 'function') return null;
-    let best = null; let bestDistance = 14;
-    displayedEntries().filter(entry => entry.model).forEach(entry => {
-      const candidates = coarse ? coarseAtoms(entry) : entry.atoms.length > 3000 ? refinedAtoms(entry, pageX, pageY) : entry.atoms;
-      candidates.forEach(atom => {
-        const screen = viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
-        if (!screen) return;
-        const distance = Math.hypot(screen.x - pageX, screen.y - pageY);
-        if (distance < bestDistance) { bestDistance = distance; best = { entry, atom }; }
+    const ligandsDrawn = root.querySelector('#gpv-hetero').value !== 'hide';
+    const search = refine => {
+      let best = null; let bestDistance = 14; let ligand = null; let ligandDistance = ligandPickRadius;
+      displayedEntries().filter(entry => entry.model).forEach(entry => {
+        const hiddenChains = entry.hiddenChains || [];
+        const candidates = !refine ? coarseAtoms(entry) : entry.atoms.length > 3000 ? refinedAtoms(entry, pageX, pageY) : entry.atoms;
+        candidates.forEach(atom => {
+          const screen = viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
+          if (!screen) return;
+          const distance = Math.hypot(screen.x - pageX, screen.y - pageY);
+          if (distance < bestDistance) { bestDistance = distance; best = { entry, atom }; }
+          if (ligandsDrawn && atom.hetflag && distance < ligandDistance && !isWater(atom) && !hiddenChains.includes(atom.chain || '')) { ligandDistance = distance; ligand = { entry, atom }; }
+        });
       });
-    });
+      return { best, bestDistance, ligand, ligandDistance };
+    };
+    let found = search(!coarse);
+    if (coarse && found.ligand) found = search(true);
+    const { best, bestDistance, ligand, ligandDistance } = found;
+    if (ligand && (!best || best.atom.hetflag || bestDistance >= ligandDistance - ligandPickMargin)) return ligand;
     return best;
   }
 
@@ -957,7 +978,9 @@
     const order = new Map(structures.map((entry, index) => [entry.id, index]));
     const keepPlaced = options.keepPlaced !== false;
     const choosing = typeof options.include === 'function';
-    const include = (item) => (item.kind === 'label' ? !choosing || options.include(item.record) : !choosing);
+    /* options.includeMeasurements lets a press that names its labels name measurements too (Focus moves
+       its own labels and its own interaction values, 04d). */
+    const include = (item) => (item.kind === 'label' ? !choosing || options.include(item.record) : !choosing || (options.includeMeasurements === true && options.include(item.record)));
     const write = options.write !== false;
     const padding = labelSeparationPadding * projection.scale;
     const items = separationItems(byId, shown).map(item => ({

@@ -7625,6 +7625,410 @@ await step('[p4 L] the HTML report draws a Highlight row\'s sticks and hides a H
 });
 await page.bringToFront();
 /* p4-block end */
+/* batch-u54 start */
+group('u54: colour one residue, focus a ligand or residue site (2.54.0)');
+/* ---- 2.54.0: the annotation tool on a predicted complex — the Selections model follows the model on
+   screen (A), the card colours a residue in any colour (B), a click prefers a ligand (C), the card on a
+   ligand reads right (D), Focus zooms on a site with sticks, labels and interactions (E), and ligands
+   are found by chain and name (F). PSV_ONLY='\[u54' runs them all; each opens pages of its own. ---- */
+const u54AurkaCif = join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_model_0.cif');
+const u54Aurka = [u54AurkaCif, join(here, 'fixtures', 'published', 'ipsae-aurka-tpx2', 'fold_aurka_0_tpx2_0_full_data_0.json')];
+const u54Mpro = join(here, 'fixtures', 'published', 'foldmetrics', 'af3_mpro_ligand', 'mpro_nirmatrelvir_model.cif');
+const u54Steps = fresh => fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+const u54State = fresh => fresh.evaluate(() => { const d = window.__viewerDebug; return JSON.parse(JSON.stringify({ labels: d.labelRecords(), measurements: d.measurementRecords(), selections: d.selectionRecords(), focus: d.focusSite() })); });
+const u54Goto = async (fresh, text) => { await fresh.click('[data-gpv-tab="annotate"]'); await fresh.fill('#gpv-goto', text); await fresh.press('#gpv-goto', 'Enter'); await fresh.waitForTimeout(700); };
+const u54Card = fresh => fresh.evaluate(() => {
+  const host = document.querySelector('#gpv-label-editor'); const pick = selector => host && host.querySelector(selector);
+  return { open: Boolean(host && !host.hidden), head: host ? host.querySelector('.gpv-label-editor-residue').textContent : '', facts: pick('#gpv-residue-card-facts') ? pick('#gpv-residue-card-facts').textContent : '', reach: pick('#gpv-label-editor-measure-atoms') ? pick('#gpv-label-editor-measure-atoms').options[0].textContent : '', paint: pick('#gpv-label-editor-paint') ? pick('#gpv-label-editor-paint').textContent : '', well: pick('#gpv-label-editor-paint-color') ? pick('#gpv-label-editor-paint-color').value : '' };
+});
+const u54OpenCard = async fresh => { await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('l'); await fresh.waitForTimeout(500); };
+/* A colour well changed as a person changes it: input while dragging, change on letting go. */
+const u54Well = (fresh, selector, value) => fresh.evaluate(([selector, value]) => { const well = document.querySelector(selector); well.value = value; well.dispatchEvent(new Event('input', { bubbles: true })); well.dispatchEvent(new Event('change', { bubbles: true })); }, [selector, value]);
+/* The colour an atom is drawn in by its stick style, as a hex string (a colour function or a scheme). */
+const u54StickColour = (fresh, index, find) => fresh.evaluate(([index, find]) => {
+  const entry = window.__viewerDebug.entries()[index]; const atom = entry.atoms.find(item => item.chain === find.chain && item.resi === find.resi && (!find.atom || item.atom === find.atom));
+  const stick = atom && atom.style && atom.style.stick; if (!stick) return null;
+  const value = stick.colorfunc ? stick.colorfunc(atom) : stick.colorscheme || stick.color;
+  return typeof value === 'number' ? '#' + value.toString(16).padStart(6, '0') : String(value).toLowerCase();
+}, [index, find]);
+const u54Tap = async (fresh, x, y) => { await fresh.mouse.move(x, y); await fresh.mouse.down(); await fresh.waitForTimeout(60); await fresh.mouse.up(); await fresh.waitForTimeout(500); };
+const u54Scene = (fresh, scene) => fresh.setInputFiles('#gpv-load-scene', { name: 'scene.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(scene)) });
+
+await step('[u54 A] Annotate → Selections follows the model on screen: a range added after switching models lands on the model shown; a model picked by hand is kept until the current model changes, and a row on a hidden model says so', async () => {
+  const fresh = await freshViewer([experimentalFile('2hhb.cif'), u54AurkaCif]);
+  try {
+    const ids = await fresh.evaluate(() => window.__viewerDebug.entries().map(entry => String(entry.id)));
+    await fresh.click('[data-gpv-tab="annotate"]');
+    if ((await fresh.inputValue('#gpv-selection-model')) !== await fresh.inputValue('#gpv-current')) throw new Error('setup: the selection model is not the current model');
+    /* The brief's case: 2hhb loaded first, the AF3 model then viewed, chain A residue 150 coloured. */
+    await fresh.selectOption('#gpv-current', ids[1]); await fresh.waitForTimeout(600);
+    if ((await fresh.inputValue('#gpv-selection-model')) !== ids[1]) throw new Error('the selection model stayed on ' + await fresh.inputValue('#gpv-selection-model') + ' after viewing ' + ids[1]);
+    await p4Add(fresh, { chain: 'A', range: '150', color: '#ff0000' });
+    let records = await p4Records(fresh);
+    if (records.length !== 1 || String(records[0].entryId) !== ids[1]) throw new Error('the row went to model ' + (records[0] && records[0].entryId));
+    const shown = await freshStatus(fresh);
+    if (!/^Coloured 1 residue of chain A /.test(shown) || /not shown/.test(shown)) throw new Error('status on the shown model: ' + shown);
+    /* A model chosen by hand stays chosen while the current model does not change… */
+    await fresh.selectOption('#gpv-selection-model', ids[0]); await fresh.waitForTimeout(200);
+    await fresh.click('[data-gpv-tab="appearance"]'); await fresh.click('[data-gpv-tab="annotate"]');
+    if ((await fresh.inputValue('#gpv-selection-model')) !== ids[0]) throw new Error('a hand-picked model was not kept');
+    await p4Add(fresh, { chain: 'A', range: '20-25', color: '#00ff00' });
+    const hidden = await freshStatus(fresh);
+    if (!/^Coloured 6 residues of chain A .* on 2hhb\.cif, which is not shown$/.test(hidden)) throw new Error('a row on the hidden model says: ' + hidden);
+    /* …and follows again when it does, both ways. */
+    await fresh.selectOption('#gpv-current', ids[0]); await fresh.waitForTimeout(500);
+    if ((await fresh.inputValue('#gpv-selection-model')) !== ids[0]) throw new Error('did not follow back to 2hhb');
+    await fresh.click('#gpv-next'); await fresh.waitForTimeout(500);
+    if ((await fresh.inputValue('#gpv-selection-model')) !== ids[1]) throw new Error('Next did not move the selection model: ' + await fresh.inputValue('#gpv-selection-model'));
+    console.log('       follows the current model both ways · hand pick kept · "' + hidden + '"');
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 B] The residue card colours its residue in the well\'s colour, recolours it in place and Uncolours it, one undo step each, reachable by Tab; a ligand is coloured as a group; a residue inside a longer coloured range says so and leaves it', async () => {
+  const fresh = await freshViewer(u54Aurka);
+  try {
+    await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
+    let card = await u54Card(fresh);
+    if (!card.open || card.paint !== 'Colour' || card.well !== await fresh.inputValue('#gpv-selection-color')) throw new Error('the card before: ' + JSON.stringify(card));
+    /* Tab from Colour reaches the well, then Focus. */
+    await fresh.focus('#gpv-label-editor-paint'); await fresh.keyboard.press('Tab');
+    const order = [await fresh.evaluate(() => document.activeElement.id)]; await fresh.keyboard.press('Tab'); order.push(await fresh.evaluate(() => document.activeElement.id));
+    if (order.join() !== 'gpv-label-editor-paint-color,gpv-label-editor-focus') throw new Error('Tab order: ' + order.join(' → '));
+    await u54Well(fresh, '#gpv-label-editor-paint-color', '#00ff00');
+    if ((await p4Records(fresh)).length) throw new Error('a new colour on an uncoloured residue made a row');
+    let steps = await u54Steps(fresh);
+    await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(500);
+    let records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].action !== 'paint' || records[0].color !== '#00ff00' || records[0].chain !== 'A' || records[0].residues.join() !== '150') throw new Error('Colour made ' + JSON.stringify(records));
+    if (await u54Steps(fresh) !== steps + 1) throw new Error('Colour took ' + (await u54Steps(fresh) - steps) + ' undo steps');
+    if ((await p4Colours(fresh, 150, 60)).inside !== '#00ff00') throw new Error('residue 150 is not drawn green');
+    card = await u54Card(fresh);
+    if (card.paint !== 'Uncolour' || card.well !== '#00ff00') throw new Error('the card once coloured: ' + JSON.stringify(card));
+    steps = await u54Steps(fresh);
+    await u54Well(fresh, '#gpv-label-editor-paint-color', '#0000ff'); await fresh.waitForTimeout(400);
+    records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].color !== '#0000ff' || await u54Steps(fresh) !== steps + 1) throw new Error('the well recoloured to ' + JSON.stringify(records) + ' in ' + (await u54Steps(fresh) - steps) + ' steps');
+    if ((await p4Colours(fresh, 150, 60)).inside !== '#0000ff') throw new Error('residue 150 is not drawn blue');
+    await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(400);
+    if ((await p4Records(fresh)).length || !/^Uncoloured /.test(await freshStatus(fresh))) throw new Error('Uncolour left ' + JSON.stringify(await p4Records(fresh)) + ' · ' + await freshStatus(fresh));
+    await p4Undo(fresh);
+    records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].color !== '#0000ff') throw new Error('Undo of Uncolour gave ' + JSON.stringify(records));
+    await fresh.evaluate(() => document.querySelector('#gpv-redo').click()); await fresh.waitForTimeout(400);
+    if ((await p4Records(fresh)).length) throw new Error('Redo of Uncolour left the row');
+    /* A ligand, from Go to by name: its group, named in the key by the ligand. */
+    await u54Goto(fresh, 'ATP');
+    card = await u54Card(fresh);
+    if (!card.open || !/^ATP1 · chain C/.test(card.head)) throw new Error('Go to ATP opened ' + JSON.stringify(card));
+    await u54Well(fresh, '#gpv-label-editor-paint-color', '#ff00ff');
+    await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(500);
+    records = await p4Records(fresh);
+    if (records.length !== 1 || records[0].chain !== 'C' || records[0].residues.join() !== '1' || records[0].name !== 'ATP C:1') throw new Error('the ligand row: ' + JSON.stringify(records));
+    const atp = await u54StickColour(fresh, 0, { chain: 'C', resi: 1, atom: 'PG' });
+    if (atp !== '#ff00ff') throw new Error('ATP is drawn ' + atp + ', not magenta');
+    const mg = await u54StickColour(fresh, 0, { chain: 'D', resi: 1 });
+    if (mg === '#ff00ff') throw new Error('MG took the colour too');
+    /* A residue inside a longer coloured range. */
+    await fresh.evaluate(() => document.querySelector('#gpv-clear-selections').click()); await fresh.waitForTimeout(300);
+    await p4Add(fresh, { chain: 'A', range: '140-160', color: '#ff0000' });
+    await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
+    card = await u54Card(fresh);
+    if (card.paint !== 'Uncolour' || card.well !== '#ff0000') throw new Error('in a range, the card reads ' + JSON.stringify(card));
+    await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(300);
+    if (!/coloured as part of the row A 140–160/.test(await freshStatus(fresh)) || (await p4Records(fresh)).length !== 1) throw new Error('Uncolour inside a range: ' + await freshStatus(fresh));
+    await u54Well(fresh, '#gpv-label-editor-paint-color', '#00ffff'); await fresh.waitForTimeout(300);
+    records = await p4Records(fresh);
+    const colours = await p4Colours(fresh, 150, 145);
+    if (records.length !== 2 || records[1].residues.join() !== '150' || colours.inside !== '#00ffff' || colours.outside !== '#ff0000') throw new Error('a new colour inside a range: ' + JSON.stringify(records.map(record => record.residues.length + record.color)) + ' ' + JSON.stringify(colours));
+    console.log('       Colour → green, well → blue in place, Uncolour, Undo, Redo · ATP magenta as a group (MG not) · inside A 140–160 kept, 150 cyan on its own row');
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 C] A click near a ligand opens the ligand, not a side chain whose atom projects nearer; a residue clearly nearer still wins; the hover readout names what the click opens; a hidden ligand is not preferred', async () => {
+  const fresh = await freshViewer([experimentalFile('2hhb.cif')]);
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.locator('#gpv-stage').scrollIntoViewIfNeeded();
+    await u54Goto(fresh, 'A:142'); await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(300);
+    /* Pixels around the haem where the nearest projected atom of all is a polymer atom (what a click
+       opened before 2.54.0) but a haem atom is within 8 px and the polymer atom not 4 px nearer. */
+    const found = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const entry = d.entries()[0]; const viewer = d.viewer;
+      const box = document.querySelector('#gpv-stage').getBoundingClientRect();
+      const projected = entry.atoms.filter(atom => !['HOH'].includes(atom.resn)).map(atom => ({ atom, at: viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z }) }));
+      const hem = projected.filter(item => item.atom.resn === 'HEM' && item.atom.chain === 'A');
+      const inside = point => point.x > box.left + scrollX + 20 && point.x < box.right + scrollX - 20 && point.y > box.top + scrollY + 20 && point.y < box.bottom + scrollY - 20;
+      const hits = [];
+      for (const anchor of hem) {
+        for (const [dx, dy] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [3, 3], [-3, -3], [5, 0], [0, 5]]) {
+          const x = anchor.at.x + dx; const y = anchor.at.y + dy; if (!inside({ x, y })) continue;
+          let nearest = null; let nearestD = 14; let het = Infinity;
+          projected.forEach(item => { const dist = Math.hypot(item.at.x - x, item.at.y - y); if (dist < nearestD) { nearestD = dist; nearest = item.atom; } if (item.atom.hetflag && item.atom.resn === 'HEM' && dist < het) het = dist; });
+          if (nearest && !nearest.hetflag && het < 8 && nearestD >= het - 4) hits.push({ x, y, was: nearest.resn + nearest.resi, het });
+        }
+        if (hits.length >= 3) break;
+      }
+      const results = hits.map(hit => { const fine = d.pickAtomAt(hit.x, hit.y); const coarse = d.pickAtomAt(hit.x, hit.y, true); return { ...hit, click: fine && fine.atom.resn + fine.atom.resi, hover: coarse && coarse.atom.resn + coarse.atom.resi }; });
+      /* A Cα well away from every haem atom: still that residue. */
+      const far = projected.find(item => item.atom.atom === 'CA' && !item.atom.hetflag && inside(item.at) && projected.every(other => !other.atom.hetflag || Math.hypot(other.at.x - item.at.x, other.at.y - item.at.y) > 20));
+      const farPick = far ? d.pickAtomAt(far.at.x, far.at.y) : null;
+      return { results, far: far ? far.atom.resn + far.atom.resi : null, farPick: farPick ? farPick.atom.resn + farPick.atom.resi : null };
+    });
+    if (!found.results.length) throw new Error('setup: no pixel near the haem where a polymer atom projects nearest');
+    const wrong = found.results.filter(item => item.click !== 'HEM142' || item.hover !== 'HEM142');
+    if (wrong.length) throw new Error('near the haem: ' + JSON.stringify(wrong));
+    if (!found.far || found.farPick !== found.far) throw new Error('a residue away from the haem: ' + found.far + ' picked ' + found.farPick);
+    /* The real pointer: the hover readout, then the click's card, at the first such pixel. */
+    const hit = found.results[0];
+    await fresh.mouse.move(hit.x - 30, hit.y - 30); await fresh.mouse.move(hit.x, hit.y, { steps: 4 }); await fresh.waitForTimeout(300);
+    const hover = await freshText(fresh, '#gpv-hover');
+    await u54Tap(fresh, hit.x, hit.y);
+    const card = await u54Card(fresh);
+    if (!/^HEM142 · chain A/.test(hover) || !card.open || !/^HEM142 · chain A/.test(card.head)) throw new Error('hover "' + hover + '", card ' + JSON.stringify(card));
+    /* Ligands hidden: the same pixel opens what is drawn. */
+    await fresh.keyboard.press('Escape');
+    await z4Set(fresh, '#gpv-hetero', 'hide'); await fresh.waitForTimeout(500);
+    const hiddenPick = await fresh.evaluate(([x, y]) => { const pick = window.__viewerDebug.pickAtomAt(x, y); return pick && pick.atom.resn + pick.atom.resi; }, [hit.x, hit.y]);
+    if (hiddenPick === 'HEM142') throw new Error('a hidden haem was still preferred');
+    console.log('       ' + found.results.length + ' pixels once opening ' + [...new Set(found.results.map(item => item.was))].join(', ') + ' now open HEM142 (hover agrees) · ' + found.far + ' away from it stays · hidden: ' + hiddenPick);
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 D] The card on a ligand reads right: no secondary structure, "centre atom" named for the atom nearest the centroid, mean pLDDT in the head, the readout and the facts; Measure to… measures from that atom', async () => {
+  const fresh = await freshViewer(u54Aurka);
+  try {
+    await u54Goto(fresh, 'C:1');
+    const card = await u54Card(fresh);
+    const expected = await fresh.evaluate(() => {
+      const entry = window.__viewerDebug.entries()[0]; const atoms = entry.atoms.filter(atom => atom.chain === 'C' && atom.resi === 1 && atom.elem !== 'H');
+      const centre = atoms.reduce((sum, atom) => ({ x: sum.x + atom.x / atoms.length, y: sum.y + atom.y / atoms.length, z: sum.z + atom.z / atoms.length }), { x: 0, y: 0, z: 0 });
+      const nearest = atoms.reduce((best, atom) => (Math.hypot(atom.x - centre.x, atom.y - centre.y, atom.z - centre.z) < Math.hypot(best.x - centre.x, best.y - centre.y, best.z - centre.z) ? atom : best), atoms[0]);
+      return { atom: nearest.atom, mean: (atoms.reduce((sum, atom) => sum + Number(atom.b), 0) / atoms.length).toFixed(1) };
+    });
+    if (!card.open || /loop|α-helix|β-strand/.test(card.facts) || !card.facts.startsWith('mean pLDDT ' + expected.mean + ' · ')) throw new Error('facts: ' + card.facts + ' (mean ' + expected.mean + ')');
+    if (card.reach !== 'centre atom ' + expected.atom) throw new Error('the measure choice reads "' + card.reach + '", not "centre atom ' + expected.atom + '"');
+    const readout = await freshText(fresh, '#gpv-residue');
+    if (!readout.endsWith('mean pLDDT ' + expected.mean)) throw new Error('readout: ' + readout);
+    const marker = await fresh.evaluate(() => window.__viewerDebug.residueMarker());
+    if (!/mean pLDDT /.test(marker || '') || !marker.endsWith(expected.mean)) throw new Error('marker: ' + marker);
+    const title = await fresh.getAttribute('#gpv-label-editor-measure', 'title');
+    if (/Cα/.test(title) || !title.includes('centre atom ' + expected.atom)) throw new Error('Measure to… says: ' + title);
+    await fresh.click('#gpv-label-editor-measure'); await fresh.waitForTimeout(300);
+    await u54Goto(fresh, 'A:150');
+    const records = (await u54State(fresh)).measurements;
+    if (records.length !== 1 || records[0].points[0].chain !== 'C' || records[0].points[0].atom !== expected.atom || records[0].points[1].atom !== 'CA') throw new Error('Measure to… from ATP made ' + JSON.stringify(records.map(record => record.points)));
+    /* An ion: its own atom, no "centre atom". A residue: as before. */
+    await u54Goto(fresh, 'D:1');
+    const ion = await u54Card(fresh);
+    if (ion.reach !== 'MG' || /loop/.test(ion.facts)) throw new Error('MG card: ' + JSON.stringify(ion));
+    await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
+    if ((await u54Card(fresh)).reach !== 'Cα–Cα') throw new Error('a residue card reads ' + (await u54Card(fresh)).reach);
+    console.log('       ATP: "' + card.facts + '" · "' + card.reach + '" · measured from ' + records[0].points[0].atom);
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 E1] Focus on the AURKA ATP: one undo step zooms (orientation kept), draws the site as sticks, labels the interacting residues and draws the interactions; Clear focus takes exactly that away, a label of the user\'s stays; Undo and Redo walk it; a second Focus replaces the first', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    const options = await fresh.evaluate(() => [...document.querySelectorAll('#gpv-focus-ligand option')].map(option => option.textContent));
+    if (options.join() !== 'ATP C1,MG D1,MG E1') throw new Error('the Ligands picker lists ' + options.join(', '));
+    /* A label of the user's at a site residue (Lys162 sits in the ATP site, 04c contacts). */
+    const site = await fresh.evaluate(() => window.__viewerDebug.focusSiteResidues(window.__viewerDebug.entries()[0].id, 'C', 1));
+    const userResidue = site.find(item => !item.hetflag);
+    await u54Goto(fresh, userResidue.chain + ':' + userResidue.resi);
+    await fresh.fill('#gpv-label-text', 'mine'); await fresh.click('#gpv-add-label'); await fresh.waitForTimeout(300);
+    const before = await fresh.evaluate(() => window.__viewerDebug.viewer.getView());
+    const steps = await u54Steps(fresh);
+    await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(800);
+    const status = await freshStatus(fresh);
+    const after = await fresh.evaluate(() => window.__viewerDebug.viewer.getView());
+    let state = await u54State(fresh);
+    if (await u54Steps(fresh) !== steps + 1) throw new Error('Focus took ' + (await u54Steps(fresh) - steps) + ' undo steps');
+    if (!state.focus || state.focus.chain !== 'C' || state.focus.resi !== 1) throw new Error('focus: ' + JSON.stringify(state.focus));
+    if (!/^Focused on ATP C1 · \d+ residues within 5 Å as sticks · \d+ labels · .*drawn.* · Undo or Clear focus takes it back$/.test(status)) throw new Error('status: ' + status);
+    const focusLabels = state.labels.filter(label => label.focus).map(label => label.text);
+    const lines = state.measurements.filter(record => record.focus);
+    if (!focusLabels.includes('ATP') || focusLabels.length < 3 || !lines.length || lines.some(record => !record.interaction)) throw new Error('labels ' + focusLabels.join(', ') + ' · lines ' + lines.length);
+    if (!state.labels.some(label => label.text === 'mine' && !label.focus)) throw new Error('the user\'s label was replaced');
+    if (focusLabels.some(text => !/^(ATP|MG|[A-Z][a-z]{2}\d+)( · [A-Z])?$/.test(text))) throw new Error('label texts: ' + focusLabels.join(', '));
+    /* The partners named are the residues at the other end of the lines. */
+    const partners = new Set(lines.map(record => record.points[1].chain + record.points[1].resi));
+    const labelled = new Set(state.labels.filter(label => label.focus && label.chain !== 'C').map(label => label.chain + label.resi));
+    if ([...labelled].some(key => !partners.has(key))) throw new Error('labelled ' + [...labelled].join(',') + ' · partners ' + [...partners].join(','));
+    if (before.slice(4, 8).some((value, index) => Math.abs(value - after[4 + index]) > 1e-6) || before.slice(0, 4).every((value, index) => Math.abs(value - after[index]) < 1e-3)) throw new Error('camera: ' + JSON.stringify([before, after]));
+    /* Sticks on a site residue no line touches: its side chain is drawn only by Focus. */
+    const quiet = site.find(item => !item.hetflag && !partners.has(item.chain + item.resi) && ['LEU', 'VAL', 'ILE', 'ALA', 'PHE', 'MET', 'TYR', 'GLY', 'TRP'].includes(item.resn) && item.resn !== 'GLY');
+    const quietAtom = quiet ? await fresh.evaluate(([chain, resi]) => { const atom = window.__viewerDebug.entries()[0].atoms.find(item => item.chain === chain && item.resi === resi && item.atom === 'CB'); return atom ? Boolean(atom.style && atom.style.stick) : null; }, [quiet.chain, quiet.resi]) : null;
+    if (quiet && quietAtom !== true) throw new Error(quiet.resn + quiet.resi + ' CB has no stick');
+    /* Clear focus: one step, exactly what Focus made. */
+    await fresh.click('#gpv-focus-clear'); await fresh.waitForTimeout(500);
+    state = await u54State(fresh);
+    if (state.focus || state.labels.some(label => label.focus) || state.measurements.length || !state.labels.some(label => label.text === 'mine')) throw new Error('after Clear focus: ' + JSON.stringify({ focus: state.focus, labels: state.labels.map(label => label.text), lines: state.measurements.length }));
+    if (await u54Steps(fresh) !== steps + 2) throw new Error('Clear focus took ' + (await u54Steps(fresh) - steps - 1) + ' steps');
+    if (quiet && await fresh.evaluate(([chain, resi]) => { const atom = window.__viewerDebug.entries()[0].atoms.find(item => item.chain === chain && item.resi === resi && item.atom === 'CB'); return Boolean(atom.style && atom.style.stick); }, [quiet.chain, quiet.resi])) throw new Error('the sticks stayed after Clear focus');
+    const camera = await fresh.evaluate(() => window.__viewerDebug.viewer.getView());
+    if (camera.some((value, index) => Math.abs(value - after[index]) > 1e-6)) throw new Error('Clear focus moved the camera');
+    await p4Undo(fresh);
+    state = await u54State(fresh);
+    if (!state.focus || state.labels.filter(label => label.focus).length !== focusLabels.length || state.measurements.length !== lines.length) throw new Error('Undo of Clear focus: ' + JSON.stringify({ focus: state.focus, labels: state.labels.length, lines: state.measurements.length }));
+    await p4Undo(fresh);
+    state = await u54State(fresh);
+    if (state.focus || state.measurements.length || state.labels.length !== 1) throw new Error('Undo of Focus: ' + JSON.stringify({ focus: state.focus, labels: state.labels.length, lines: state.measurements.length }));
+    await fresh.evaluate(() => document.querySelector('#gpv-redo').click()); await fresh.waitForTimeout(400);
+    if (!(await u54State(fresh)).focus) throw new Error('Redo did not bring the focus back');
+    /* A second Focus replaces the first. */
+    await fresh.selectOption('#gpv-focus-ligand', 'D|1|'); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(600);
+    state = await u54State(fresh);
+    const second = state.labels.filter(label => label.focus);
+    if (state.focus.chain !== 'D' || !/^MG( · D)?$/.test(second[0].text) || second.length > 1 + 6 || state.measurements.some(record => record.focus && record.points[0].chain === 'C')) throw new Error('a second Focus: ' + JSON.stringify({ focus: state.focus, labels: second.map(label => label.text), lines: state.measurements.map(record => record.points[0].chain) }));
+    console.log('       ' + status + ' · labels ' + focusLabels.join(', '));
+  } finally { await fresh.close(); }
+});
+
+await step('[u54 E2] Focus travels: a scene keeps the focused site, its labels and its lines, and Clear focus takes them away after the reopen; so does a restored session and a share link', async () => {
+  const fresh = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
+  let scene = null;
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(700);
+    const made = await u54State(fresh);
+    if (!made.focus || made.focus.chain !== 'B') throw new Error('setup: ' + await freshStatus(fresh));
+    await fresh.click('[data-gpv-tab="publish"]');
+    scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
+    if (!scene.focus || scene.focus.chain !== 'B' || scene.focus.model !== 'mpro_nirmatrelvir_model.cif' || !scene.labels.some(label => label.focus) || !scene.measurements.some(record => record.focus)) throw new Error('scene: ' + JSON.stringify({ focus: scene.focus, labels: scene.labels.length, lines: scene.measurements.length }));
+  } finally { await fresh.close(); }
+  const second = await freshViewer([u54Mpro]);
+  try {
+    await u54Scene(second, scene); await second.waitForTimeout(1500);
+    const state = await u54State(second);
+    if (!state.focus || state.focus.chain !== 'B' || state.focus.resi !== scene.focus.resi) throw new Error('reopened focus: ' + JSON.stringify(state.focus));
+    if (state.labels.filter(label => label.focus).length !== scene.labels.filter(label => label.focus).length || state.measurements.filter(record => record.focus).length !== scene.measurements.filter(record => record.focus).length) throw new Error('reopened records lost their focus tag');
+    const sticks = await second.evaluate(() => { const entry = window.__viewerDebug.entries()[0]; return entry.atoms.filter(atom => !atom.hetflag && atom.style && atom.style.stick).length; });
+    if (!sticks) throw new Error('no site sticks after the reopen');
+    await second.click('[data-gpv-tab="annotate"]'); await second.click('#gpv-focus-clear'); await second.waitForTimeout(500);
+    const cleared = await u54State(second);
+    if (cleared.focus || cleared.labels.length || cleared.measurements.length) throw new Error('Clear focus after the reopen left ' + JSON.stringify({ labels: cleared.labels.length, lines: cleared.measurements.length }));
+    console.log('       scene focus ' + scene.focus.chain + ':' + scene.focus.resi + ' · ' + scene.labels.length + ' labels, ' + scene.measurements.length + ' lines · ' + sticks + ' stick atoms after the reopen · cleared');
+  } finally { await second.close(); }
+  /* The session autosave: Focus, reload, Restore — the focus and its tagged records come back, and
+     Clear focus still takes them away. */
+  const kept = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
+  try {
+    await kept.click('[data-gpv-tab="annotate"]'); await kept.click('#gpv-focus-run'); await kept.waitForTimeout(2500);
+    const made = await u54State(kept);
+    await kept.reload(); await kept.waitForTimeout(2500);
+    if (await kept.locator('#gpv-session-banner').isHidden()) throw new Error('setup: no restore banner');
+    await kept.click('#gpv-session-yes'); await kept.waitForTimeout(3000);
+    const back = await u54State(kept);
+    if (!back.focus || back.focus.chain !== 'B' || back.labels.filter(label => label.focus).length !== made.labels.filter(label => label.focus).length || back.measurements.filter(record => record.focus).length !== made.measurements.filter(record => record.focus).length) throw new Error('after a restore: ' + JSON.stringify({ focus: back.focus, labels: back.labels.length, lines: back.measurements.length }));
+    await kept.click('[data-gpv-tab="annotate"]'); await kept.click('#gpv-focus-clear'); await kept.waitForTimeout(500);
+    const cleared = await u54State(kept);
+    if (cleared.focus || cleared.labels.length || cleared.measurements.length) throw new Error('Clear focus after a restore left ' + cleared.labels.length + ' labels, ' + cleared.measurements.length + ' lines');
+  } finally { await kept.close(); }
+  /* A share link: a fetched 2hhb (the route serves the fixture), Focus on its first haem, the link
+     opened on a page of its own. */
+  const hbText = await readFile(experimentalFile('2hhb.cif'), 'utf8');
+  const serveHb = target => target.route('https://files.rcsb.org/**', route => route.fulfill({ status: 200, contentType: 'chemical/x-mmcif', body: hbText }));
+  const sender = await freshViewer([], { reducedMotion: 'reduce' });
+  let link = null; let sent = null;
+  try {
+    await serveHb(sender);
+    await sender.click('[data-gpv-tab="models"]'); await sender.fill('#gpv-fetch-id', '2hhb'); await sender.click('#gpv-fetch'); await sender.waitForTimeout(3000);
+    await sender.click('[data-gpv-tab="annotate"]'); await sender.click('#gpv-focus-run'); await sender.waitForTimeout(800);
+    sent = await u54State(sender);
+    if (!sent.focus) throw new Error('setup: ' + await freshStatus(sender));
+    await sender.click('[data-gpv-tab="publish"]'); await sender.click('#gpv-share-link'); await sender.waitForTimeout(1000);
+    link = await sender.inputValue('#gpv-share-url');
+  } finally { await sender.close(); }
+  const recipient = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  recipient.on('pageerror', error => noteError('U54 RECIPIENT PAGEERROR: ' + error.message));
+  try {
+    await serveHb(recipient);
+    await recipient.goto(link.replace(/^[^#]*/, base + '/index.html?debug=1')); await recipient.waitForTimeout(5000);
+    const got = await u54State(recipient);
+    if (!got.focus || got.focus.chain !== sent.focus.chain || got.focus.resi !== sent.focus.resi || got.labels.filter(label => label.focus).length !== sent.labels.filter(label => label.focus).length || got.measurements.filter(record => record.focus).length !== sent.measurements.filter(record => record.focus).length) throw new Error('the share link opened ' + JSON.stringify({ focus: got.focus, labels: got.labels.length, lines: got.measurements.length }) + ' · ' + await freshStatus(recipient));
+    console.log('       restored session and share link both reopen the focus (' + sent.focus.chain + ':' + sent.focus.resi + ', ' + got.labels.length + ' labels, ' + got.measurements.length + ' lines)');
+  } finally { await recipient.close(); }
+});
+
+await step('[u54 E3] The figure SVG and the HTML report carry the focus: its labels and interaction lines in the SVG, the site sticks in the report; the Ligand sites row and the card each have Focus, and the card closes', async () => {
+  const fresh = await freshViewer([u54Mpro], { reducedMotion: 'reduce' });
+  let report = null;
+  try {
+    await fresh.click('[data-gpv-tab="confidence"]');
+    await fresh.click('#gpv-site-run'); await fresh.waitForTimeout(1500);
+    await fresh.locator('#gpv-site-rows button', { hasText: 'Focus' }).first().click(); await fresh.waitForTimeout(700);
+    const state = await u54State(fresh);
+    if (!state.focus || state.focus.chain !== 'B') throw new Error('the Ligand sites row\'s Focus: ' + await freshStatus(fresh));
+    const texts = state.labels.filter(label => label.focus).map(label => label.text);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString('utf8');
+    const missing = texts.filter(text => !svg.includes('>' + text + '<'));
+    if (missing.length) throw new Error('the SVG lacks the labels ' + missing.join(', '));
+    const lines = state.measurements.filter(record => record.focus);
+    const blue = (svg.match(/stroke="#0284c7"[^>]*stroke-dasharray/g) || []).length;
+    if (blue < lines.filter(record => record.interaction === 'hbond').length) throw new Error('the SVG draws ' + blue + ' dashed blue lines for ' + lines.length + ' interactions');
+    await writeFile(join(p4Out, 'u54-focus-mpro.svg'), svg);
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'u54-report.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('U54 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/u54-report.html'); await report.waitForTimeout(2500);
+    const reportSticks = await report.evaluate(() => panes[0].viewer.getModel().selectedAtoms({}).filter(atom => !atom.hetflag && atom.style && atom.style.stick).length);
+    if (!reportSticks) throw new Error('the report draws no site sticks');
+    /* The card: Focus on a residue closes it. */
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await u54Goto(fresh, 'A:41'); await u54OpenCard(fresh);
+    await fresh.click('#gpv-label-editor-focus'); await fresh.waitForTimeout(700);
+    const card = await u54Card(fresh); const after = await u54State(fresh);
+    if (card.open || !after.focus || after.focus.resi !== 41 || !after.labels.some(label => label.focus && label.text === 'His41')) throw new Error('the card\'s Focus: ' + JSON.stringify({ open: card.open, focus: after.focus, labels: after.labels.map(label => label.text) }));
+    console.log('       SVG: ' + texts.join(', ') + ' and ' + blue + ' dashed blue lines · report ' + reportSticks + ' stick atoms · card Focus on His41 closed the card');
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
+
+await step('[u54 F] Ligands by chain and name: Composition names their chains, Selections colours ATP by chain C, Go to takes "atp", "C:1" and "HEM" and opens the ligand\'s card, and the Ligands picker says when there are none', async () => {
+  const fresh = await freshViewer(u54Aurka);
+  try {
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.waitForTimeout(300);
+    const hetero = await freshText(fresh, '#gpv-hetero-summary');
+    if (hetero !== 'Ligands and ions: MG ×2 (chains D, E), ATP (chain C)') throw new Error('composition: ' + hetero);
+    await p4Add(fresh, { chain: 'C', range: '1', color: '#00ff00' });
+    if (await u54StickColour(fresh, 0, { chain: 'C', resi: 1, atom: 'PG' }) !== '#00ff00') throw new Error('chain C residue 1 did not colour the ATP');
+    await fresh.focus('#gpv-selection-chain');
+    const chains = await fresh.evaluate(() => [...document.querySelectorAll('#gpv-selection-chains option')].map(option => option.value + '=' + option.label));
+    if (!chains.some(item => /^C=C · ATP$/.test(item))) throw new Error('the Chain field offers ' + chains.join(', '));
+    for (const text of ['atp', 'C:1']) {
+      await u54Goto(fresh, text);
+      const card = await u54Card(fresh);
+      if (!card.open || !/^ATP1 · chain C/.test(card.head)) throw new Error('Go to ' + text + ': ' + JSON.stringify(card));
+      await fresh.keyboard.press('Escape');
+    }
+    await u54Goto(fresh, 'MG');
+    if (!/^MG D:1 · 2 copies in .*: D:1, E:1/.test(await freshStatus(fresh))) throw new Error('Go to MG: ' + await freshStatus(fresh));
+  } finally { await fresh.close(); }
+  const mpro = await freshViewer([u54Mpro]);
+  try {
+    await u54Goto(mpro, 'lig_b');
+    if (!/^LIG_B1 · chain B/.test((await u54Card(mpro)).head)) throw new Error('Go to lig_b: ' + await freshStatus(mpro));
+  } finally { await mpro.close(); }
+  const hb = await freshViewer([experimentalFile('2hhb.cif'), join(here, 'fixtures', 'experimental', '1brs.cif')]);
+  try {
+    await u54Goto(hb, 'HEM');
+    const card = await u54Card(hb);
+    if (!card.open || !/^HEM142 · chain A/.test(card.head) || !/4 copies/.test(await freshStatus(hb))) throw new Error('Go to HEM: ' + JSON.stringify(card) + ' · ' + await freshStatus(hb));
+    await u54Goto(hb, 'PO4');
+    if (!/^PO4/.test((await u54Card(hb)).head)) throw new Error('Go to PO4: ' + await freshStatus(hb));
+    const ids = await hb.evaluate(() => window.__viewerDebug.entries().map(entry => String(entry.id)));
+    await hb.selectOption('#gpv-current', ids[1]); await hb.waitForTimeout(600);
+    const note = await freshText(hb, '#gpv-focus-note');
+    if (!(await hb.isDisabled('#gpv-focus-run')) || !/has no ligands or ions to focus on/.test(note)) throw new Error('1brs: the picker says ' + note);
+    console.log('       ' + 'Composition and Go to by name · 1brs: "' + note + '"');
+  } finally { await hb.close(); }
+});
+await page.bringToFront();
+/* batch-u54 end */
+
 
 group('c54: ligand hydrogen-bond roles and metal coordination (2.54.0)');
 /* A ligand's N and O take their part from their bonding, and metal coordination is a third type of

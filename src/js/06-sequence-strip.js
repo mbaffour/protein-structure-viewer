@@ -69,8 +69,8 @@
   /* The hint names the residue, so its pLDDT is the residue's confidence atom's — a nucleotide's C1′,
      not the P its strip cell stands for (J3-2), as Composition, the FASTA and the profile read it. */
   function describeResidue(entry, atom) {
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + residueConfidence(entry, atom).toFixed(1) : '';
-    return residueName(atom, 'prose') + confidence;
+    const confidence = residueConfidenceText(entry, atom);
+    return residueName(atom, 'prose') + (confidence ? ' · ' + confidence : '');
   }
 
   function drawSequenceRow(canvas, entry, row) {

@@ -98,7 +98,13 @@
         renderSelectionList(); applyStyle();
         updateStatus(siteLabel(row.group) + ' site ' + highlightVerb(action, color) + ' · ' + row.site.length + ' residues');
       });
-      action.append(highlight); tr.append(action); body.append(tr);
+      /* Focus (2.54.0): the ligand's site zoomed, its side chains as sticks, its partners labelled and
+         its interactions drawn (04d). */
+      const focus = document.createElement('button'); focus.className = 'btn btn-ghost'; focus.type = 'button'; focus.textContent = 'Focus';
+      focus.title = 'Zoom to ' + siteLabel(row.group) + ' and its site, draw the side chains as sticks, label the residues it interacts with and draw its interactions — one undo step';
+      focus.setAttribute('aria-label', 'Focus on ' + siteLabel(row.group));
+      focus.addEventListener('click', () => focusOnResidue(entry, row.group.atoms[0]));
+      action.append(highlight, focus); tr.append(action); body.append(tr);
     });
   }
 

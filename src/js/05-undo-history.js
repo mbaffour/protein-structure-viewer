@@ -14,7 +14,9 @@
   function snapshotRecords() {
     return {
       ...structuredClone({ labels: labelRecords, selections: selectionRecords, measurements: measurementRecords, annotations: annotationRecords, domains: domainRecords, positions: spotlightResidues, views: savedViews, faded: structures.map(entry => ({ id: entry.id, faded: entry.faded })), figureLabels }),
-      residueData, colorMode: root.querySelector('#gpv-color-mode').value, positionEffect
+      residueData, colorMode: root.querySelector('#gpv-color-mode').value, positionEffect,
+      /* The focused residue (04d): its sticks go and come back with the labels and lines Focus made. */
+      focus: focusSite ? { ...focusSite } : null
     };
   }
 
@@ -51,6 +53,7 @@
     /* A "same source" record taken before its model was removed comes back on the model it was moved to (03). */
     domainRecords = (state.domains || []).map(rehomedRecord).filter(record => record.scope === 'all' || alive(record)); domainVersion += 1;
     spotlightResidues = state.positions || [];
+    focusSite = state.focus && entryById(state.focus.entryId) ? { ...state.focus } : null;
     /* Saved views are records too: Make site figure adds two or three of them in one press, and undo
        has to take them back with the rest of the state that press changed. */
     if (Array.isArray(state.views)) savedViews = state.views;
@@ -71,7 +74,7 @@
     const effectLive = effect && alignmentResults.length > 0 && (!Array.isArray(effect.entryIds) || effect.entryIds.every(id => entryById(id)));
     positionEffect = spotlightResidues.length && effectLive ? effect : null; renderPositionEffect();
     renderLabelList(); renderSelectionList(); renderMeasurementList(); renderAnnotationList(); renderDomainList(); renderPositionState(); renderSavedViews(); renderList(); renderSequenceSoon();
-    applyStyle();
+    applyStyle(); renderFocusControls();
     /* A scene restore's step also holds the display it replaced (31, sceneDisplayState). */
     if (state.display) applySceneDisplay(state.display);
     /* The histidine rule the restored lines were drawn under (29 polarRederive): the box goes back with

@@ -951,7 +951,8 @@ html>body{padding:0}</style>
   </section>
 
   <section class="gpv-tool-panel" data-gpv-panel="annotate" hidden>
-    <div class="viz-controls gpv-history"><div class="gpv-selected-state" id="gpv-residue">Click a residue in the viewer or the sequence strip to inspect it — a label editor opens at it. L opens it for the selected residue. Shift-drag over the model, or Drag to select, picks a region to highlight and label.</div><label class="form-label gpv-goto">Go to<input class="form-control" id="gpv-goto" type="text" placeholder="B:45 or 45" aria-label="Residue to go to, optionally with its chain"></label><button class="btn" type="button" id="gpv-goto-run" data-tooltip="Select the residue and zoom to it">Go</button><button class="btn btn-ghost" type="button" id="gpv-undo" disabled data-tooltip="Undo the last label, selection, measurement or annotation change (Ctrl/⌘ + Z)">Undo</button><button class="btn btn-ghost" type="button" id="gpv-redo" disabled data-tooltip="Redo (Ctrl/⌘ + Shift + Z)">Redo</button></div>
+    <div class="viz-controls gpv-history"><div class="gpv-selected-state" id="gpv-residue">Click a residue in the viewer or the sequence strip to inspect it — a label editor opens at it. L opens it for the selected residue. Shift-drag over the model, or Drag to select, picks a region to highlight and label.</div><label class="form-label gpv-goto">Go to<input class="form-control" id="gpv-goto" type="text" placeholder="B:45, 45 or ATP" aria-label="Residue to go to, optionally with its chain, or a ligand by name"></label><button class="btn" type="button" id="gpv-goto-run" data-tooltip="Select the residue and zoom to it — a ligand or ion (its name, such as ATP, or its chain and number, such as C:1) opens its card">Go</button><button class="btn btn-ghost" type="button" id="gpv-undo" disabled data-tooltip="Undo the last label, selection, measurement or annotation change (Ctrl/⌘ + Z)">Undo</button><button class="btn btn-ghost" type="button" id="gpv-redo" disabled data-tooltip="Redo (Ctrl/⌘ + Shift + Z)">Redo</button></div>
+    <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><span class="text-muted text-small" id="gpv-focus-note"></span></div>
     <div class="viz-controls">
       <label class="form-label">Residue label<input class="form-control" id="gpv-label-text" type="text" placeholder="Custom label"></label>
       <button class="btn" type="button" id="gpv-add-label" disabled>Add or update</button>
@@ -977,7 +978,7 @@ html>body{padding:0}</style>
     <div class="gpv-list" id="gpv-label-list" aria-label="Residue labels"></div>
     <div class="viz-controls">
       <label class="form-label gpv-current-label">Selection model<select class="form-select" id="gpv-selection-model" disabled><option>No models loaded</option></select></label>
-      <label class="form-label">Chain<input class="form-control" id="gpv-selection-chain" type="text" placeholder="A"></label>
+      <label class="form-label">Chain<input class="form-control" id="gpv-selection-chain" type="text" placeholder="A" list="gpv-selection-chains" data-tooltip="A chain of the selection model — a ligand&#39;s chain too: AlphaFold 3 puts each ligand in a chain of its own (Composition names them), so chain C, residue 1 is its ATP. Blank means every chain"></label><datalist id="gpv-selection-chains"></datalist>
       <label class="form-label">Residues<input class="form-control" id="gpv-selection-range" type="text" placeholder="20-45 or 20,24,31"></label>
       <label class="form-label">Action<select class="form-select" id="gpv-selection-action" data-tooltip="What Add selection, Drag to select and every Highlight button make: sticks in the colour below over the colour scheme, the residues themselves drawn in that colour (cartoon, sticks, surface and all), or — for Add selection — the residues hidden"><option value="highlight">Highlight (sticks)</option><option value="paint">Colour residues</option><option value="hide">Hide</option></select></label>
       <label class="form-label">Highlight colour<input class="form-control form-control-color" id="gpv-selection-color" type="color" value="#f97316"></label>
@@ -1299,6 +1300,8 @@ html>body{padding:0}</style>
         <li>Drag to rotate, scroll to zoom, right-drag or two-finger drag to pan.</li>
         <li><em>Annotate → Selections → Action</em>: <strong>Highlight (sticks)</strong> draws sticks over the colour scheme; <strong>Colour residues</strong> draws the residues themselves in the <em>Highlight colour</em> over any colour scheme — in every export, the sequence strip and the report, and listed in the colour key under <em>Coloured</em>; <strong>Hide</strong> hides them. Every Highlight button follows the choice, and each row of the list can switch action, change colour and take a name for the key in place.</li>
         <li>Click any atom to inspect its residue: a small card opens at it with the residue, chain, pLDDT, secondary structure and how many residues sit within the Annotate tab's <em>Within (Å)</em> distance — type a label and press <kbd>Enter</kbd>, or press <strong>Measure to…</strong> and click a second residue for the distance — Cα–Cα, or the closest pair of heavy atoms when the card's <em>Measure</em> choice says <em>closest atoms</em> (remembered). The neighbour count, or <strong>Contacts</strong>, lists those residues nearest first with their closest atoms and Cα–Cα distance: hover a row to name it on the view, click it to measure it, or use <strong>Measure all</strong> (one undo step), <strong>Highlight</strong> or <strong>Copy</strong>. <em>Appearance → Colour scheme → Distance from selected residue</em> colours the model by each residue's closest heavy-atom distance to the selected one. A small marker keeps naming the selected residue on the view (never in an export). Click a label without dragging it to edit its text.</li>
+        <li>The card's <strong>Colour</strong> draws its residue — or a whole ligand or ion — in the colour of the well beside it (the <em>Highlight colour</em> to begin with); while it is coloured, a new colour in the well recolours it in place and the button reads <strong>Uncolour</strong>. Each is one undo step, and the row is listed in Annotate → Selections and the colour key.</li>
+        <li><strong>Focus</strong> — on the card, on each row of Confidence → Ligand sites, or with Annotate → <em>Ligands</em> — zooms to a ligand's or a residue's site, draws the side chains within 5 Å as sticks, labels the residues that interact with it (His163, ATP) and draws the hydrogen bonds and salt bridges, in one undo step. <strong>Clear focus</strong> takes exactly that away and leaves the camera; scenes, share links and figures keep it. <em>Go to</em> takes a ligand by name (<code>ATP</code>) or by its chain (<code>C:1</code>) and opens its card.</li>
         <li>Use <strong>Figure annotations</strong> in the Annotate tab to draw arrows, lines, residue markers, and text callouts by clicking atoms, and to add corner titles. They follow rotation and alignment and are included in PNG exports and reports.</li>
         <li>Turn on <strong>Synchronized multi-view</strong> in the Compare tab to show up to six models in linked viewports. Dragging, spinning, or rocking any one of them moves them all.</li>
       </ul>
@@ -1596,6 +1599,7 @@ html>body{padding:0}</style>
      gives the table room to lay out normally and scroll instead of squeeze. */
   #generic-protein-viewer #gpv-alignment-wrap .table { min-width: 620px; }
   #generic-protein-viewer .gpv-goto { max-width: 11em; }
+  #generic-protein-viewer .gpv-focus-ligand { max-width: 12em; }
   #generic-protein-viewer .gpv-goto .form-control { min-width: 7em; }
   #generic-protein-viewer .gpv-sequence-text { margin-top: 8px; }
   #generic-protein-viewer .gpv-sequence-text summary { cursor: pointer; color: var(--muted-foreground); }
@@ -1834,7 +1838,7 @@ html>body{padding:0}</style>
   let busyDepth = 0;
   let restoreMotion = null;
   const listPageSize = 60;
-  const viewerVersion = '2.53.0';
+  const viewerVersion = '2.54.0';
   const preferenceKey = 'protein-structure-viewer:preferences';
   const themeKey = 'protein-structure-viewer:theme';
   const labelColors = getComputedStyle(root);
@@ -1983,6 +1987,27 @@ html>body{padding:0}</style>
       if (!atom.hetflag) atom = entry.confidenceAtomCache.map.get(residueCodeTag(atom)) || atom;
     }
     return Number(atom.b) || 0;
+  }
+
+  /* A ligand's or ion's atoms: the hetero group at this chain, number and insertion code (water is
+     never one), hydrogens left out. Empty for a polymer residue. */
+  function heteroGroupAtoms(entry, atom) {
+    if (!atom || !atom.hetflag) return [];
+    const chain = atom.chain || ''; const code = insertionCodeOf(atom);
+    return entry.atoms.filter(item => item.hetflag && (item.chain || '') === chain && item.resi === atom.resi && insertionCodeOf(item) === code && String(item.resn || '') === String(atom.resn || '') && String(item.elem || '').toUpperCase() !== 'H');
+  }
+
+  /* What the card, the marker, the hover readout and the Annotate readout say a residue's confidence
+     is: "pLDDT 94.8" from the residue's confidence atom (residueConfidence), or for a ligand of several
+     atoms "mean pLDDT 87.3", the mean over its atoms — AlphaFold 3 gives each ligand atom its own, and
+     the card's facts line and its head read different atoms of one ligand. '' for a model with no
+     confidence scores. residueConfidence itself keeps a ligand atom's own value: the interaction rows
+     and their CSV are per atom. */
+  function residueConfidenceText(entry, atom) {
+    if (!entry || !entry.scores.length || !atom || !Number.isFinite(Number(atom.b))) return '';
+    const group = heteroGroupAtoms(entry, atom);
+    if (group.length > 1) return 'mean pLDDT ' + mean(group.map(item => Number(item.b) || 0)).toFixed(1);
+    return 'pLDDT ' + residueConfidence(entry, atom).toFixed(1);
   }
 
   /* How an experimental structure says what it is: mmCIF _exptl.method or PDB EXPDTA. A crystal
@@ -3155,7 +3180,12 @@ html>body{padding:0}</style>
     /* Hetero groups are invisible in cartoon mode unless styled on their own.
        Water is never drawn. */
     const hetero = root.querySelector('#gpv-hetero').value;
-    const heteroStyle = hetero === 'hide' ? {} : hetero === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } };
+    /* A ligand or ion coloured by a Colour residues row (the card's Colour, a row on its chain) is drawn
+       in that colour; every other hetero atom keeps its element colour. Without this the hetero style
+       below, set after the painted base style, put the element colours back and a coloured haem
+       looked exactly as before. */
+    const heteroColour = heteroColourOptions(entry);
+    const heteroStyle = hetero === 'hide' ? {} : hetero === 'sphere' ? { sphere: { scale: 0.35, ...heteroColour } } : { stick: { radius: 0.25, ...heteroColour }, sphere: { scale: 0.28, ...heteroColour } };
     model.setStyle({ hetflag: true }, heteroStyle);
     model.setStyle({ resn: waterNames }, {});
     if (entry.hiddenChains && entry.hiddenChains.length) model.setStyle({ chain: entry.hiddenChains }, {});
@@ -3173,6 +3203,9 @@ html>body{padding:0}</style>
     }
     /* The residues a drawn hydrogen bond or salt bridge joins, as sticks too (29). */
     polarStyleSticks(model, entry);
+    /* The focused site's side chains (04d), after the sticks above and before Highlight and Hide rows,
+       so a highlight recolours them and a Hide row clears them, as it does any other sticks. */
+    focusStyleSticks(model, entry);
     /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
        main view, the export viewer, comparison and per-model panels, built and composite figures, the
        views ZIP — draws them, not the main view alone. */
@@ -3192,6 +3225,11 @@ html>body{padding:0}</style>
     } catch (error) {
       return Promise.resolve();
     }
+  }
+  /* Element colours, with a Colour residues row's colour on the hetero atoms it takes in. */
+  function heteroColourOptions(entry) {
+    const paint = paintLookup(entry);
+    return paint ? { colorfunc: atom => paint(atom) || elementColorOf(atom) } : { colorscheme: 'default' };
   }
   const waterNames = ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'];
   const isWater = atom => waterNames.includes(String(atom.resn || '').toUpperCase());
@@ -3234,6 +3272,7 @@ html>body{padding:0}</style>
     }
     if (hiddenHint) hiddenHint.hidden = !allHidden;
     root.querySelector('#gpv-count').textContent = visible.length + ' displayed / ' + structures.length + ' loaded' + modelOrderNote();
+    followSelectionModel();
     const scores = visible.flatMap(entry => entry.scores);
     const score = mean(scores);
     root.querySelector('#gpv-confidence').textContent = score === null ? 'Mean pLDDT —' : 'Mean pLDDT ' + score.toFixed(1);
@@ -3369,6 +3408,8 @@ html>body{padding:0}</style>
     renderScreenLegend();
     renderSequenceSoon();
     renderComposition();
+    /* The Ligands picker follows the current model (04d). */
+    renderFocusControls();
     rebuildOverlays(false);
     renderComparePanels();
     /* A measurement row says when what it measures is not drawn (04). */
@@ -3395,6 +3436,7 @@ html>body{padding:0}</style>
       });
       if (structures.some(entry => String(entry.id) === String(previous))) select.value = String(previous);
     });
+    followSelectionModel();
     renderPanelControls();
     const sourceFilter = root.querySelector('#gpv-source-filter');
     const previousSource = sourceFilter.value || 'all';
@@ -3402,6 +3444,30 @@ html>body{padding:0}</style>
     [...new Set(structures.map(entry => entry.collection).filter(Boolean))].forEach(collection => sourceFilter.append(new Option(collection, collection)));
     sourceFilter.value = [...sourceFilter.options].some(option => option.value === previousSource) ? previousSource : 'all';
     if (!root.querySelector('[data-gpv-panel="confidence"]').hidden) renderConfidence();
+  }
+
+  /* Annotate → Selections adds its rows to the model the user is looking at. The select follows the
+     current model whenever that changes (the Current model select, ← →, Previous/Next, a row of the
+     list, a scene) and the model of a residue picked in the viewer or the strip when that is another
+     model; a model chosen in the select by hand is kept until one of those two changes again. Before
+     2.54.0 it kept whatever it first held, so a range added while viewing the second model coloured the
+     first one, hidden, and the status said it had been coloured. Called from syncModelControls and
+     updateStatus, which every way of changing the current model reaches, and from selectResidue. What
+     it last followed is kept on the function: updateStatus can run before this part's declarations. */
+  function followSelectionModel(pickedId = null) {
+    const selectionModelSeen = followSelectionModel.seen || (followSelectionModel.seen = { active: null, picked: null });
+    let target = null;
+    if (activeId !== selectionModelSeen.active) { selectionModelSeen.active = activeId; target = activeId; }
+    if (pickedId !== null && pickedId !== selectionModelSeen.picked) { selectionModelSeen.picked = pickedId; target = pickedId; }
+    const select = root.querySelector('#gpv-selection-model');
+    if (target !== null && select && [...select.options].some(option => option.value === String(target))) select.value = String(target);
+  }
+
+  /* Whether a model is drawn anywhere on the page: the main view or a panel of the multi-view. */
+  function entryOnScreen(entry) {
+    if (!entry) return false;
+    if (displayedEntries().includes(entry)) return true;
+    return root.querySelector('#gpv-side-by-side').checked && comparePanels.some(panel => panel.entryId === entry.id);
   }
 
   function filteredStructures() {
@@ -3581,6 +3647,7 @@ html>body{padding:0}</style>
     structures.forEach(item => { item.deviations = null; item.alignedPairs = null; });
     ensembleSpread = null;
     spotlightResidues = []; positionEffect = null; renderPositionEffect(); renderPositionState();
+    if (focusSite && focusSite.entryId === entry.id) focusSite = null;
     if (siteResults && siteResults.entryId === entry.id) siteResults = null;
     if (nearbyResult && nearbyResult.entry === entry) { nearbyResult = null; root.querySelector('#gpv-near-copy').disabled = true; }
     /* Its interface table: the rows named chain pairs of a model that was gone, Highlight did nothing
@@ -3789,7 +3856,8 @@ html>body{padding:0}</style>
 
   /* The Annotate readout and the status: the model as the lists name it, the residue as the card does. */
   function residueText(entry, atom) {
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + Number(atom.b).toFixed(1) : '';
+    /* A ligand reads the mean over its atoms, as its card does; a residue the picked atom's own value. */
+    const confidence = atom.hetflag ? (residueConfidenceText(entry, atom) ? ' · ' + residueConfidenceText(entry, atom) : '') : entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + Number(atom.b).toFixed(1) : '';
     return displayName(entry) + ' · ' + residueName(atom, 'prose') + ' · atom ' + (atom.atom || '—') + confidence;
   }
 
@@ -3807,6 +3875,8 @@ html>body{padding:0}</style>
       b: atom.b
     };
     root.querySelector('#gpv-residue').textContent = residueText(entry, atom);
+    /* A residue picked on another model makes that model the one Selections adds to. */
+    followSelectionModel(entry.id);
     const key = residueKey(entry.id, atom.chain, atom.resi, insertionCodeOf(atom));
     const saved = labelRecords.find(label => label.key === key);
     root.querySelector('#gpv-label-text').value = saved ? saved.text : (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
@@ -4193,7 +4263,10 @@ html>body{padding:0}</style>
     renderSelectionList(); applyStyle();
     /* "Coloured 12 residues of chain A orange" — what was made, in the Action's words. */
     const count = plural(residues.length, 'residue') + (chain ? ' of chain ' + chain : '');
-    updateStatus(record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted');
+    /* A row on a model that is not drawn changes nothing on screen; the status says where it went. */
+    const entry = entryById(entryId);
+    const where = entry && !entryOnScreen(entry) ? ' on ' + displayName(entry) + ', which is not shown' : '';
+    updateStatus((record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted') + where);
   }
 
   function atomReference(entry, atom) {
@@ -5841,18 +5914,39 @@ html>body{padding:0}</style>
     return atoms;
   }
 
+  /* Picking prefers ligands and ions. A ligand sits among side chains, and in cartoon those side
+     chains are not drawn, yet their atoms project onto the ligand: by the nearest projected atom
+     alone a click on a haem opened PHE98 or LYS90 unless it landed on a haem atom exactly. The rule: a
+     ligand or ion atom (hetero, not water) projecting within ligandPickRadius px of the pointer wins
+     over a polymer atom unless that polymer atom is clearly nearer — nearer by more than
+     ligandPickMargin px — so a click on a residue beside a ligand still opens the residue. A ligand
+     that is not drawn (Ligands and ions hidden, its chain hidden) is never preferred. The hover
+     readout searches the coarse atoms, which hold every hetero atom; when one is within the radius it
+     asks the click's own atoms for the polymer side, so what the hover names is what a click opens. */
+  const ligandPickRadius = 8;
+  const ligandPickMargin = 4;
   function pickAtomAt(pageX, pageY, coarse = false) {
     if (typeof viewer.modelToScreen !== 'function') return null;
-    let best = null; let bestDistance = 14;
-    displayedEntries().filter(entry => entry.model).forEach(entry => {
-      const candidates = coarse ? coarseAtoms(entry) : entry.atoms.length > 3000 ? refinedAtoms(entry, pageX, pageY) : entry.atoms;
-      candidates.forEach(atom => {
-        const screen = viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
-        if (!screen) return;
-        const distance = Math.hypot(screen.x - pageX, screen.y - pageY);
-        if (distance < bestDistance) { bestDistance = distance; best = { entry, atom }; }
+    const ligandsDrawn = root.querySelector('#gpv-hetero').value !== 'hide';
+    const search = refine => {
+      let best = null; let bestDistance = 14; let ligand = null; let ligandDistance = ligandPickRadius;
+      displayedEntries().filter(entry => entry.model).forEach(entry => {
+        const hiddenChains = entry.hiddenChains || [];
+        const candidates = !refine ? coarseAtoms(entry) : entry.atoms.length > 3000 ? refinedAtoms(entry, pageX, pageY) : entry.atoms;
+        candidates.forEach(atom => {
+          const screen = viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
+          if (!screen) return;
+          const distance = Math.hypot(screen.x - pageX, screen.y - pageY);
+          if (distance < bestDistance) { bestDistance = distance; best = { entry, atom }; }
+          if (ligandsDrawn && atom.hetflag && distance < ligandDistance && !isWater(atom) && !hiddenChains.includes(atom.chain || '')) { ligandDistance = distance; ligand = { entry, atom }; }
+        });
       });
-    });
+      return { best, bestDistance, ligand, ligandDistance };
+    };
+    let found = search(!coarse);
+    if (coarse && found.ligand) found = search(true);
+    const { best, bestDistance, ligand, ligandDistance } = found;
+    if (ligand && (!best || best.atom.hetflag || bestDistance >= ligandDistance - ligandPickMargin)) return ligand;
     return best;
   }
 
@@ -6029,7 +6123,9 @@ html>body{padding:0}</style>
     const order = new Map(structures.map((entry, index) => [entry.id, index]));
     const keepPlaced = options.keepPlaced !== false;
     const choosing = typeof options.include === 'function';
-    const include = (item) => (item.kind === 'label' ? !choosing || options.include(item.record) : !choosing);
+    /* options.includeMeasurements lets a press that names its labels name measurements too (Focus moves
+       its own labels and its own interaction values, 04d). */
+    const include = (item) => (item.kind === 'label' ? !choosing || options.include(item.record) : !choosing || (options.includeMeasurements === true && options.include(item.record)));
     const write = options.write !== false;
     const padding = labelSeparationPadding * projection.scale;
     const items = separationItems(byId, shown).map(item => ({
@@ -6548,7 +6644,7 @@ html>body{padding:0}</style>
     /* The residue card's facts line, its contacts list, Measure to…, the measure choice, Contacts and
        the distances CSV (04c). */
     const card = residueCardElements();
-    actions.append(commit, card.paint, card.measure, card.atoms, card.contacts, card.distances, card.polar, remove);
+    actions.append(commit, card.paint, card.paintColor, card.focus, card.measure, card.atoms, card.contacts, card.distances, card.polar, remove);
     /* A measurement's own controls (04): Name the atoms, Show value, colour, Dashed and the atoms it
        joins. Hidden for every other kind of text. */
     const measure = measurementEditorElement();
@@ -7308,16 +7404,40 @@ html>body{padding:0}</style>
      atom — so the card, the marker and a measurement read the same atom whichever atom of the
      residue the click happened to land nearest. With an insertion code ('' for none) it is that
      residue's atom — 100A's, not 100's; with null, as the contacts rows call it, any residue numbered
-     resi. */
+     resi. A ligand or ion — a group of hetero atoms alone — stands for itself by its centre atom
+     (ligandCentreAtom): its first atom was an arbitrary end of it, and the card's measure choice read
+     "CHA–CHA" for a haem. */
   function residueAlphaCarbon(entry, chain, resi, icode = null) {
-    let found = null;
+    let found = null; const own = [];
     for (const atom of entry.atoms) {
       if ((atom.chain || '') !== (chain || '') || atom.resi !== resi) continue;
       if (icode !== null && insertionCodeOf(atom) !== icode) continue;
       if (atom.atom === 'CA' && !atom.hetflag) return atom;
+      own.push(atom);
       if (!found || (atom.atom === 'P' && found.atom !== 'P')) found = atom;
     }
+    if (found && own.every(atom => atom.hetflag)) return ligandCentreAtom(own) || found;
     return found;
+  }
+
+  /* The heavy atom of a ligand nearest the centroid of its heavy atoms — the atom a measurement from
+     the ligand starts at, its marker sits on and its label is anchored to; the first such atom in file
+     order on a tie, so the answer depends on the file alone. An ion is its own atom. */
+  function ligandCentreAtom(atoms) {
+    const heavy = atoms.filter(atom => atomElement(atom) !== 'H' && atomElement(atom) !== 'D');
+    if (!heavy.length) return null;
+    const centre = heavy.reduce((sum, atom) => ({ x: sum.x + atom.x / heavy.length, y: sum.y + atom.y / heavy.length, z: sum.z + atom.z / heavy.length }), { x: 0, y: 0, z: 0 });
+    let best = null; let bestDistance = Infinity;
+    heavy.forEach(atom => { const d2 = squaredDistance(atom, centre); if (d2 < bestDistance - 1e-9) { bestDistance = d2; best = atom; } });
+    return best;
+  }
+
+  /* How the card names the atom its distances start from: "Cα–Cα" between amino acids, "P–P" between
+     nucleotides, "centre atom C14" for a ligand of several atoms, the ion's own atom for an ion. */
+  function cardReachWords(entry, atom) {
+    const word = atomWord(atom);
+    if (atom.hetflag) return heteroGroupAtoms(entry, atom).length > 1 ? 'centre atom ' + word : word;
+    return word === 'Cα' ? 'Cα–Cα' : word + '–' + word;
   }
 
   /* Whether this model's secondary structure says anything. 3Dmol assigns `ss` from HELIX/SHEET
@@ -7333,7 +7453,8 @@ html>body{padding:0}</style>
 
   const secondaryStructureWords = { h: 'α-helix', s: 'β-strand', c: 'loop' };
   function secondaryStructureWord(entry, atom) {
-    if (!atom || !entryHasSecondaryStructure(entry)) return '';
+    /* A ligand or ion has no secondary structure; 3Dmol gives its atoms 'c', which read "loop". */
+    if (!atom || atom.hetflag || !entryHasSecondaryStructure(entry)) return '';
     return secondaryStructureWords[atom.ss] || '';
   }
 
@@ -7346,7 +7467,8 @@ html>body{padding:0}</style>
     const parts = [];
     /* The residue's confidence atom — its Cα, a nucleotide's C1′ — as Composition, the FASTA and the
        profile read it, not the P the card stands a nucleotide by (J3-2). */
-    if (entry.scores.length && Number.isFinite(Number(atom.b))) parts.push('pLDDT ' + residueConfidence(entry, atom).toFixed(1));
+    const confidence = residueConfidenceText(entry, atom);
+    if (confidence) parts.push(confidence);
     const ss = secondaryStructureWord(entry, atom);
     if (ss) parts.push(ss);
     const near = entry.model ? nearbyResidues({ entry, mode: 'residue', residue: { chain: atom.chain || '', resi: atom.resi, icode: insertionCodeOf(atom) } }) : null;
@@ -7376,12 +7498,26 @@ html>body{padding:0}</style>
     polar.type = 'button'; polar.className = 'btn btn-ghost'; polar.id = 'gpv-label-editor-polar'; polar.textContent = 'Polar contacts';
     polar.title = 'Draw this residue’s hydrogen bonds (blue), salt bridges (red) and metal coordination (magenta, with the rest of each bound metal’s coordination) as dashed lines, with the side chains (and the backbone atoms that take part) as sticks, in one undo step';
     polar.addEventListener('click', drawCardPolarContacts);
-    /* Colour (2.53.0): this residue drawn in Annotate's Highlight colour, over the colour scheme — a
-       Colour residues row of one residue, one undo step. */
+    /* Colour: this residue drawn in the well's colour over the colour scheme — a Colour residues row of
+       one residue, one undo step — and Uncolour once it is. The well starts at Annotate's Highlight
+       colour; while the residue is coloured it shows that colour, and changing it recolours the row in
+       place, one undo step per change, as a row's own well does. */
     const paint = document.createElement('button');
     paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
-    paint.title = 'Draw this residue in the Annotate tab’s Highlight colour, over the colour scheme (a Colour residues selection)';
+    paint.title = 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
     paint.addEventListener('click', colourResidueFromCard);
+    const paintColor = document.createElement('input');
+    paintColor.type = 'color'; paintColor.className = 'form-control form-control-color'; paintColor.id = 'gpv-label-editor-paint-color';
+    paintColor.title = 'The colour Colour draws this residue in; while it is coloured, a new colour here recolours it';
+    paintColor.setAttribute('aria-label', 'Colour for this residue');
+    paintColor.addEventListener('input', () => recolourResidueFromCard(paintColor));
+    paintColor.addEventListener('change', () => { delete paintColor.dataset.remembered; renderSelectionList(); refreshCardPaint(); });
+    /* Focus (2.54.0): zoom to the residue's site, its side chains as sticks, its residues labelled and
+       its interactions drawn, in one undo step (focusOnResidue). */
+    const focus = document.createElement('button');
+    focus.type = 'button'; focus.className = 'btn btn-ghost'; focus.id = 'gpv-label-editor-focus'; focus.textContent = 'Focus';
+    focus.title = 'Zoom to this residue and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step; Clear focus or Undo takes it back';
+    focus.addEventListener('click', focusFromCard);
     const atoms = document.createElement('label');
     atoms.className = 'gpv-residue-card-atoms text-small'; atoms.id = 'gpv-label-editor-measure-atoms-wrap';
     atoms.title = 'What Measure to…, M, a click on a contact and Measure all join: the two residues’ Cα atoms, or their closest pair of heavy atoms. Remembered for next time; the contact and distance map always measures Cα–Cα';
@@ -7392,7 +7528,7 @@ html>body{padding:0}</style>
     select.addEventListener('change', () => setMeasureAtoms(select.value));
     atoms.append('Measure ', select);
     const list = residueContactsElement();
-    return { facts, measure, contacts, distances, polar, paint, atoms, list };
+    return { facts, measure, contacts, distances, polar, paint, paintColor, focus, atoms, list };
   }
 
   /* The contacts list: three actions over a scrolling list of rows, each row a button so the list
@@ -7427,7 +7563,7 @@ html>body{padding:0}</style>
   function fillResidueCard(host, target, residueLine) {
     resetResidueContacts(true);
     const facts = host.querySelector('#gpv-residue-card-facts');
-    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
+    const own = ['#gpv-label-editor-paint', '#gpv-label-editor-paint-color', '#gpv-label-editor-focus', '#gpv-label-editor-measure', '#gpv-label-editor-contacts', '#gpv-label-editor-distances', '#gpv-label-editor-polar', '#gpv-label-editor-measure-atoms-wrap'].map(selector => host.querySelector(selector));
     const entry = residueLine && !textWithoutResidue(target) ? entryById(target.entryId) : null;
     if (!entry || !target.atom) { facts.hidden = true; facts.textContent = ''; own.forEach(item => { item.hidden = true; }); return; }
     const chain = target.atom.chain || '';
@@ -7450,9 +7586,14 @@ html>body{padding:0}</style>
     own.forEach(item => { item.hidden = false; });
     const select = host.querySelector('#gpv-label-editor-measure-atoms');
     if (select.value !== measureAtoms) select.value = measureAtoms;
-    /* A nucleotide stands for itself by its P: its card says P–P, never Cα–Cα. */
-    const representative = atomWord(atom);
-    select.options[0].textContent = representative === 'Cα' ? 'Cα–Cα' : representative + '–' + representative;
+    /* A nucleotide stands for itself by its P: its card says P–P, never Cα–Cα; a ligand by its centre
+       atom, named. The buttons' tooltips name the same atoms. */
+    const reach = cardReachWords(entry, atom);
+    select.options[0].textContent = reach;
+    host.dataset.reach = reach;
+    host.querySelector('#gpv-label-editor-contacts').title = 'List the residues in contact with this one — the residues counted on the line above — nearest first, with the closest atoms and the ' + (atom.hetflag ? 'distance from the ' + reach : reach + ' distance');
+    host.querySelector('#gpv-label-editor-distances').title = 'Download the distance from this ' + (atom.hetflag ? 'ligand' : 'residue') + ' to every residue of its model — ' + (atom.hetflag ? 'from its ' + reach : reach) + ' and closest heavy atoms — nearest first';
+    fillCardPaint(host, entry, atom);
     refreshMeasureToButton();
   }
 
@@ -7476,24 +7617,93 @@ html>body{padding:0}</style>
     const button = labelEditorHost && labelEditorHost.querySelector('#gpv-label-editor-measure');
     if (!button || button.hidden) return;
     const blocker = measureToBlocker();
-    const title = blocker || 'Measure the ' + (measureAtoms === 'closest' ? 'closest heavy-atom' : 'Cα–Cα') + ' distance from this residue to the next residue you click (M)';
+    const reach = labelEditorHost.dataset.reach || 'Cα–Cα';
+    const ligand = !/–/.test(reach);
+    const title = blocker || (measureAtoms === 'closest' ? 'Measure the closest heavy-atom distance from this ' + (ligand ? 'ligand' : 'residue') : ligand ? 'Measure the distance from this ligand’s ' + reach : 'Measure the ' + reach + ' distance from this residue') + ' to the next residue you click (M)';
     if (button.disabled !== Boolean(blocker)) button.disabled = Boolean(blocker);
     if (button.title !== title) button.title = title;
   }
 
+  /* The card's residue as a Colour residues row would name it — { chain, residues, icodes? } — and
+     the paint rows of its model that take it in: `exact`, a row of this residue alone, and `covering`,
+     the row whose colour it is drawn in now (the later row wins, as paintLookup decides). */
+  function cardPaintState(entry, atom) {
+    const chain = atom.chain || ''; const code = insertionCodeOf(atom);
+    const made = { chain, ...selectionResidues([atom]) };
+    const takes = record => record.action === 'paint' && record.entryId === entry.id && (!record.chain || record.chain === chain) && record.residues.some((resi, index) => resi === atom.resi && (!Array.isArray(record.icodes) || (record.icodes[index] || '') === code));
+    const rows = selectionRecords.filter(takes);
+    const key = selectionResidueKeys(made).join();
+    const exact = rows.filter(record => (record.chain || '') === chain && selectionResidueKeys(record).join() === key).pop() || null;
+    return { made, exact, covering: rows[rows.length - 1] || null };
+  }
+
+  /* The well and the button follow the residue's paint: its colour and Uncolour while it is coloured,
+     the Highlight colour and Colour while it is not. */
+  function fillCardPaint(host, entry, atom) {
+    const { covering } = cardPaintState(entry, atom);
+    const well = host.querySelector('#gpv-label-editor-paint-color');
+    /* An uncoloured residue keeps a colour picked for it in the well until the card moves on, so the
+       next press of Colour uses it; otherwise the well shows the residue's colour or the Highlight colour. */
+    const chosen = !covering && well.dataset.chosen === cardPaintKey(entry, atom);
+    if (!chosen) delete well.dataset.chosen;
+    const wanted = covering ? covering.color : root.querySelector('#gpv-selection-color').value;
+    if (well.value !== wanted && !well.dataset.remembered && !chosen) well.value = wanted;
+    const button = host.querySelector('#gpv-label-editor-paint');
+    button.textContent = covering ? 'Uncolour' : 'Colour';
+    button.title = covering ? 'Take this residue’s own colour away (the colour scheme shows again)' : 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
+  }
+
+  function cardPaintKey(entry, atom) { return entry.id + '|' + (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom); }
+
+  function refreshCardPaint() {
+    const picked = cardResidue(); if (!picked || !labelEditorHost) return;
+    fillCardPaint(labelEditorHost, picked.entry, picked.atom);
+  }
+
+  /* A ligand's row is named by the ligand in the key ("ATP C:1"); a residue's by its residues, as
+     every row is by default. */
+  function cardPaintName(atom) {
+    return atom.hetflag ? (atom.resn || 'LIG') + ' ' + (atom.chain ? atom.chain + ':' : '') + residueNumber(atom) : '';
+  }
+
   function colourResidueFromCard() {
-    const editor = labelEditor;
-    if (!editor || textWithoutResidue(editor) || !editor.atom) return;
-    const entry = entryById(editor.entryId);
-    if (!entry) { updateStatus('That residue’s model is no longer loaded'); return; }
-    const atom = editor.atom; const color = root.querySelector('#gpv-selection-color').value;
-    const made = { chain: atom.chain || '', ...selectionResidues([atom]) };
+    const picked = cardResidue();
+    if (!picked) { if (labelEditor && !textWithoutResidue(labelEditor)) updateStatus('That residue’s model is no longer loaded'); return; }
+    const { entry, atom } = picked;
     const words = residueName(atom, 'prose');
-    if (!newHighlightRecords(entry.id, [made], color, 'paint').length) { updateStatus(words + ' is already coloured ' + colourName(color)); return; }
+    const state = cardPaintState(entry, atom);
+    if (state.exact) {
+      remember('uncolour residue');
+      selectionRecords = selectionRecords.filter(record => record !== state.exact);
+      renderSelectionList(); applyStyle(); refreshCardPaint();
+      updateStatus('Uncoloured ' + words + (cardPaintState(entry, atom).covering ? ' · it is still coloured by the row ' + selectionDefaultName(cardPaintState(entry, atom).covering) : '') + ' · one undo step');
+      return;
+    }
+    if (state.covering) {
+      updateStatus(words + ' is coloured as part of the row ' + (state.covering.name || selectionDefaultName(state.covering)) + ' — remove or recolour that row in Annotate → Selections; a new colour in the well here colours this residue alone');
+      return;
+    }
+    const color = labelEditorHost.querySelector('#gpv-label-editor-paint-color').value;
     remember('colour residue');
-    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...made, action: 'paint', color });
-    renderSelectionList(); applyStyle();
-    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Annotate → Selections to rename, recolour or remove it');
+    const name = cardPaintName(atom);
+    selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...state.made, action: 'paint', color, ...(name ? { name } : {}) });
+    renderSelectionList(); applyStyle(); refreshCardPaint();
+    updateStatus('Coloured ' + words + ' ' + colourName(color) + ' · Uncolour takes it away · Annotate → Selections to rename it');
+  }
+
+  /* The well changed: a coloured residue's own row takes the colour in place; a residue coloured only
+     as part of a longer row gets a row of its own over it (the later row wins); an uncoloured one keeps
+     the colour for the next press of Colour. The undo step is taken on the first input of a drag. */
+  function recolourResidueFromCard(well) {
+    const picked = cardResidue(); if (!picked) return;
+    const { entry, atom } = picked;
+    const state = cardPaintState(entry, atom);
+    if (!state.covering) { well.dataset.chosen = cardPaintKey(entry, atom); return; }
+    if (!well.dataset.remembered) { remember('residue colour'); well.dataset.remembered = '1'; }
+    if (state.exact) state.exact.color = well.value;
+    else { const name = cardPaintName(atom); selectionRecords.push({ id: nextAnnotationId++, entryId: entry.id, ...state.made, action: 'paint', color: well.value, ...(name ? { name } : {}) }); }
+    applyStyle();
+    updateStatus(residueName(atom, 'prose') + ' coloured ' + colourName(well.value));
   }
 
   function measureToFromCard() {
@@ -7714,8 +7924,8 @@ html>body{padding:0}</style>
     if (labelRecords.some(label => label.key === key)) return null;
     const atom = residueAlphaCarbon(entry, picked.chain, picked.resi, insertionCodeOf(picked)) || picked;
     /* The marker names the residue, not an atom: its confidence atom's pLDDT, as the card says (J3-2). */
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + residueConfidence(entry, atom).toFixed(1) : '';
-    return { text: labelEditorDefaultText(atom) + confidence, style: residueMarkerStyle(atom) };
+    const confidence = residueConfidenceText(entry, atom);
+    return { text: labelEditorDefaultText(atom) + (confidence ? ' · ' + confidence : ''), style: residueMarkerStyle(atom) };
   }
 
   function residueMarkerStyle(atom) {
@@ -7820,7 +8030,7 @@ html>body{padding:0}</style>
     if (!entry || !entry.model) return null;
     const chain = editor.atom.chain || '';
     const atom = residueAlphaCarbon(entry, chain, editor.atom.resi, insertionCodeOf(editor.atom)) || editor.atom;
-    return { entry, chain, resi: editor.atom.resi, icode: insertionCodeOf(editor.atom), name: labelEditorDefaultText(atom) };
+    return { entry, atom, chain, resi: editor.atom.resi, icode: insertionCodeOf(editor.atom), name: labelEditorDefaultText(atom) };
   }
 
   /* The card's count and its contacts list use Annotate → Within (Å). A new cutoff is a new answer,
@@ -8081,6 +8291,262 @@ html>body{padding:0}</style>
     return a && b ? Math.sqrt(squaredDistance(a, b)) : null;
   }
 
+  /* ---------- Focus: one press zooms on a residue's or a ligand's site (2.54.0) ----------
+     "Zoom in and put labels and show interactions like we do in AlphaFold." Focus takes a residue, a
+     ligand or an ion and, in one undo step: moves the camera onto it and its site (the residues with
+     any heavy atom within focusRadius of it), keeping the orientation; draws the site's side chains as
+     sticks; labels the residues it interacts with (or, with none, the nearest few) and the focused
+     residue itself; draws its interactions as the card's Polar contacts does; and pushes the labels
+     apart. What it adds are ordinary records — labels and measurement records, draggable, editable,
+     exported, saved in scenes — tagged `focus` so Clear focus can take exactly those away; the sticks
+     are derived from `focusSite` each time a model is styled, so nothing else is stored. Labels and
+     lines that were there before Focus are left alone, and are not taken by Clear focus. */
+
+  /* The focused residue: { entryId, chain, resi, icode? }, or null. */
+  let focusSite = null;
+  const focusRadius = 5;
+  const focusNearestCount = 6;
+  const focusAnimationMs = 350;
+  let focusAnimation = 0;
+
+  function focusKey(atom) {
+    return (atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom);
+  }
+
+  /* The focused residue's heavy atoms (a ligand's group, an ion's one atom). */
+  function focusTargetAtoms(entry, site) {
+    return heavyAtoms(entry).filter(atom => sameResidue(atom, site.chain, site.resi, insertionCodeOf(site)) && !isWater(atom));
+  }
+
+  /* The site: every other residue, polymer or hetero (water out), with a heavy atom within focusRadius
+     of one of the focused residue's, as { key, chain, resi, icode, resn, hetflag, distance } nearest
+     first — the closest heavy-atom distance. Cached on the atoms array and the site it was asked for. */
+  function focusSiteResidues(entry, site) {
+    const siteKey = focusKey(site);
+    if (entry.focusCache && entry.focusCache.atoms === entry.atoms && entry.focusCache.siteKey === siteKey) return entry.focusCache.result;
+    const own = focusTargetAtoms(entry, site);
+    const heavy = heavyAtoms(entry).filter(atom => !isWater(atom));
+    const grid = spatialGrid(heavy, focusRadius); const limit = focusRadius * focusRadius;
+    const near = new Map();
+    own.forEach(target => grid.near(target).forEach(index => {
+      const atom = heavy[index]; const key = focusKey(atom);
+      if (key === siteKey) return;
+      const d2 = squaredDistance(atom, target); if (d2 > limit) return;
+      const held = near.get(key);
+      if (!held) near.set(key, { key, chain: atom.chain || '', resi: atom.resi, icode: insertionCodeOf(atom), resn: atom.resn || '', hetflag: Boolean(atom.hetflag), d2 });
+      else if (d2 < held.d2) held.d2 = d2;
+    }));
+    const residues = [...near.values()].map(item => ({ ...item, distance: Math.sqrt(item.d2) })).sort((a, b) => a.distance - b.distance || compareChains(a.chain, b.chain) || a.resi - b.resi);
+    const result = { own, residues };
+    entry.focusCache = { atoms: entry.atoms, siteKey, result };
+    return result;
+  }
+
+  /* The residues whose sticks Focus draws in a model: the focused residue and its site. */
+  function focusStickKeys(entry) {
+    const site = focusSite;
+    if (!site || site.entryId !== entry.id || !entry.atoms || !entry.atoms.length) return null;
+    const found = focusSiteResidues(entry, site);
+    if (!found.own.length) return null;
+    return new Set([focusKey(site), ...found.residues.map(item => item.key)]);
+  }
+
+  /* Called by applyModelStyle (03), so the main view, every panel, every export and every built figure
+     draw them: the side chains (and Cα) of the focused residue and its site as sticks in element
+     colours, as the interaction sticks are (29 polarStyleSticks) — a ligand, an ion, a nucleotide or a
+     modified residue whole — over whatever the model is drawn as. A residue coloured by a Colour
+     residues row keeps its colour on its sticks. A hidden chain stays hidden, and so do residues under
+     Hide pLDDT below, as a highlight's sticks do; Hide rows, applied after, clear them. */
+  function focusStyleSticks(model, entry) {
+    const keys = focusStickKeys(entry);
+    if (!keys) return;
+    const hidden = entry.hiddenChains || [];
+    const threshold = entry.scores.length ? hideBelow() : 0;
+    const paint = paintLookup(entry);
+    const colour = paint ? { colorfunc: atom => paint(atom) || elementColorOf(atom) } : { colorscheme: 'default' };
+    model.setStyle({ predicate: atom => {
+      if (hidden.includes(atom.chain || '') || isWater(atom)) return false;
+      if (!keys.has(focusKey(atom))) return false;
+      if (threshold && !atom.hetflag && Number(atom.b) < threshold) return false;
+      const resn = String(atom.resn || '').toUpperCase(); const name = atom.atom || '';
+      if (atom.hetflag || !polarAminoSide[resn] || !polarMainChainAtom(name)) return true;
+      return resn === 'PRO' && name === 'N';
+    } }, { stick: { radius: 0.22, ...colour } }, true);
+  }
+
+  /* A residue as a label names it on a figure: "His163" for an amino acid, a ligand or ion by its own
+     name ("ATP", "MG"), a nucleotide by its residue name and number ("DG5"). */
+  function focusShortName(atom) {
+    const resn = String(atom.resn || 'RES');
+    if (atom.hetflag) return resn;
+    const name = polarAminoSide[resn.toUpperCase()] ? resn.charAt(0).toUpperCase() + resn.slice(1).toLowerCase() : resn;
+    return name + residueNumber(atom);
+  }
+
+  /* The label records Focus adds: one per residue named, skipping a residue that already carries a
+     label (that label is the user's and stays as it is). Two residues of one name in different chains
+     (His163 of A and of B) are told apart by their chain. */
+  function focusLabelRecords(entry, residues) {
+    const texts = residues.map(item => focusShortName(item));
+    return residues.map((item, index) => {
+      const key = residueKey(entry.id, item.chain, item.resi, insertionCodeOf(item));
+      if (labelRecords.some(label => label.key === key)) return null;
+      const atom = residueAlphaCarbon(entry, item.chain || '', item.resi, insertionCodeOf(item));
+      if (!atom) return null;
+      const text = texts.filter(other => other === texts[index]).length > 1 && item.chain ? texts[index] + ' · ' + item.chain : texts[index];
+      const icode = insertionCodeOf(atom);
+      return { entryId: entry.id, chain: atom.chain || '', resi: atom.resi, icode, resn: atom.resn || 'RES', atom: atom.atom || '', x: atom.x, y: atom.y, z: atom.z, b: atom.b, key, text, focus: true };
+    }).filter(Boolean);
+  }
+
+  /* Takes away what a Focus added — its labels and its interaction lines; a distance measured by hand
+     that Focus adopted as an interaction goes back to being that distance — and says how many. The
+     caller takes the undo step. */
+  function stripFocusRecords() {
+    const labels = labelRecords.filter(label => label.focus).length;
+    labelRecords = labelRecords.filter(label => !label.focus);
+    const lines = measurementRecords.filter(record => record.focus).length;
+    measurementRecords = measurementRecords.filter(record => !record.focus);
+    measurementRecords.filter(record => record.focusAdopted).forEach(record => { polarRelease(record); delete record.focusAdopted; });
+    return { labels, lines };
+  }
+
+  function focusTargetName(entry, site) {
+    const atom = residueAlphaCarbon(entry, site.chain, site.resi, insertionCodeOf(site));
+    if (atom && atom.hetflag) return focusGroupText({ resn: atom.resn || 'LIG', chain: atom.chain || '', resi: atom.resi, icode: insertionCodeOf(atom) });
+    return atom ? residueName(atom) : (site.chain ? site.chain + ':' : '') + site.resi;
+  }
+
+  /* Focus on a residue, a ligand or an ion of a model, in one undo step. A second Focus replaces the
+     first within the same step. */
+  function focusOnResidue(entry, atom) {
+    if (!entry || !entry.model || !atom) { updateStatus('Load and show a model first'); return false; }
+    const site = { entryId: entry.id, chain: atom.chain || '', resi: atom.resi, ...(insertionCodeOf(atom) ? { icode: insertionCodeOf(atom) } : {}) };
+    const found = focusSiteResidues(entry, site);
+    if (!found.own.length) { updateStatus('No atoms of that residue are loaded to focus on'); return false; }
+    const name = focusTargetName(entry, site);
+    /* Every interaction type the chemistry offers (29a), found as the card's Polar contacts finds them. */
+    const interactions = residuePolarInteractions(entry, site.chain, site.resi, insertionCodeOf(site));
+    remember('focus');
+    if (focusSite || labelRecords.some(label => label.focus) || measurementRecords.some(record => record.focus || record.focusAdopted)) stripFocusRecords();
+    focusSite = site;
+    if (!entry.visible) { entry.visible = true; renderList(); }
+    closeLabelEditor(false);
+    /* The lines: what drawPolarInteractions would add, under this one step and tagged as Focus's. */
+    const plan = polarPlan(entry, interactions);
+    const many = polarApplyPlan(plan);
+    plan.fresh.forEach(record => { record.focus = true; });
+    plan.adopt.forEach(([record]) => { record.focusAdopted = true; });
+    /* The labels: the residues it interacts with, nearest first, or with none the nearest few. */
+    const byKey = new Map(found.residues.map(item => [item.key, item]));
+    /* Every interaction partner is within the site: the longest, a salt bridge, is 4 Å. */
+    const partners = [...new Set(interactions.map(item => focusKey(item.b)))].map(key => byKey.get(key)).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    const named = partners.length ? partners : found.residues.slice(0, focusNearestCount);
+    const ownAtom = residueAlphaCarbon(entry, site.chain, site.resi, insertionCodeOf(site)) || found.own[0];
+    const labels = focusLabelRecords(entry, [ownAtom, ...named]);
+    labels.forEach(label => labelRecords.push(label));
+    renderLabelList(); renderMeasurementList(); applyStyle(); renderFocusControls();
+    const separated = focusCamera(entry, new Set([focusKey(site), ...found.residues.map(item => item.key)]));
+    const counts = polarCounts(plan.fresh.map(record => ({ type: record.interaction })).concat(plan.adopt.map(([, type]) => ({ type }))));
+    const lineWords = plan.fresh.length + plan.adopt.length ? polarCountText(counts) + ' drawn' + (many ? ' without their values' : '') : interactions.length ? 'its interactions already drawn' : 'no interactions found';
+    updateStatus('Focused on ' + name + ' · ' + plural(found.residues.length, 'residue') + ' within ' + focusRadius + ' Å as sticks · ' + plural(labels.length, 'label') + (partners.length ? '' : ' (the ' + Math.min(focusNearestCount, found.residues.length) + ' nearest residues)') + ' · ' + lineWords + (separated ? ' · labels separated' : '') + ' · Undo or Clear focus takes it back');
+    return true;
+  }
+
+  /* The camera onto the focused residue and its site, the orientation kept: zoomTo frames them, the
+     labels are pushed apart at that final framing (Separate labels, Focus's own labels and lines only),
+     and then the view moves there from where it was over a third of a second — or at once under reduced
+     motion. Returns whether any label was moved. */
+  function focusCamera(entry, keys) {
+    if (typeof viewer.getView !== 'function' || typeof viewer.setView !== 'function') return false;
+    if (focusAnimation) { cancelAnimationFrame(focusAnimation); focusAnimation = 0; }
+    const start = viewer.getView();
+    viewer.zoomTo({ model: entry.model.getID(), predicate: atom => keys.has(focusKey(atom)) });
+    viewer.render();
+    const end = viewer.getView();
+    const result = separateLabels({ include: record => Boolean(record.focus), includeMeasurements: true });
+    rebuildOverlays();
+    if (reduceMotion || start.length !== end.length) { viewer.setView(end); viewer.render(); syncViewsFrom(viewer); return Boolean(result && result.changed); }
+    viewer.setView(start); viewer.render();
+    const began = performance.now();
+    const frame = now => {
+      const t = Math.min(1, (now - began) / focusAnimationMs);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      viewer.setView(t >= 1 ? end : start.map((value, index) => value + (end[index] - value) * eased));
+      viewer.render();
+      if (t < 1) { focusAnimation = requestAnimationFrame(frame); return; }
+      focusAnimation = 0;
+      syncViewsFrom(viewer);
+    };
+    focusAnimation = requestAnimationFrame(frame);
+    return Boolean(result && result.changed);
+  }
+
+  /* Clear focus: the sticks, Focus's labels and its lines go, in one undo step; the camera stays. */
+  function clearFocus() {
+    const anything = focusSite || labelRecords.some(label => label.focus) || measurementRecords.some(record => record.focus || record.focusAdopted);
+    if (!anything) { updateStatus('Nothing is focused'); return; }
+    const entry = focusSite && entryById(focusSite.entryId);
+    const name = entry ? focusTargetName(entry, focusSite) : 'the site';
+    remember('clear focus');
+    const gone = stripFocusRecords();
+    focusSite = null;
+    renderLabelList(); renderMeasurementList(); applyStyle(); renderFocusControls();
+    updateStatus('Focus on ' + name + ' cleared · its sticks, ' + plural(gone.labels, 'label') + ' and ' + plural(gone.lines, 'interaction line') + ' taken away · the camera stays · Undo puts them back');
+  }
+
+  function focusFromCard() {
+    const picked = cardResidue();
+    if (!picked) { updateStatus('That residue’s model is no longer loaded'); return; }
+    focusOnResidue(picked.entry, picked.atom);
+  }
+
+  /* "ATP C1": a ligand or ion as the Ligands picker lists it, by name, chain and number. */
+  function focusGroupText(group) {
+    return group.resn + ' ' + group.chain + residueNumber(group);
+  }
+
+  /* Annotate's Ligands picker: the current model's ligands and ions, Focus and Clear focus. Rebuilt
+     only when the model or its atoms change, since applyStyle (through renderComposition) asks often. */
+  function renderFocusControls() {
+    const select = root.querySelector('#gpv-focus-ligand'); if (!select) return;
+    const entry = activeEntry();
+    const atoms = entry && entry.model ? entry.atoms : null;
+    if (select.dataset.entryId !== String(entry ? entry.id : '') || renderFocusControls.atoms !== atoms) {
+      renderFocusControls.atoms = atoms;
+      select.dataset.entryId = String(entry ? entry.id : '');
+      const groups = atoms ? ligandGroups(entry) : [];
+      const kept = select.value;
+      select.replaceChildren(...groups.map(group => new Option(focusGroupText(group), group.chain + '|' + group.resi + '|' + (group.icode || ''))));
+      if ([...select.options].some(option => option.value === kept)) select.value = kept;
+      const note = root.querySelector('#gpv-focus-note');
+      note.textContent = !entry ? '' : groups.length ? plural(groups.length, 'ligand or ion', 'ligands or ions') + ' in ' + displayName(entry) : displayName(entry) + ' has no ligands or ions to focus on (water is not counted) — a residue’s card has Focus too';
+      select.disabled = !groups.length;
+      root.querySelector('#gpv-focus-run').disabled = !groups.length;
+    }
+    root.querySelector('#gpv-focus-clear').disabled = !focusSite && !labelRecords.some(label => label.focus) && !measurementRecords.some(record => record.focus || record.focusAdopted);
+  }
+
+  function focusFromPicker() {
+    const entry = activeEntry(); const value = root.querySelector('#gpv-focus-ligand').value;
+    if (!entry || !entry.model || !value) { updateStatus('Show a model with ligands or ions first'); return; }
+    const [chain, resi, icode] = value.split('|');
+    const atom = entry.atoms.find(item => item.hetflag && sameResidue(item, chain, Number(resi), icode || ''));
+    if (!atom) { updateStatus('That ligand is no longer in ' + displayName(entry)); return; }
+    focusOnResidue(entry, atom);
+  }
+
+  /* A model removed, or every record replaced, can leave the focus pointing at nothing. */
+  function settleFocusSite() {
+    if (focusSite && !entryById(focusSite.entryId)) focusSite = null;
+    renderFocusControls();
+  }
+
+  /* The report draws the focused site's sticks as the page does (35): per model, the residues taken in. */
+  function focusReportSticks(entry) {
+    const keys = focusStickKeys(entry);
+    return keys ? [...keys] : [];
+  }
   /* ---------- Undo history ---------- */
 
   const historyLimit = 60;
@@ -8097,7 +8563,9 @@ html>body{padding:0}</style>
   function snapshotRecords() {
     return {
       ...structuredClone({ labels: labelRecords, selections: selectionRecords, measurements: measurementRecords, annotations: annotationRecords, domains: domainRecords, positions: spotlightResidues, views: savedViews, faded: structures.map(entry => ({ id: entry.id, faded: entry.faded })), figureLabels }),
-      residueData, colorMode: root.querySelector('#gpv-color-mode').value, positionEffect
+      residueData, colorMode: root.querySelector('#gpv-color-mode').value, positionEffect,
+      /* The focused residue (04d): its sticks go and come back with the labels and lines Focus made. */
+      focus: focusSite ? { ...focusSite } : null
     };
   }
 
@@ -8134,6 +8602,7 @@ html>body{padding:0}</style>
     /* A "same source" record taken before its model was removed comes back on the model it was moved to (03). */
     domainRecords = (state.domains || []).map(rehomedRecord).filter(record => record.scope === 'all' || alive(record)); domainVersion += 1;
     spotlightResidues = state.positions || [];
+    focusSite = state.focus && entryById(state.focus.entryId) ? { ...state.focus } : null;
     /* Saved views are records too: Make site figure adds two or three of them in one press, and undo
        has to take them back with the rest of the state that press changed. */
     if (Array.isArray(state.views)) savedViews = state.views;
@@ -8154,7 +8623,7 @@ html>body{padding:0}</style>
     const effectLive = effect && alignmentResults.length > 0 && (!Array.isArray(effect.entryIds) || effect.entryIds.every(id => entryById(id)));
     positionEffect = spotlightResidues.length && effectLive ? effect : null; renderPositionEffect();
     renderLabelList(); renderSelectionList(); renderMeasurementList(); renderAnnotationList(); renderDomainList(); renderPositionState(); renderSavedViews(); renderList(); renderSequenceSoon();
-    applyStyle();
+    applyStyle(); renderFocusControls();
     /* A scene restore's step also holds the display it replaced (31, sceneDisplayState). */
     if (state.display) applySceneDisplay(state.display);
     /* The histidine rule the restored lines were drawn under (29 polarRederive): the box goes back with
@@ -8262,8 +8731,8 @@ html>body{padding:0}</style>
   /* The hint names the residue, so its pLDDT is the residue's confidence atom's — a nucleotide's C1′,
      not the P its strip cell stands for (J3-2), as Composition, the FASTA and the profile read it. */
   function describeResidue(entry, atom) {
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + residueConfidence(entry, atom).toFixed(1) : '';
-    return residueName(atom, 'prose') + confidence;
+    const confidence = residueConfidenceText(entry, atom);
+    return residueName(atom, 'prose') + (confidence ? ' · ' + confidence : '');
   }
 
   function drawSequenceRow(canvas, entry, row) {
@@ -9199,7 +9668,7 @@ html>body{padding:0}</style>
   }
   /* The page's own work, as Clear all counts it. */
   function sessionPageWork() {
-    return labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length;
+    return labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0);
   }
   /* Everything Clear all removes, without its question (the session asked its own): the models, their
      records and panels, and the analyses made on them. The undo history goes too — its steps name
@@ -9217,6 +9686,7 @@ html>body{padding:0}</style>
     clearHistory();
     labelRecords = []; selectionRecords = []; measurementRecords = []; measurementDraft = []; annotationRecords = []; annotationDraft = [];
     spotlightResidues = []; positionEffect = null; renderPositionEffect(); renderPositionState();
+    focusSite = null;
     domainRecords = []; domainVersion += 1;
     residueData = null; renderDataState();
     savedViews = [];
@@ -9679,7 +10149,13 @@ html>body{padding:0}</style>
         renderSelectionList(); applyStyle();
         updateStatus(siteLabel(row.group) + ' site ' + highlightVerb(action, color) + ' · ' + row.site.length + ' residues');
       });
-      action.append(highlight); tr.append(action); body.append(tr);
+      /* Focus (2.54.0): the ligand's site zoomed, its side chains as sticks, its partners labelled and
+         its interactions drawn (04d). */
+      const focus = document.createElement('button'); focus.className = 'btn btn-ghost'; focus.type = 'button'; focus.textContent = 'Focus';
+      focus.title = 'Zoom to ' + siteLabel(row.group) + ' and its site, draw the side chains as sticks, label the residues it interacts with and draw its interactions — one undo step';
+      focus.setAttribute('aria-label', 'Focus on ' + siteLabel(row.group));
+      focus.addEventListener('click', () => focusOnResidue(entry, row.group.atoms[0]));
+      action.append(highlight, focus); tr.append(action); body.append(tr);
     });
   }
 
@@ -10179,7 +10655,9 @@ html>body{padding:0}</style>
       /* Two copies of one ligand at 101 and 101A are two groups, not one. */
       groups.get(name).add((atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom));
     });
-    return [...groups.entries()].map(([name, set]) => [name, set.size]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    /* The chains each name sits in, third: AlphaFold 3 puts every ligand in a chain of its own (ATP in
+       C, the two MG in D and E), and that chain is what Annotate → Selections and Go to take. */
+    return [...groups.entries()].map(([name, set]) => [name, set.size, [...new Set([...set].map(key => key.split('|')[0]))].sort(compareChains)]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }
 
   function renderComposition() {
@@ -10245,7 +10723,7 @@ html>body{padding:0}</style>
        "ligands and ions only" and "No ligands or ions" one under the other. */
     const waterOnly = !rows.length && !inventory.length && entry.atoms.length > 0 && entry.atoms.every(isWater);
     root.querySelector('#gpv-hetero-summary').textContent = waterOnly ? '' : inventory.length
-      ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count]) => name + (count > 1 ? ' ×' + count : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
+      ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count, chains]) => name + (count > 1 ? ' ×' + count : '') + (chains.some(Boolean) ? ' (chain' + (chains.length === 1 ? ' ' : 's ') + clipText(chains.map(chain => chain || '—').join(', '), 24) + ')' : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
       : 'No ligands or ions (water is not counted).';
     root.querySelector('#gpv-chains-all').disabled = hidden.length === 0 && !(entry.fadedChains || []).length;
     const groups = entityGroups(entry); const size = assemblyDimensions(entry);
@@ -11342,7 +11820,12 @@ html>body{padding:0}</style>
     }
     else if ((match = text.match(/^(-?\d+)$/))) resi = Number(match[1]);
     else if ((match = text.match(/^([A-Za-z]{1,4})(-?\d+)([A-Za-z]?)$/)) && [...chains].some(name => name.toUpperCase() === match[1].toUpperCase())) { chain = match[1]; resi = Number(match[2]); icode = match[3] || null; }
-    if (resi === null) { updateStatus('Type a residue number, optionally with its chain and insertion code: B:45, B45, 45B, 45, or H:100A'); return; }
+    /* A ligand or ion by its name — ATP, MG, LIG_B — when no residue reading took the text or no such
+       residue is there ("PO4" reads as chain PO, residue 4 only where the model has a chain PO). The
+       first copy in chain order is the one gone to; the status names the others. */
+    const ligand = ligandByName(entry, text);
+    if (ligand && (resi === null || !entry.atoms.some(atom => atom.resi === resi && (!chain || (atom.chain || '') === chain || (atom.chain || '').toUpperCase() === chain.toUpperCase())))) { goToLigand(entry, ligand); return; }
+    if (resi === null) { updateStatus('Type a residue number, optionally with its chain and insertion code: B:45, B45, 45B, 45, or H:100A — or a ligand by name, such as ATP'); return; }
     if (chain && !chains.has(chain)) chain = [...chains].find(name => name.toUpperCase() === chain.toUpperCase()) ?? chain;
     let candidates = entry.atoms.filter(atom => atom.resi === resi && (!chain || (atom.chain || '') === chain));
     if (icode !== null) candidates = candidates.filter(atom => insertionCodeOf(atom) === icode || insertionCodeOf(atom) === icode.toUpperCase());
@@ -11351,6 +11834,12 @@ html>body{padding:0}</style>
        readout and the marker name one atom (it took the P, the first atom of the residue). */
     const atom = candidates.find(item => item.atom === 'CA' && !item.hetflag) || candidates.find(item => (item.atom === "C1'" || item.atom === 'C1*') && !item.hetflag) || candidates.find(item => item.atom === 'CA') || candidates[0];
     if (!atom) { announce('No residue ' + text + ' in ' + displayName(entry), 'error'); return; }
+    goToAtom(entry, atom);
+  }
+
+  /* Select, frame and read out one atom's residue, as a click on it would. */
+  function goToAtom(entry, atom) {
+    const resi = atom.resi;
     /* Go to can be the second residue of Measure to…, whose result the status line then keeps. */
     const measuring = Boolean(measureFrom);
     /* An open card names the residue it was opened at; Go to moves the selection elsewhere, so the
@@ -11365,6 +11854,26 @@ html>body{padding:0}</style>
     viewer.zoomTo(selection); viewer.render(); syncViewsFrom(viewer);
     sequenceHover = { entryId: entry.id, chain: atom.chain || '', resi, icode: insertionCodeOf(atom) }; renderSequenceSoon();
     if (!measuring) updateStatus(residueText(entry, atom));
+    /* A ligand or ion gone to opens its card, which has its Colour and Focus — unless a mode took the
+       pick (Measure to…, measuring, drawing). */
+    if (atom.hetflag && !isWater(atom) && !measuring && !measurementActive && !annotationActive) openLabelEditorForResidue(entry, atom);
+  }
+
+  /* The ligand groups of a model named `text` (case aside), first in chain order; null when none. */
+  function ligandByName(entry, text) {
+    const name = String(text || '').trim().toUpperCase();
+    if (!name || !/^[A-Z0-9_]{1,8}$/.test(name)) return null;
+    const groups = ligandGroups(entry).filter(group => group.resn === name).sort((a, b) => compareChains(a.chain, b.chain) || a.resi - b.resi);
+    return groups.length ? groups : null;
+  }
+
+  function goToLigand(entry, groups) {
+    const group = groups[0];
+    const where = (group.chain ? group.chain + ':' : '') + residueNumber(group);
+    /* The group's own atom, not its number typed back: a ligand with no chain id would otherwise go to
+       the protein residue of the same number. */
+    goToAtom(entry, group.atoms[0]);
+    if (groups.length > 1) updateStatus(group.resn + ' ' + where + ' · ' + groups.length + ' copies in ' + displayName(entry) + ': ' + groups.map(item => item.chain + ':' + residueNumber(item)).join(', ') + ' — type one of them to go to it');
   }
 
   /* ---------- Clipboard ---------- */
@@ -14287,19 +14796,29 @@ html>body{padding:0}</style>
        a share link the next Separate labels may still move it; without the flag it read as placed by
        hand and stayed put. Only with an offset: the flag means nothing on a label at its residue. */
     return {
-      labels: labelRecords.filter(kept).map(label => ({ model: nameOf(label.entryId), chain: label.chain, resi: label.resi, ...icodeOf(label), atom: label.atom, text: label.text, color: label.color, size: label.size, ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(labelOffsetLength(label) ? { offset: label.offset } : {}), ...(label.autoPlaced && labelOffsetLength(label) ? { autoPlaced: true } : {}) })),
+      labels: labelRecords.filter(kept).map(label => ({ model: nameOf(label.entryId), chain: label.chain, resi: label.resi, ...icodeOf(label), atom: label.atom, text: label.text, color: label.color, size: label.size, ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(labelOffsetLength(label) ? { offset: label.offset } : {}), ...(label.autoPlaced && labelOffsetLength(label) ? { autoPlaced: true } : {}), ...focusSceneTag(label) })),
       selections: selectionRecords.filter(kept).map(record => ({ model: nameOf(record.entryId), chain: record.chain, residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), action: record.action, color: record.color, ...(record.name ? { name: record.name } : {}) })),
       /* A measurement's text, value switch, offset, colour and dash only when they differ from the
          defaults, so a scene with none of them reads exactly as it did before they existed; a hydrogen
          bond or salt bridge also says which (`interaction`, 2.53.0), which an older viewer ignores. */
-      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(['hbond', 'salt', 'metal'].includes(record.interaction) ? { interaction: record.interaction, ...(record.adopted ? { adopted: true } : {}) } : {}) })),
+      measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(['hbond', 'salt', 'metal'].includes(record.interaction) ? { interaction: record.interaction, ...(record.adopted ? { adopted: true } : {}) } : {}),
+        ...focusSceneTag(record) })),
       residueData: residueData && (residueData.scope === 'all' || keep(residueData.entryId)) ? { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: nameOf(residueData.entryId), rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) } : null,
       domains: domainRecords.filter(record => record.scope === 'all' || kept(record)).map(record => ({ name: record.name, color: record.color, chain: record.chain, residues: record.residues, scope: record.scope, model: nameOf(record.entryId) })),
       annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point) })),
       /* Compared positions belong to no single model — they are a chain and a residue number applied
          to whatever is shown — so they survive a share link that drops some models. */
-      positions: spotlightResidues.map(spot => ({ chain: spot.chain, resi: spot.resi, ...(insertionCodeOf(spot) ? { icode: insertionCodeOf(spot) } : {}) }))
+      positions: spotlightResidues.map(spot => ({ chain: spot.chain, resi: spot.resi, ...(insertionCodeOf(spot) ? { icode: insertionCodeOf(spot) } : {}) })),
+      /* The focused residue (2.54.0), by its model's name; what Focus drew is in the labels and
+         measurements above, each tagged `focus`. An older viewer ignores both. */
+      ...(focusSite && keep(focusSite.entryId) ? { focus: { model: nameOf(focusSite.entryId), chain: focusSite.chain, resi: focusSite.resi, ...icodeOf(focusSite) } } : {})
     };
+  }
+
+  /* A label or line that Focus added says so in a scene (`focus`), and a measured distance it adopted
+     as an interaction (`focusAdopted`), so Clear focus takes the same things away after a reopen. */
+  function focusSceneTag(record) {
+    return { ...(record.focus ? { focus: true } : {}), ...(record.focusAdopted ? { focusAdopted: true } : {}) };
   }
 
   async function saveScene() {
@@ -14574,7 +15093,7 @@ html>body{padding:0}</style>
     /* A restore replaces every record, so it is one undo step: ⌘Z puts back the labels, measurements,
        selections and views it replaced. Before 2.52.0 it emptied the history instead, and the work it
        wrote over was gone. A page with nothing to lose (a share link opening) takes no step. */
-    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length) {
+    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0)) {
       remember('scene restore');
       /* The step also holds the display the scene is about to replace — colour scheme, representation,
          background, projection, title, model colours, camera — so ⌘Z gives back the page as it looked,
@@ -14623,7 +15142,7 @@ html>body{padding:0}</style>
       const icode = sceneInsertionCode(label);
       const atom = entry.atoms.find(item => sameResidue(item, label.chain, label.resi, icode) && (item.atom === label.atom || item.atom === 'CA'));
       if (!atom) return null;
-      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
+      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
     }).filter(Boolean);
     /* A compared position carries its insertion code as `icode`, the way the scene wrote it: without
        it 100A would be restored onto 100, a different residue in an antibody-numbered model. */
@@ -14669,8 +15188,14 @@ html>body{padding:0}</style>
         if (!measurementColourChanged(made)) delete made.color;
         polarRelease(made);
       }
+      /* What Focus added, so Clear focus takes it away after a reopen (2.54.0). */
+      if (record.focus === true) made.focus = true;
+      if (record.focusAdopted === true && made.interaction) made.focusAdopted = true;
       return made;
     }).filter(Boolean);
+    /* The focused residue, on the model of that name, or none. */
+    const focusModel = scene.focus && byName.get(scene.focus.model);
+    focusSite = focusModel && Number.isFinite(Number(scene.focus.resi)) ? { entryId: focusModel.id, chain: String(scene.focus.chain || '').slice(0, 8), resi: Number(scene.focus.resi), ...(sceneInsertionCode(scene.focus) ? { icode: sceneInsertionCode(scene.focus) } : {}) } : null;
     annotationRecords = (scene.annotations || []).map(record => {
       const type = record.type === 'screen' || annotationTools[record.type] ? record.type : null;
       if (!type) return null;
@@ -17505,6 +18030,8 @@ html>body{padding:0}</style>
       /* Highlight and Hide rows (2.53.0), in order: the report draws the sticks and hides the ranges as
          every viewer of the page does (03 applySelections). */
       selections: selectionRecords.filter(record => (record.action === 'highlight' || record.action === 'hide') && record.entryId === entry.id && record.residues.length).map(record => ({ action: record.action, chain: record.chain || '', residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), color: record.color })),
+      /* The focused site's residues (2.54.0, 04d), chain|resi|icode: drawn as sticks as the page draws them. */
+      focusSticks: focusReportSticks(entry),
       confidence: reportConfidence(entry),
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
@@ -17796,9 +18323,12 @@ function show(pane, preserveView) {
   spectrumFor(s, m);
   m.setStyle({}, styleSpec(s));
   const het = el('hetero').value;
-  m.setStyle({ hetflag: true }, het === 'hide' ? {} : het === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } });
+  /* A ligand coloured by a Colour residues row keeps that colour, as in the viewer (2.54.0). */
+  const hetPaint = paintFor(s); const hc = hetPaint ? { colorfunc: a => hetPaint(a) || $3Dmol.getColorFromStyle(a, { colorscheme: 'default' }).getHex() } : { colorscheme: 'default' };
+  m.setStyle({ hetflag: true }, het === 'hide' ? {} : het === 'sphere' ? { sphere: { scale: 0.35, ...hc } } : { stick: { radius: 0.25, ...hc }, sphere: { scale: 0.28, ...hc } });
   m.setStyle({ resn: ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'] }, {});
   if (Array.isArray(s.hiddenChains) && s.hiddenChains.length) m.setStyle({ chain: s.hiddenChains }, {});
+  styleFocusSticks(m, s);
   styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
   (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
@@ -18001,6 +18531,21 @@ function spectrumFor(s, m) {
   s.spectrum = map; return map;
 }
 function spectrumColorOf(s, a) { return (s.spectrum && s.spectrum.get((a.chain || '') + '|' + a.resi + '|' + icodeOf(a))) || s.color; }
+/* The focused site's side chains as sticks in element colours (2.54.0), as the viewer draws them: an
+   amino acid's N, C and O left out (a proline's N kept, it closes the ring), a ligand, an ion or a
+   nucleotide whole, a hidden chain left hidden; a coloured residue keeps its colour. */
+const standardAminoAcids = new Set(['ALA', 'ARG', 'ASN', 'ASP', 'CYS', 'GLN', 'GLU', 'GLY', 'HIS', 'ILE', 'LEU', 'LYS', 'MET', 'PHE', 'PRO', 'SER', 'THR', 'TRP', 'TYR', 'VAL']);
+function styleFocusSticks(m, s) {
+  const keys = new Set(Array.isArray(s.focusSticks) ? s.focusSticks : []); if (!keys.size) return;
+  const hidden = s.hiddenChains || [];
+  const paint = paintFor(s);
+  m.setStyle({ predicate: a => {
+    if (hidden.includes(a.chain || '') || !keys.has((a.chain || '') + '|' + a.resi + '|' + icodeOf(a))) return false;
+    const resn = String(a.resn || '').toUpperCase(); const name = a.atom || '';
+    if (a.hetflag || !standardAminoAcids.has(resn) || !['N', 'C', 'O', 'OXT'].includes(name)) return true;
+    return resn === 'PRO' && name === 'N';
+  } }, { stick: paint ? { radius: 0.22, colorfunc: a => paint(a) || $3Dmol.getColorFromStyle(a, { colorscheme: 'default' }).getHex() } : { radius: 0.22, colorscheme: 'default' } }, true);
+}
 /* Highlight rows as sticks over everything drawn, then Hide rows cleared after every highlight, as the
    viewer styles a model (2.53.0). A highlight stays off a hidden chain and takes a faded model's tint. */
 function styleSelections(m, s) {
@@ -20011,6 +20556,7 @@ applyBackground();
 
   const tipsKey = 'protein-structure-viewer:tips-hidden';
   const tips = [
+    'Focus on a ligand: Annotate → Ligands → Focus (or Focus on its card or its Ligand sites row) zooms to the site, draws its side chains as sticks, labels the residues it binds and draws the H-bonds — one undo step; Clear focus takes it away. The card\'s Colour paints one residue or a whole ligand in the colour beside it.',
     'Drop several result ZIPs at once — AlphaFold, ColabFold, Boltz or Chai-1. Each becomes its own source you can filter by in the Models tab.',
     'Compare → Synchronized multi-view shows up to six models side by side. Drag, spin, or rock any panel and the rest follow.',
     'Pick Rotation only when the models differ in size, and Rotation and zoom after Align visible to inspect a superposition.',
@@ -20140,6 +20686,18 @@ applyBackground();
   root.querySelector('#gpv-figure-font').addEventListener('change', () => { figureFont(); rebuildOverlays(); updateStatus('Figure font: ' + root.querySelector('#gpv-figure-font').selectedOptions[0].textContent); });
   root.querySelector('#gpv-scale-bar').addEventListener('change', () => { if (Number(root.querySelector('#gpv-scale-bar').value)) ensureScaleBarLoop(); else updateScreenScaleBar(); });
   root.querySelector('#gpv-safe-palette').addEventListener('change', () => { safePaletteOn = root.querySelector('#gpv-safe-palette').checked; applyStyle(); renderDomainList(); const repeats = paletteRepeatNote(); updateStatus(safePaletteOn ? 'Okabe–Ito palette on for chains and domains' + (repeats ? ' · ' + repeats : '') : 'Default palette restored'); });
+  /* The Chain field offers the selection model's chains, a ligand's own chain among them (named as
+     Composition names it: "C · ATP"), filled as the field is entered so it follows the model chosen. */
+  root.querySelector('#gpv-selection-chain').addEventListener('focus', () => {
+    const entry = entryById(Number(root.querySelector('#gpv-selection-model').value));
+    const list = root.querySelector('#gpv-selection-chains');
+    if (!entry || !entry.model) { list.replaceChildren(); return; }
+    const chains = new Map();
+    entry.atoms.forEach(atom => { if (isWater(atom)) return; const chain = atom.chain || ''; if (!chain) return; if (!chains.has(chain)) chains.set(chain, new Set()); if (atom.hetflag) chains.get(chain).add(String(atom.resn || '')); });
+    list.replaceChildren(...[...chains.keys()].sort(compareChains).map(chain => { const option = new Option(chain); const ligands = [...chains.get(chain)].filter(Boolean); if (ligands.length) option.label = chain + ' · ' + clipText(ligands.join(', '), 30); return option; }));
+  });
+  root.querySelector('#gpv-focus-run').addEventListener('click', focusFromPicker);
+  root.querySelector('#gpv-focus-clear').addEventListener('click', clearFocus);
   root.querySelector('#gpv-goto-run').addEventListener('click', () => goToResidue(root.querySelector('#gpv-goto').value));
   root.querySelector('#gpv-goto').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); goToResidue(root.querySelector('#gpv-goto').value); } });
   root.querySelector('#gpv-chains-all').addEventListener('click', () => { const entry = activeEntry(); if (!entry) return; entry.hiddenChains = []; entry.fadedChains = []; applyStyle(); updateStatus('All chains of ' + displayName(entry) + ' shown'); });
@@ -20162,7 +20720,7 @@ applyBackground();
   offerSessionRestore();
   /* ?debug=1 exposes a few internals for the regression suite and for bug reports;
      it has no effect otherwise. */
-  if (new URLSearchParams(location.search).has('debug')) window.__viewerDebug = { viewer, pickAtomAt, displayedEntries, activeEntry, colorOptions, sceneSettings, contactResult: () => contactResult, residueData: () => residueData, msaAssets: () => msaAssets, entries: () => structures, nearbyResidues, assemblyDimensions, paeDomains, parseConfidenceBytes, methodsText, alignmentResults: () => alignmentResults, ensembleSpread: () => ensembleSpread, siteResults: () => siteResults, interfaceResults: () => interfaceResults, solventAccessibleArea, heavyAtoms, ligandGroups, architectureModel, domainSets, distinguishingNames, rmsdMatrix: () => rmsdMatrix, rmsdMedoid, scaleBarSpec, pixelsPerAngstrom, sceneCentre, exportDimensions, exportGpuLimit, setExportGpuLimit, exportViewer: () => exportViewer, renderPublicationImage, furnitureLayout, legendMetrics, legendWanted, figurePalette, figureScale, releaseExportViewer, labelRecords: () => labelRecords, labelPosition, labelHitAt, labelScreenBox, separateLabels, spotlightResidues: () => spotlightResidues, positionEffect: () => positionEffect, savedViews: () => savedViews, selectionRecords: () => selectionRecords, labelStyle, themeColor, hexLuminance, backgroundSpec, paeTokenLayout, readNpy, materializeEntry, interactionScores, reportedPairIptm, reportedPairIptmMax, interactionResults: () => interactionResults, reportConfidence, activeText: () => { const resolved = activeCanvasText(); return resolved ? { kind: resolved.kind, key: resolved.record.key || null, id: resolved.record.id || null } : null; }, labelEditor: () => (labelEditor ? { kind: labelEditor.kind, key: labelEditor.key || null, id: labelEditor.id || null } : null), undoDepth: () => undoStack.length, rememberedSteps: () => rememberedSteps, boxSelectMode: () => boxSelectMode, residueMarker: residueMarkerText, selectedResidue: () => (selectedResidue ? { ...selectedResidue } : null), measureFrom: () => (measureFrom ? { ...measureFrom } : null), measurementRecords: () => measurementRecords, drawLabels, distanceMatrix: contactDistanceMatrix, residueContacts: debugResidueContacts, residueDistances: debugResidueDistances, atomPairDistance: debugAtomPairDistance, polarInteractions: debugPolarInteractions, measureAtoms: () => measureAtoms, contactHover: () => (contactHover ? { ...contactHover } : null), measurementHover: () => measurementHover, measurementLabelText, measurementAtomsText, measurementsText, measurementAnchor, measurementScreenBox, panelLabelPlacement, legendItems, legendKeyText, colourName, residueDataValue, exportRendering, downloadFigure, downloadPublicationSvg, panelFigureLayout, panelFigureSize, comparisonPanes, openSharedScene, figureEntries };
+  if (new URLSearchParams(location.search).has('debug')) window.__viewerDebug = { viewer, pickAtomAt, focusSite: () => (focusSite ? { ...focusSite } : null), focusSiteResidues: (entryId, chain, resi) => { const entry = entryById(Number(entryId)); return entry ? focusSiteResidues(entry, { chain: chain || '', resi: Number(resi) }).residues.map(item => ({ ...item })) : null; }, displayedEntries, activeEntry, colorOptions, sceneSettings, contactResult: () => contactResult, residueData: () => residueData, msaAssets: () => msaAssets, entries: () => structures, nearbyResidues, assemblyDimensions, paeDomains, parseConfidenceBytes, methodsText, alignmentResults: () => alignmentResults, ensembleSpread: () => ensembleSpread, siteResults: () => siteResults, interfaceResults: () => interfaceResults, solventAccessibleArea, heavyAtoms, ligandGroups, architectureModel, domainSets, distinguishingNames, rmsdMatrix: () => rmsdMatrix, rmsdMedoid, scaleBarSpec, pixelsPerAngstrom, sceneCentre, exportDimensions, exportGpuLimit, setExportGpuLimit, exportViewer: () => exportViewer, renderPublicationImage, furnitureLayout, legendMetrics, legendWanted, figurePalette, figureScale, releaseExportViewer, labelRecords: () => labelRecords, labelPosition, labelHitAt, labelScreenBox, separateLabels, spotlightResidues: () => spotlightResidues, positionEffect: () => positionEffect, savedViews: () => savedViews, selectionRecords: () => selectionRecords, labelStyle, themeColor, hexLuminance, backgroundSpec, paeTokenLayout, readNpy, materializeEntry, interactionScores, reportedPairIptm, reportedPairIptmMax, interactionResults: () => interactionResults, reportConfidence, activeText: () => { const resolved = activeCanvasText(); return resolved ? { kind: resolved.kind, key: resolved.record.key || null, id: resolved.record.id || null } : null; }, labelEditor: () => (labelEditor ? { kind: labelEditor.kind, key: labelEditor.key || null, id: labelEditor.id || null } : null), undoDepth: () => undoStack.length, rememberedSteps: () => rememberedSteps, boxSelectMode: () => boxSelectMode, residueMarker: residueMarkerText, selectedResidue: () => (selectedResidue ? { ...selectedResidue } : null), measureFrom: () => (measureFrom ? { ...measureFrom } : null), measurementRecords: () => measurementRecords, drawLabels, distanceMatrix: contactDistanceMatrix, residueContacts: debugResidueContacts, residueDistances: debugResidueDistances, atomPairDistance: debugAtomPairDistance, polarInteractions: debugPolarInteractions, measureAtoms: () => measureAtoms, contactHover: () => (contactHover ? { ...contactHover } : null), measurementHover: () => measurementHover, measurementLabelText, measurementAtomsText, measurementsText, measurementAnchor, measurementScreenBox, panelLabelPlacement, legendItems, legendKeyText, colourName, residueDataValue, exportRendering, downloadFigure, downloadPublicationSvg, panelFigureLayout, panelFigureSize, comparisonPanes, openSharedScene, figureEntries };
   applyTheme(readJson(themeKey, 'system'));
   selectToolTab('models');
   applyAppearance();

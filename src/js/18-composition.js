@@ -20,7 +20,9 @@
       /* Two copies of one ligand at 101 and 101A are two groups, not one. */
       groups.get(name).add((atom.chain || '') + '|' + atom.resi + '|' + insertionCodeOf(atom));
     });
-    return [...groups.entries()].map(([name, set]) => [name, set.size]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    /* The chains each name sits in, third: AlphaFold 3 puts every ligand in a chain of its own (ATP in
+       C, the two MG in D and E), and that chain is what Annotate → Selections and Go to take. */
+    return [...groups.entries()].map(([name, set]) => [name, set.size, [...new Set([...set].map(key => key.split('|')[0]))].sort(compareChains)]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }
 
   function renderComposition() {
@@ -86,7 +88,7 @@
        "ligands and ions only" and "No ligands or ions" one under the other. */
     const waterOnly = !rows.length && !inventory.length && entry.atoms.length > 0 && entry.atoms.every(isWater);
     root.querySelector('#gpv-hetero-summary').textContent = waterOnly ? '' : inventory.length
-      ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count]) => name + (count > 1 ? ' ×' + count : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
+      ? 'Ligands and ions: ' + inventory.slice(0, 12).map(([name, count, chains]) => name + (count > 1 ? ' ×' + count : '') + (chains.some(Boolean) ? ' (chain' + (chains.length === 1 ? ' ' : 's ') + clipText(chains.map(chain => chain || '—').join(', '), 24) + ')' : '')).join(', ') + (inventory.length > 12 ? ' and ' + (inventory.length - 12) + ' more' : '')
       : 'No ligands or ions (water is not counted).';
     root.querySelector('#gpv-chains-all').disabled = hidden.length === 0 && !(entry.fadedChains || []).length;
     const groups = entityGroups(entry); const size = assemblyDimensions(entry);
