@@ -9,8 +9,8 @@ All notable changes to this project are recorded here.
 - **Metal coordination**, a third kind of interaction line beside hydrogen bonds and salt bridges: a
   metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as
   an ion on its own) and an N, O or S of another residue within that metal's coordination distance
-  (Mg 2.6 Å; Mn, Fe, Co, Ni, Cu, Zn 2.7 Å; Ca, Na 3.0 Å; K 3.2 Å …, the target distances of Harding
-  2006 plus about 0.5 Å). Drawn purple and dashed wherever the other two are found — Interfaces' *Show
+  (Mg 2.6 Å; Mn, Fe, Co, Ni, Cu, Zn 2.7 Å; Ca, Na 3.0 Å; K 3.2 Å …, about 0.5 Å above usual metal–donor
+  bond lengths). Drawn purple and dashed wherever the other two are found — Interfaces' *Show
   interactions* (a new **Metal** column; `metal_coordination` in the interface CSV; rows of type
   `metal coordination` with a `metal_element` column in the interactions CSV) and the card's *Polar
   contacts*, which also draws the rest of each bound metal's coordination, so an ATP's Mg is shown

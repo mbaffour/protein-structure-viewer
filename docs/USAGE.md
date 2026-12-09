@@ -911,7 +911,7 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   Li, or any other metal present as an ion on its own) and an N, O or S of another residue, closer than
   the metal's coordination distance: Mg 2.6 Å; Mn, Fe, Co, Ni, Cu and Zn 2.7 Å; Li 2.5 Å; Cd 2.9 Å; Ca,
   Na and Hg 3.0 Å; Sr 3.1 Å; K 3.2 Å; Ba 3.3 Å; any other metal 3.0 Å — the usual metal–ligand distances
-  (Harding 2006) plus about half an ångström — and no closer than 1.5 Å. Drawn in purple (`#7c3aed`),
+  plus about half an ångström — and no closer than 1.5 Å. Drawn in purple (`#7c3aed`),
   dashed, named "Metal coordination" (rows "Metal · …"), counted in the Interfaces table's **Metal**
   column and the interface CSV's `metal_coordination`. Every atom pair counts (a metal holding both O of
   one Asp is two lines). A metal inside a larger ligand counts too, but not its bonds within that
@@ -929,7 +929,7 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   criterion). So a pThr–Arg pair is a salt bridge.
 - **Closer than 2.2 Å.** Two atoms closer than 2.2 Å are neither a hydrogen bond nor a salt
   bridge (the shortest real ones are about 2.4 Å); such a pair is a clash or a missing ion between them
-  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, where a Mg was not placed — and is
+  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, two O pressed together around one of its Mg — and is
   not listed, drawn or written to the CSV.
 - A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
   acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to

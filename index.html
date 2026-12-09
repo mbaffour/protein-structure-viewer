@@ -12532,7 +12532,7 @@ html>body{padding:0}</style>
     if (!records.length) return '';
     const histidine = polarHistidineStated(records) ? 'histidine ND1 and NE2 counted as charged' : 'histidine treated as neutral';
     /* Metal coordination (2.54.0) has a sentence of its own when any is drawn, with every cutoff. */
-    const metal = records.some(record => record.interaction === 'metal') ? ' Metal coordination was assigned between a metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as a single-atom ion) and an N, O or S of a different residue at 1.5 Å to an element-specific cutoff set about 0.5 Å above the target distances of Harding (2006): ' + Object.entries(polarMetalCutoffs).map(([element, cutoff]) => element.charAt(0) + element.slice(1).toLowerCase() + ' ' + cutoff.toFixed(1)).join(', ') + ' Å, ' + polarMetalOtherCutoff.toFixed(1) + ' Å for other metals; a metal\'s bonds within its own residue (a haem iron to its pyrrole N) were not counted.' : '';
+    const metal = records.some(record => record.interaction === 'metal') ? ' Metal coordination was assigned between a metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as a single-atom ion) and an N, O or S of a different residue at 1.5 Å to an element-specific cutoff set about 0.5 Å above usual metal–donor bond lengths: ' + Object.entries(polarMetalCutoffs).map(([element, cutoff]) => element.charAt(0) + element.slice(1).toLowerCase() + ' ' + cutoff.toFixed(1)).join(', ') + ' Å, ' + polarMetalOtherCutoff.toFixed(1) + ' Å for other metals; a metal\'s bonds within its own residue (a haem iron to its pyrrole N) were not counted.' : '';
     if (records.every(record => record.interaction === 'metal')) return metal.trim().replace('was assigned', 'was identified from heavy-atom geometry ' + polarChainPairsText(records) + ',');
     return 'Hydrogen bonds and salt bridges were identified from heavy-atom geometry (no hydrogens were placed) ' + polarChainPairsText(records) + ': a hydrogen bond joined a donor and an acceptor N or O of different residues at 2.2–3.5 Å with every antecedent–donor···acceptor and donor···acceptor–antecedent angle ≥ 90°, roles being assigned by atom name for the standard amino acids, phosphoserine, phosphothreonine, phosphotyrosine and the nucleotides, by element for other residues in the polymer chain, and for ligands from each N and O atom\'s covalently bonded heavy atoms and bond lengths (an N bonded to three heavy atoms, or an N or O bonded to a metal of its own residue, taking no part; nitrile N and ether, ester, carbonyl, carboxylate, phosphate and sulphonyl O accepting only; hydroxyl O and other N both donating and accepting); a salt bridge joined a charged N (Lys NZ, Arg NE/NH1/NH2, an uncapped chain N-terminus) and a charged O (Asp OD1/OD2, Glu OE1/OE2, an uncapped C-terminus, a nucleotide or phosphorylated residue\'s phosphate, a ligand phosphate O bonded only to its P, a ligand carboxylate O) at 2.2–4.0 Å, one per residue pair (' + histidine + '; water excluded).' + metal;
   }
@@ -12588,7 +12588,7 @@ html>body{padding:0}</style>
      (polarLigandRole).
      Two atoms closer than 2.2 Å (polarMinimumDistance) are neither: no hydrogen bond or salt bridge is
      that short, and such a pair is a clash or a missing ion between them (an AlphaFold 3 ATP O2B
-     1.95 Å from an Asp OD2 whose Mg was not placed).
+     1.95 Å from an Asp OD2, two O that the model's second Mg, 2.4 and 2.8 Å from them, holds together).
 
      Covalent bonds are read from geometry, as the residue card's peptide-bond tag is (04c
      contactBond): two heavy atoms of one residue within 1.9 Å, or the backbone link between two
@@ -12645,13 +12645,13 @@ html>body{padding:0}</style>
 
   /* ---------- Metal coordination (2.54.0) ----------
      A metal atom and an N, O or S of another residue within that metal's coordination distance. The
-     cutoffs are the distances a metal's ligand atoms are found at in well-refined structures plus
-     about 0.5 Å, so a predicted or lower-resolution site is still found but the next shell is not:
-     Harding (2006) Acta Cryst. D62, 678–682, gives target metal–O distances of about 2.1 Å for Mg, Mn,
-     Fe, Co, Ni, Cu and Zn (metal–N of His 2.0–2.2 Å, metal–S of Cys 2.2–2.4 Å), 2.4 Å for Ca and Na
-     and 2.8 Å for K; MESPEUS (Hsin et al. (2008) Bioinformatics 24, 2934–2935) finds metal sites the
-     same way, by element-specific distance. Cd, Hg, Sr, Ba and Li are set from the same kind of
-     survey (Cd–O 2.3, Hg–S 2.4, Sr–O 2.6, Ba–O 2.8, Li–O 2.0 Å). Mg at 2.6 Å and Mn at 2.7 Å leave out
+     cutoffs are the viewer's own: about 0.5 Å above the usual metal–donor bond lengths in protein
+     metal sites, so a predicted or lower-resolution site is still found but the next shell is not.
+     Those lengths are roughly 2.0–2.2 Å for Mg, Mn, Fe, Co, Ni, Cu and Zn to O or His N (2.2–2.4 Å to
+     Cys S), 2.4 Å for Ca and Na and 2.8 Å for K to O, as surveyed by Harding (2006) Acta Cryst. D62,
+     678–682 (whose tables were not re-read for this; VALIDATION.md checks the cutoffs against the
+     depositors' own metal sites instead); Cd, Hg, Sr, Ba and Li are set the same way from their usual
+     bond lengths (Cd–O 2.3, Hg–S 2.4, Sr–O 2.6, Ba–O 2.8, Li–O 2.0 Å). Mg at 2.6 Å and Mn at 2.7 Å leave out
      the second-shell phosphate O an ATP's metal sits beside without binding (1ATP Mn–O3B 3.0 Å). Any
      other metal counts when it is an ion on its own (a residue of one heavy atom: W, Pt, Au …), at
      polarMetalOtherCutoff. A metal inside a larger ligand (haem's Fe) counts as well, but not with the

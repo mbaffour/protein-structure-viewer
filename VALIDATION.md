@@ -541,10 +541,10 @@ nucleotide and phospho tables are unchanged, so `validate.mjs` and `reference.py
 residue, or any other metal standing alone as a single-atom ion — and an N, O or S of a different
 residue, between 1.5 Å and the metal's cutoff: Mg 2.6, Mn 2.7, Fe 2.7, Co 2.7, Ni 2.7, Cu 2.7, Zn 2.7, Ca
 3.0, Na 3.0, K 3.2, Cd 2.9, Hg 3.0, Sr 3.1, Ba 3.3, Li 2.5 Å, other metals 3.0 Å. The cutoffs are the
-target metal–ligand distances of Harding (2006) *Acta Cryst.* D62, 678–682 (about 2.1 Å to O for Mg,
-Mn, Fe, Co, Ni, Cu, Zn; 2.0–2.2 Å to His N; 2.2–2.4 Å to Cys S; 2.4 Å for Ca and Na; 2.8 Å for K) plus
-about 0.5 Å, the element-specific distance search MESPEUS (Hsin et al. 2008, *Bioinformatics* 24,
-2934–2935) also uses. Every atom pair is kept (a metal binds both O of an Asp: 1ATP Mn351 – Asp184 OD1
+viewer's own: about 0.5 Å above the usual metal–donor bond lengths in protein metal sites (roughly
+2.0–2.2 Å to O or His N for Mg, Mn, Fe, Co, Ni, Cu, Zn, 2.2–2.4 Å to Cys S, 2.4 Å for Ca and Na, 2.8 Å
+for K — the kind of values Harding (2006) *Acta Cryst.* D62, 678–682 surveys; its tables were not
+re-checked for this release). What is checked is the result: the depositors' own metal sites below. Every atom pair is kept (a metal binds both O of an Asp: 1ATP Mn351 – Asp184 OD1
 and OD2), not one per residue pair. A metal's bonds within its own residue (haem Fe–NA…ND) are not
 drawn. Water is a partner only when the search includes water, which the viewer never draws, so on
 screen a metal's water ligands are not shown. The lower bound is 1.5 Å, not the 2.2 Å of the polar
@@ -604,16 +604,16 @@ distances:
   out Mn352 – Asn171 OD1 (2.09 Å), which the deposited `metalc` rows and the viewer include. ATP's
   hydrogen bonds: seven of PLIP's eight are the viewer's (Ser53, Phe54 and Gly55 N, Glu121 O, Val123 N, Glu127
   OE2, PKI Ala21 N); PLIP's eighth, PKI Arg18 NH2 – O2′, is 3.92 Å, over 3.5 Å. The viewer adds Glu127 OE2
-  – O3′, Glu170 O – O3′, Thr183 OG1 – N7 and PKI Arg18 NH2 – O3′, which PLIP's hydrogen-angle test
-  rejects. Salt bridges: Lys72 and Lys168 to the phosphates, in both. Neither calls Asn171 OD1 – O2A or
+  – O3′, Glu170 O – O3′, Thr183 OG1 – N7 and PKI Arg18 NH2 – O3′, which PLIP does not list (not traced
+  to a particular PLIP criterion; its angle test on placed hydrogens is the likely one). Salt bridges: Lys72 and Lys168 to the phosphates, in both. Neither calls Asn171 OD1 – O2A or
   Asp184 OD2 – O2A a hydrogen bond (2.53.0 did).
 - *AlphaFold 3 Aurora A*: PLIP's metal lines are Mg D – Asp147 OD2 and Mg E – Asp147 OD1 and OD2; the
   viewer has the first two, not Mg E – OD2 at 2.78 Å (over Mg's 2.6 Å), and adds Mg D – Asn134 OD1
   (2.27 Å), which PLIP leaves out as it does Asn171 in 1ATP, and the four Mg – ATP lines PLIP does not
   look for. ATP's hydrogen bonds: PLIP's Glu84 O – N6, Glu133 O – O3′, Phe17 N – O3G and Ala86 N – N1 are
   the viewer's four; PLIP's Lys16 N – O1B (3.36 Å) fails the viewer's heavy-atom angle (C(15)–N···O
-  86°), Gly18 N – O3B is 3.97 Å, and O2B – Asp147 OD2 is 1.95 Å — a clash where a Mg was not placed,
-  under the viewer's 2.2 Å floor. Neither calls the three acceptor pairs of 2.53.0 hydrogen bonds.
+  86°), Gly18 N – O3B is 3.97 Å, and O2B – Asp147 OD2 is 1.95 Å — two O squeezed together around Mg E
+  (2.38 and 2.78 Å from them), under the viewer's 2.2 Å floor. Neither calls the three acceptor pairs of 2.53.0 hydrogen bonds.
   Lys35 – phosphate is a salt bridge in both.
 
 **What is not checked.** The ligand rules are not compared with a second implementation's bond orders
@@ -740,7 +740,8 @@ mkdir run && unzip -d run fold_x.zip -x "templates/*" "msas/*paired*"   # keep t
 python3 reference.py run K 6                    # chain K, 6 Å; needs biopython and numpy
 python3 reference.py run K 6 K F                # optionally name the two chains for the contact map and BSA
 node validate.mjs run                           # or: node validate.mjs run fold_x.zip
-npm run validate:experimental                   # PISA bonds and the 5CHA triad; needs nothing but the suite's setup
+npm run validate:experimental                   # PISA bonds, the 5CHA triad and the metalc sites; needs nothing but the suite's setup
+plip-venv/bin/python plip-compare.py fixtures/experimental/1atp.cif   # optional: PLIP's view (install as its docstring says)
 ```
 
 The validator prints the table above for your run, writes `run/validation.json`, and exits non-zero on

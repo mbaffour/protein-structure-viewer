@@ -23,7 +23,7 @@
      (polarLigandRole).
      Two atoms closer than 2.2 Å (polarMinimumDistance) are neither: no hydrogen bond or salt bridge is
      that short, and such a pair is a clash or a missing ion between them (an AlphaFold 3 ATP O2B
-     1.95 Å from an Asp OD2 whose Mg was not placed).
+     1.95 Å from an Asp OD2, two O that the model's second Mg, 2.4 and 2.8 Å from them, holds together).
 
      Covalent bonds are read from geometry, as the residue card's peptide-bond tag is (04c
      contactBond): two heavy atoms of one residue within 1.9 Å, or the backbone link between two
@@ -80,13 +80,13 @@
 
   /* ---------- Metal coordination (2.54.0) ----------
      A metal atom and an N, O or S of another residue within that metal's coordination distance. The
-     cutoffs are the distances a metal's ligand atoms are found at in well-refined structures plus
-     about 0.5 Å, so a predicted or lower-resolution site is still found but the next shell is not:
-     Harding (2006) Acta Cryst. D62, 678–682, gives target metal–O distances of about 2.1 Å for Mg, Mn,
-     Fe, Co, Ni, Cu and Zn (metal–N of His 2.0–2.2 Å, metal–S of Cys 2.2–2.4 Å), 2.4 Å for Ca and Na
-     and 2.8 Å for K; MESPEUS (Hsin et al. (2008) Bioinformatics 24, 2934–2935) finds metal sites the
-     same way, by element-specific distance. Cd, Hg, Sr, Ba and Li are set from the same kind of
-     survey (Cd–O 2.3, Hg–S 2.4, Sr–O 2.6, Ba–O 2.8, Li–O 2.0 Å). Mg at 2.6 Å and Mn at 2.7 Å leave out
+     cutoffs are the viewer's own: about 0.5 Å above the usual metal–donor bond lengths in protein
+     metal sites, so a predicted or lower-resolution site is still found but the next shell is not.
+     Those lengths are roughly 2.0–2.2 Å for Mg, Mn, Fe, Co, Ni, Cu and Zn to O or His N (2.2–2.4 Å to
+     Cys S), 2.4 Å for Ca and Na and 2.8 Å for K to O, as surveyed by Harding (2006) Acta Cryst. D62,
+     678–682 (whose tables were not re-read for this; VALIDATION.md checks the cutoffs against the
+     depositors' own metal sites instead); Cd, Hg, Sr, Ba and Li are set the same way from their usual
+     bond lengths (Cd–O 2.3, Hg–S 2.4, Sr–O 2.6, Ba–O 2.8, Li–O 2.0 Å). Mg at 2.6 Å and Mn at 2.7 Å leave out
      the second-shell phosphate O an ATP's metal sits beside without binding (1ATP Mn–O3B 3.0 Å). Any
      other metal counts when it is an ion on its own (a residue of one heavy atom: W, Pt, Au …), at
      polarMetalOtherCutoff. A metal inside a larger ligand (haem's Fe) counts as well, but not with the

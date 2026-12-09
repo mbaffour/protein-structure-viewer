@@ -483,8 +483,14 @@ interfaces of 2HHB and 1BRS — the distance between the two named atoms within 
 residue in the first residue's contacts list at 4.5 Å no farther than the bond — and the published 5CHA
 catalytic-triad distances to 0.01 Å, each the closest atom pair of its two residues — and, since 2.53.0, the polymer
 composition each paper gives (2HHB α₂β₂, 1BRS three barnase–barstar pairs, 5CHA two three-chain molecules) against
-the viewer's Stoichiometry line, chain by chain. It prints a table and exits
-non-zero on any failure; CI runs it in the Chromium leg after `npm test`.
+the viewer's Stoichiometry line, chain by chain — and, since 2.54.0, metal coordination against the
+`_struct_conn` `metalc` rows of 2HHB, 1CA2 and 1ATP (section 5: every row a metal line, the same atoms, the file's
+distance to 0.01 Å, nothing else on those metals, with and without water; no haem pyrrole N in a hydrogen bond).
+It prints a table and exits non-zero on any failure; CI runs it in the Chromium leg after `npm test`.
+
+`plip-compare.py` lists PLIP's ligand hydrogen bonds, salt bridges and metal complexes for any mmCIF, for the
+comparison in VALIDATION.md ("Ligand roles and metal coordination"). It is not part of the suite or CI; its
+docstring says how to install PLIP offline-capable in a venv.
 
 ## Notes
 
@@ -609,6 +615,23 @@ the batch: `[z4 FC4-5]` (three panels with one key now share one legend), `[x4 F
 distances too — the decision that every drawn line is keyed), `[w4 FB4-19]` and *the legend text starter
 names each colour…* (the text starter names models in full), and *the figure builder composes the ticked
 views…* (the estimate leaves the legend band out, and the band adds to the figure's height).
+
+## Ligand roles and metal coordination (2.54.0)
+
+The group `c54: ligand hydrogen-bond roles and metal coordination (2.54.0)` (helpers prefixed `c54`;
+`PSV_ONLY='\[c54'` runs its seven steps) checks: hand-made HETATM ligands — an ether, a tertiary N, a
+nitrile N (1.24 Å, straight) and an N bonded to its own Fe make no hydrogen bond with an Asp O, a hydroxyl
+does (as donor), a carboxylate makes a salt bridge with a Lys — and ions: Zn 2.3 Å from a Cys SG
+coordinates, 2.9 Å does not, Na at 2.9 Å and a lone Pt ion at 2.5 Å do, a Cl ion does not (A); 2HHB's
+four Fe – His NE2 lines at the `metalc` distances, no pyrrole hydrogen bond, Lys66–propionate a salt
+bridge (B); the AlphaFold 3 Aurora A ATP site through the hook, the Interfaces **Metal** column and both
+CSVs (C); Mpro–nirmatrelvir's eight hydrogen bonds and donors (D); a metal line through the status,
+records, legend, key text, figure legend, methods, the SVG and the standalone key SVG, Figure labels and
+a scene round trip (E); the card's Polar contacts on ATP drawing each Mg's whole coordination in one step
+(F); an older scene and a false metal record (G). In a hand-made PDB, a two-letter element's atom name
+must start in column 13 (`'ZN  '`), as deposited files write it, or 3Dmol reads `' NA '` as nitrogen.
+Four older steps read the new columns: the 2.53.0 Interfaces step (table head, interface CSV header,
+interactions CSV header) and `[x4 FA4-7 I1]` (17 columns; the 2.2 Å floor is not a metal line's).
 
 ## Continuous integration
 
