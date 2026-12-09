@@ -440,6 +440,51 @@ is taller than the view (a phone, five or six panels), it scrolls; at a desktop 
 is kept short enough that the card's buttons stay in view. It closes when its residue is no
 longer drawn — its model or chain hidden, or cut by *Low confidence*.
 
+**A ligand's card.** On a ligand or ion the card reads `ATP1 · chain C`, then `mean pLDDT 91.9 · 21
+residues within 4.5 Å`: no secondary structure (a ligand has none), and the pLDDT is the mean over its
+heavy atoms — the same number in the card, the readout under the view and the marker. An ion of one
+atom reads plain `pLDDT`. The card's *Measure* choice reads **centre atom O5'** — the ligand's heavy
+atom nearest its centroid, which *Measure to…* measures from — or **closest atoms**; an ion measures
+from its own atom. A click near a ligand opens the ligand: when a ligand or ion atom is drawn within
+8 px of the pointer, it is taken over a protein atom that is not at least 4 px nearer, so a click on a
+small molecule buried among side chains reaches it, and the hover readout names what the click would
+open. Hidden ligands (*Ligands and ions: Hide*) are never preferred.
+
+**Colour one residue.** The card's **Colour** draws its residue — a ligand or an ion as a whole group —
+in the colour of the well beside it, which starts at Annotate's *Highlight colour*: a one-residue
+*Colour residues* row (see *Selections*), named `ATP C:1` for a ligand, listed in the colour key and
+kept in scenes. While the residue is coloured the well shows its colour and the button reads
+**Uncolour**; a new colour in the well recolours it in place, one undo step per change, and Uncolour
+removes the row. A residue coloured only as part of a longer row (`A 140–160`) is not taken out of it:
+Uncolour says which row colours it, and a new colour in the well gives it a row of its own over the
+range. The well and the button are reached with <kbd>Tab</kbd>.
+
+**Focus.** **Focus** on the card, on a row of Confidence → *Ligand sites*, or Annotate → **Ligands**
+(choose one, press *Focus*) turns the view onto one site, in one undo step:
+
+- the camera zooms to the site — the residues with a heavy atom within 5 Å of the ligand or residue —
+  keeping the orientation (a short glide, or a jump when the system asks for reduced motion);
+- the site's side chains are drawn as sticks in element colours (an amino acid's N, C and O left out,
+  a ligand, ion or nucleotide whole; a coloured residue keeps its colour; hidden chains stay hidden);
+- the residues that make a hydrogen bond or salt bridge with it — or the six nearest, when none do —
+  get short labels (`His163`, `ATP`; a chain letter added where two would read the same), ordinary
+  labels you can move, edit and delete, and *Separate labels* spreads them;
+- the hydrogen bonds and salt bridges are drawn as interaction lines, as *Polar contacts* draws them.
+
+The card closes, and the status says what was drawn and that *Undo* or **Clear focus** takes it back.
+Clear focus removes exactly what Focus added — a label of yours at a site residue stays, and a distance
+you had measured between the same atoms goes back to a plain distance — and leaves the camera where it
+is. A second Focus replaces the first. The focus travels in scenes, share links and the kept session,
+the HTML report draws the site sticks, and every export — PNG, SVG, PDF, figures, panels — shows the
+sticks, the labels and the lines. *Ligands* is unavailable, with a note, for a model with no ligands or
+ions; a residue's card still has Focus.
+
+**Ligands by chain and name.** AlphaFold 3 puts each ligand in a chain of its own; the Models tab's
+Composition line names them (`Ligands and ions: MG ×2 (chains D, E), ATP (chain C)`), the Selections
+*Chain* field offers them (`C · ATP`), so chain `C`, residues `1` colours or highlights the ATP, and
+*Go to* takes `C:1` or the name itself — `ATP`, `atp`, `LIG_B` — and opens the ligand's card. A name
+with several copies (`MG`) goes to the first and the status lists the rest.
+
 **The residue marker.** While a residue is selected and its model is shown, a small marker on the
 view names it — `GLU57 · B · pLDDT 94.8` — in a smaller type with an accent-coloured border, so it is
 not mistaken for a label. It is screen-only: exports, comparison panels, figures, videos and the

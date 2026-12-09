@@ -2,6 +2,58 @@
 
 All notable changes to this project are recorded here.
 
+## 2.54.0
+
+### Added
+
+- **Focus on a ligand or a residue.** **Focus** — on the residue card, on each row of Confidence →
+  *Ligand sites*, and as Annotate → **Ligands** (a picker of the model's ligands and ions with *Focus*
+  and *Clear focus*, unavailable with a note when there are none) — turns the view onto one site in one
+  undo step: the camera zooms to the residues with a heavy atom within 5 Å, keeping the orientation (a
+  short glide, a jump under reduced motion); their side chains are drawn as sticks in element colours;
+  the residues that make a hydrogen bond or salt bridge with it (or the six nearest) get short labels —
+  `His163`, `ATP` — as ordinary labels, spread by *Separate labels*; and the interactions are drawn
+  through the same path as *Polar contacts*. The card closes and the status says what was drawn.
+  **Clear focus** removes exactly what Focus added and leaves the camera; a second Focus replaces the
+  first. The focus travels in scenes, share links and the kept session, the HTML report draws the site
+  sticks, and PNG, SVG, PDF, figures and panels show the sticks, labels and lines. Checked by suite
+  steps `[u54 E1]`–`[u54 E3]` (one undo step, orientation kept, labels are the interaction partners,
+  Clear focus keeps a label of yours, Undo/Redo, a second focus, a scene round trip, the SVG labels
+  and lines, the report sticks).
+
+- **Colour one residue from its card.** The card's **Colour** now has a colour well beside it (the
+  *Highlight colour* to begin with): Colour makes a one-residue *Colour residues* row in that colour —
+  a whole ligand or ion as a group, named `ATP C:1` — and the button then reads **Uncolour**, which
+  removes it; a new colour in the well recolours the residue in place, one undo step per change. A
+  residue coloured as part of a longer row says which row and leaves it; a new colour gives it a row of
+  its own. Ligands and ions are now drawn in a *Colour residues* colour too (they kept element colours
+  before). `[u54 B]`.
+
+- **Ligands by chain and name.** The Models tab's Composition line names each ligand's chains (`MG ×2
+  (chains D, E), ATP (chain C)`); Annotate → Selections' *Chain* field offers the model's chains with
+  their ligands (`C · ATP`), so an AlphaFold 3 ligand is coloured or highlighted by its own chain; and
+  *Go to* takes a ligand by name (`ATP`, `atp`, `LIG_B`; the first of several copies, the rest listed)
+  or by chain (`C:1`) and opens its card. `[u54 F]`.
+
+### Fixed
+
+- **Annotate → Selections followed the first model loaded.** With 2hhb loaded and an AlphaFold model
+  then viewed, a range typed into Selections went onto 2hhb. The *Selection model* now follows the
+  current model (and a residue picked on another model); a model chosen in it by hand is kept until
+  the current model changes, and a row added to a model not on screen says "… on 2hhb.cif, which is
+  not shown". `[u54 A]`.
+
+- **A click near a ligand opened the side chain beside it.** A ligand or ion atom drawn within 8 px of
+  the pointer is now taken over a protein atom that is not at least 4 px nearer, so a haem or an ATP
+  among side chains is reached; the hover readout agrees with what the click opens, and hidden ligands
+  are never preferred. `[u54 C]`.
+
+- **The card on a ligand read like a residue's.** It said "loop", offered "CHA–CHA" as its distance and
+  gave the pLDDT of whichever atom was clicked. It now has no secondary structure, reads **centre atom
+  O5'** (the heavy atom nearest the centroid, which *Measure to…* measures from) and "closest atoms",
+  and gives the **mean pLDDT** of its heavy atoms, the same in the card, the readout and the marker.
+  `[u54 D]`.
+
 ## 2.53.0
 
 ### Added
