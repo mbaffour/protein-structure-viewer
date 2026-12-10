@@ -704,16 +704,16 @@ function mixHex(color, target, amount) {
 function luminance(hex) { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 1; const [r, g, b] = [0, 2, 4].map(o => parseInt(m[1].slice(o, o + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
 function paperColor() { const bg = backgroundFor(el('background').value); return bg.alpha === 0 ? '#ffffff' : bg.color; }
 /* A label as the viewer draws it (2.55.0): the figure's Label style, or the label's own Box switch —
-   true boxed, false outlined (plain under Plain text). Boxed on white card, plain the letters alone,
-   outlined the letters with a halo in the paper colour (textHaloSpec, the viewer's own source); the
-   default ink turns light on a dark paper so it reads on its halo. */
+   true boxed, false outlined (plain under Plain text). Boxed on a white card, plain the letters alone,
+   outlined the letters with a white halo (textHaloSpec, the viewer's own source). The halo is white
+   whatever the report's Background, as the boxed card is: the labels are drawn once per model and a
+   Background change does not redraw them, so a halo taken from it would go stale. */
 function addReportLabel(viewer, text, spec, box) {
   const figure = ['boxed', 'outlined', 'plain'].includes(initial.labelStyle) ? initial.labelStyle : 'boxed';
   const style = typeof box === 'boolean' ? (box ? 'boxed' : figure === 'plain' ? 'plain' : 'outlined') : figure;
   if (style === 'boxed') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 1, showBackground: true });
   if (style === 'plain') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 0, showBackground: false });
-  const halo = paperColor(); const dark = luminance(halo) < 0.45;
-  return viewer.addLabel(text, textHaloSpec(text, { ...spec, fontColor: dark && spec.fontColor === '#111827' ? '#f8fafc' : spec.fontColor, backgroundColor: halo, borderThickness: 0, showBackground: false, halo }));
+  return viewer.addLabel(text, textHaloSpec(text, { ...spec, backgroundColor: '#ffffff', borderThickness: 0, showBackground: false, halo: '#ffffff' }));
 }
 /* Silhouette outline and depth cueing as set in the viewer when the report was made. */
 function applyViewStyle(v) {

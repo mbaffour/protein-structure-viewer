@@ -8748,7 +8748,13 @@ await step('[l55 H] an outlined label is still dragged by the pointer and pushed
     if (!after.offset || Math.abs(after.x - before.x - 60) > 14 || Math.abs(after.y - before.y + 40) > 14) throw new Error('dragged ' + (after.x - before.x).toFixed(0) + ', ' + (after.y - before.y).toFixed(0) + ' for 60, -40');
     /* Two labels on neighbouring residues, piled, then Separate labels. */
     await l55Label(fresh, 'A:61', 'Pile one'); await l55Label(fresh, 'A:62', 'Pile two');
-    await fresh.evaluate(() => { const d = window.__viewerDebug; d.labelRecords().filter(label => label.text.startsWith('Pile')).forEach(label => { label.offset = null; }); });
+    /* Piled for certain: the first is placed by hand onto the second's residue, so it keeps its place and
+       the second, on its residue, is the one Separate labels moves. */
+    await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const [one, two] = d.labelRecords().filter(label => label.text.startsWith('Pile'));
+      const a = d.labelPosition({ ...one, offset: null }); const b = d.labelPosition({ ...two, offset: null });
+      one.offset = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }; delete one.autoPlaced; two.offset = null; delete two.autoPlaced;
+    });
     const overlap = () => fresh.evaluate(() => {
       const d = window.__viewerDebug; const [a, b] = d.labelRecords().filter(label => label.text.startsWith('Pile')).map(label => d.labelScreenBox(label));
       const wide = Math.min(a.x + a.halfWidth, b.x + b.halfWidth) - Math.max(a.x - a.halfWidth, b.x - b.halfWidth);
@@ -8758,7 +8764,8 @@ await step('[l55 H] an outlined label is still dragged by the pointer and pushed
     const piled = await overlap();
     await fresh.click('#gpv-labels-separate'); await fresh.waitForTimeout(400);
     const now = await overlap();
-    if (piled > 0 && now >= piled) throw new Error('Separate labels left the outlined labels covering ' + now.toFixed(0) + ' px² of each other (was ' + piled.toFixed(0) + ')');
+    if (!(piled > 0)) throw new Error('the two labels were not piled to begin with');
+    if (now >= piled) throw new Error('Separate labels left the outlined labels covering ' + now.toFixed(0) + ' px² of each other (was ' + piled.toFixed(0) + ')');
     console.log('       dragged ' + (after.x - before.x).toFixed(0) + ', ' + (after.y - before.y).toFixed(0) + ' px · overlap ' + piled.toFixed(0) + ' → ' + now.toFixed(0) + ' px²');
   } finally { await fresh.close(); }
 });
