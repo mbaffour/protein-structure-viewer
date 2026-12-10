@@ -8738,7 +8738,7 @@ await step('[d55 F] The exported PNG has the shapes\' pixels where the export vi
   } finally { await fresh.close(); }
 });
 
-await step('[d55 G] A built figure (PNG and SVG) and the HTML report carry a pinned arrow; the per-model figure draws an atom-pinned arrow only in its model\'s panel', async () => {
+await step('[d55 G] A built figure (PNG and SVG) and the HTML report carry a pinned arrow, the report\'s on its own Mg', async () => {
   const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
   let report = null;
   try {
