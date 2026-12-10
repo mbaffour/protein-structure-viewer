@@ -45,6 +45,8 @@
      instead of being painted into its image (33 pdfFromImage); their text stays in the image, as
      every other text in that PDF is. Null otherwise. */
   let drawingVectorHold = null;
+  /* The last press on a shape, to tell a double press on text (drawPointerDown). */
+  let drawLastPress = null;
 
   /* ---- The pure part: shape → primitives → SVG. No reference to anything outside them, because the
      HTML report runs these same functions from their source (35 reportTemplate). ---- */
@@ -420,7 +422,6 @@
       if (!layer) { layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); layer.setAttribute('class', 'gpv-draw-panel'); layer.setAttribute('aria-hidden', 'true'); panel.stage.append(layer); }
       const stageRect = panel.stage.getBoundingClientRect(); const rect = canvas.getBoundingClientRect();
       Object.assign(layer.style, { position: 'absolute', pointerEvents: 'none', overflow: 'visible', left: (rect.left - stageRect.left - panel.stage.clientLeft) + 'px', top: (rect.top - stageRect.top - panel.stage.clientTop) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
-      layer.setAttribute('viewBox', '0 0 ' + Math.max(1, rect.width) + ' ' + Math.max(1, rect.height));
       layer.innerHTML = drawingSvgMarkup(primitives);
     });
   }
@@ -748,6 +749,15 @@
     }
     const shape = handle ? drawSelected() : drawingById(Number(group.dataset.drawId));
     if (!shape) return;
+    /* A second press on the same text soon after the first edits it. Told here rather than by dblclick:
+       the first press redraws the layer (selection handles), so the two clicks land on different
+       elements and the browser never joins them into a double-click. */
+    const last = drawLastPress; drawLastPress = { id: shape.id, time: event.timeStamp, x: at.x, y: at.y };
+    if (shape.kind === 'text' && !handle && last && last.id === shape.id && event.timeStamp - last.time < 500 && Math.hypot(at.x - last.x, at.y - last.y) < 6) {
+      drawLastPress = null; selectDrawing(shape.id);
+      openDrawTextEditor(drawScreenGeometry(shape, frame).points[0], shape);
+      return;
+    }
     if (shape.id !== drawSelectedId) selectDrawing(shape.id);
     drawGesture = { type: handle ? 'handle' : 'move', id: shape.id, handle: handle ? Number(handle.dataset.handle) : null, start: at, frame, moved: false, geometry: drawScreenGeometry(shape, frame), snap: null };
   }
@@ -808,14 +818,6 @@
     drawChanged();
   }
 
-  function drawDoubleClick(event) {
-    const group = event.target instanceof Element ? event.target.closest('[data-draw-id]') : null;
-    const shape = group ? drawingById(Number(group.dataset.drawId)) : null;
-    if (!shape || shape.kind !== 'text') return;
-    event.preventDefault(); event.stopPropagation();
-    openDrawTextEditor(drawScreenGeometry(shape, drawFrameRect()).points[0], shape);
-  }
-
   /* Keys: Esc leaves the tool, then the selection; with a shape selected Delete or Backspace removes
      it and the arrows nudge it (Shift: 10 px). Taken in the capture phase, ahead of the page's own
      shortcuts (41), so the arrows move the shape rather than step to another model. */
@@ -833,6 +835,9 @@
     }
     if (drawSelectedId === null) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { stop(); removeDrawing(drawSelectedId); return; }
+    /* Enter edits the selected text from the keyboard, as a double-click does. */
+    const selected = drawSelected();
+    if (event.key === 'Enter' && selected && selected.kind === 'text' && !(target instanceof Element && target.closest('button, a, summary'))) { stop(); openDrawTextEditor(drawScreenGeometry(selected, drawFrameRect()).points[0], selected); return; }
     const step = event.shiftKey ? 10 : 1;
     const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[event.key]) { stop(); nudgeSelectedDrawing(moves[event.key][0], moves[event.key][1]); }
@@ -872,7 +877,6 @@
     layer.addEventListener('pointermove', drawPointerMove);
     layer.addEventListener('pointerup', drawPointerUp);
     layer.addEventListener('pointercancel', () => drawPointerUp(null));
-    layer.addEventListener('dblclick', drawDoubleClick);
     /* A press on the structure or a label leaves the shape selection, as a click beside a shape does
        in a slide editor. */
     root.querySelector('#gpv-stage').addEventListener('pointerdown', () => { if (drawSelectedId !== null) selectDrawing(null); }, true);

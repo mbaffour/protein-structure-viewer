@@ -785,14 +785,21 @@ function paneDrawings(pane) {
   if (!pane.drawLayer) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'drawn'); svg.setAttribute('aria-hidden', 'true');
-    svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden';
+    svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:1';
     pane.stage.append(svg); pane.drawLayer = svg; pane.drawKey = '';
   }
   const view = pane.viewer.getView(); const width = pane.stage.clientWidth, height = pane.stage.clientHeight;
-  const key = view.join(',') + '|' + width + '|' + height + '|' + pane.index + '|' + panes.indexOf(pane);
+  /* Keyed on the canvas's own box too: 3Dmol resizes its canvas after the stage settles, and the
+     projection moves with it. */
+  const canvas = pane.stage.querySelector('canvas'); const rect = (canvas || pane.stage).getBoundingClientRect();
+  const key = view.join(',') + '|' + [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(',') + '|' + pane.index + '|' + panes.indexOf(pane);
   if (key === pane.drawKey) return;
   pane.drawKey = key;
-  const canvas = pane.stage.querySelector('canvas'); const rect = (canvas || pane.stage).getBoundingClientRect();
+  /* The layer lies on the canvas itself, wherever the stage places it, so its pixels are the projection's.
+     No viewBox: the report's stage may clip the layer shorter than the canvas, and a viewBox would then
+     scale the drawing to fit instead of letting the stage cut it off. */
+  const stageRect = pane.stage.getBoundingClientRect();
+  Object.assign(pane.drawLayer.style, { left: (rect.left - stageRect.left - pane.stage.clientLeft) + 'px', top: (rect.top - stageRect.top - pane.stage.clientTop) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
   const project = p => { const s = pane.viewer.modelToScreen(p); return { x: s.x - rect.left - window.scrollX, y: s.y - rect.top - window.scrollY }; };
   const right = screenAxisInModelSpace(view, { x: 1, y: 0, z: 0 });
   const perAngstrom = p => { const a = project(p), b = project({ x: p.x + right.x, y: p.y + right.y, z: p.z + right.z }); return Math.hypot(b.x - a.x, b.y - a.y) || 1; };

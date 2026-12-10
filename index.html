@@ -870,7 +870,7 @@ html>body{padding:0}</style>
       <span class="viz-badge gpv-view-label" id="gpv-left-label" hidden>Primary</span>
       <div class="card gpv-stage" id="gpv-stage" tabindex="0" role="application" aria-label="Interactive three-dimensional protein structure viewer. Drag to rotate, scroll to zoom, click an atom to inspect and label it. L labels the selected residue; arrow keys move the active label. Shift-drag selects the residues in a box."></div>
       <div class="gpv-stage-empty" id="gpv-stage-empty"><i data-icon="orbit" aria-hidden="true"></i><strong>No structure loaded yet</strong><span class="text-muted">Drop a PDB, CIF, or a zipped AlphaFold, ColabFold, Boltz or Chai-1 result anywhere on this page, or fetch an ID above</span><button class="btn" type="button" id="gpv-demo"><i data-icon="cloud-download" aria-hidden="true"></i>Load an example (PDB 1ubq)</button></div>
-      <div class="gpv-draw-bar text-small" id="gpv-draw-bar" role="toolbar" aria-label="Draw on the figure" hidden><span class="gpv-draw-group" role="group" aria-label="Drawing tool"><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="select" aria-pressed="true" aria-label="Select" title="Select: click a shape to move it, drag its handles to reshape it (Esc)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="arrow" aria-pressed="false" aria-label="Arrow" title="Arrow: drag from its tail to where it points; an end let go on an atom stays on it"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5"/><path d="M10 5h9v9"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="line" aria-pressed="false" aria-label="Line" title="Line: drag from one end to the other"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="text" aria-pressed="false" aria-label="Text" title="Text: click where it goes and type"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="box" aria-pressed="false" aria-label="Box" title="Box: drag from one corner to the other"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="ellipse" aria-pressed="false" aria-label="Ellipse" title="Ellipse: drag across it, corner to corner"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="6"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="bracket" aria-pressed="false" aria-label="Bracket" title="Bracket: drag along the stretch it marks — downwards reads [, upwards ]"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6v16h4"/></svg></button></span><input class="form-control form-control-color" id="gpv-draw-color" type="color" value="#111827" aria-label="Colour" title="Colour"><select class="form-select" id="gpv-draw-width" aria-label="Line width" title="Line width"><option value="thin">Thin</option><option value="medium" selected>Medium</option><option value="thick">Thick</option></select><button class="btn btn-ghost" type="button" id="gpv-draw-dashed" aria-pressed="false" title="Dashed line">Dashed</button><select class="form-select" id="gpv-draw-head" aria-label="Arrowheads" title="Arrowheads"><option value="end">Head at the end</option><option value="both">Heads at both ends</option></select><label class="form-check form-switch" title="Off: pinned to the molecule, it turns and zooms with it. On: it stays where it is on the figure"><input class="form-check-input" id="gpv-draw-fixed" type="checkbox"><span class="form-check-label">Fixed on the figure</span></label><button class="btn btn-ghost" type="button" id="gpv-draw-delete" disabled aria-label="Delete the selected shape" title="Delete the selected shape (Delete)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><span class="gpv-draw-target text-muted" id="gpv-draw-target" aria-live="polite">Nothing selected</span><button class="btn btn-ghost gpv-icon-btn" type="button" id="gpv-draw-close" aria-label="Close the drawing toolbar" title="Close the drawing toolbar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="gpv-draw-bar text-small" id="gpv-draw-bar" role="toolbar" aria-label="Draw on the figure" hidden><span class="gpv-draw-group" role="group" aria-label="Drawing tool"><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="select" aria-pressed="true" aria-label="Select" title="Select: click a shape to move it, drag its handles to reshape it (Esc)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="arrow" aria-pressed="false" aria-label="Arrow" title="Arrow: drag from its tail to where it points; an end let go on an atom stays on it"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5"/><path d="M10 5h9v9"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="line" aria-pressed="false" aria-label="Line" title="Line: drag from one end to the other"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="text" aria-pressed="false" aria-label="Text" title="Text: click where it goes and type"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="box" aria-pressed="false" aria-label="Box" title="Box: drag from one corner to the other"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="ellipse" aria-pressed="false" aria-label="Ellipse" title="Ellipse: drag across it, corner to corner"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="6"/></svg></button><button class="btn btn-ghost gpv-icon-btn" type="button" data-draw-tool="bracket" aria-pressed="false" aria-label="Bracket" title="Bracket: drag along the stretch it marks — downwards reads [, upwards ]"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6v16h4"/></svg></button></span><input class="form-control form-control-color" id="gpv-draw-color" type="color" value="#111827" aria-label="Colour" title="Colour"><select class="form-select" id="gpv-draw-width" aria-label="Line width" title="Line width"><option value="thin">Thin</option><option value="medium" selected>Medium</option><option value="thick">Thick</option></select><button class="btn btn-ghost" type="button" id="gpv-draw-dashed" aria-pressed="false" title="Dashed line">Dashed</button><select class="form-select" id="gpv-draw-head" aria-label="Arrowheads" title="Arrowheads"><option value="end">One head</option><option value="both">Two heads</option></select><label class="form-check form-switch" title="Off: pinned to the molecule, it turns and zooms with it. On: it stays where it is on the figure"><input class="form-check-input" id="gpv-draw-fixed" type="checkbox" aria-label="Fixed on the figure"><span class="form-check-label">Fixed</span></label><button class="btn btn-ghost" type="button" id="gpv-draw-delete" disabled aria-label="Delete the selected shape" title="Delete the selected shape (Delete)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button><span class="gpv-draw-target text-muted" id="gpv-draw-target" aria-live="polite">Nothing selected</span><button class="btn btn-ghost gpv-icon-btn" type="button" id="gpv-draw-close" aria-label="Close the drawing toolbar" title="Close the drawing toolbar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
       <svg class="gpv-draw-layer" id="gpv-draw-layer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <div class="gpv-scalebar text-small" id="gpv-scalebar" hidden aria-hidden="true"><span id="gpv-scalebar-label"></span><i id="gpv-scalebar-line"></i></div>
       <div class="gpv-busy" id="gpv-busy" hidden aria-hidden="true"><span class="gpv-spinner"></span><span id="gpv-busy-label">Working…</span></div>
@@ -1543,8 +1543,10 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-draw-bar .form-select { width: auto; }
   #generic-protein-viewer .gpv-draw-bar .form-control-color { width: 28px; height: 24px; padding: 1px; }
   #generic-protein-viewer .gpv-draw-bar .form-check { margin: 0 2px; font-size: 12px; }
+  /* The bar's display: flex would otherwise outrank the hidden attribute. */
+  #generic-protein-viewer .gpv-draw-bar[hidden] { display: none; }
   #generic-protein-viewer .gpv-draw-group { display: inline-flex; gap: 1px; }
-  #generic-protein-viewer .gpv-draw-target { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #generic-protein-viewer .gpv-draw-target { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #generic-protein-viewer .gpv-draw-text-editor { position: absolute; z-index: 5; width: 200px; min-height: 0; transform: translate(-50%, -50%); padding: 3px 6px; font-size: 13px; resize: both; }
   #generic-protein-viewer .gpv-tip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-foreground); }
   #generic-protein-viewer .gpv-tip[hidden] { display: none; }
@@ -8783,6 +8785,8 @@ html>body{padding:0}</style>
      instead of being painted into its image (33 pdfFromImage); their text stays in the image, as
      every other text in that PDF is. Null otherwise. */
   let drawingVectorHold = null;
+  /* The last press on a shape, to tell a double press on text (drawPointerDown). */
+  let drawLastPress = null;
 
   /* ---- The pure part: shape → primitives → SVG. No reference to anything outside them, because the
      HTML report runs these same functions from their source (35 reportTemplate). ---- */
@@ -9158,7 +9162,6 @@ html>body{padding:0}</style>
       if (!layer) { layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); layer.setAttribute('class', 'gpv-draw-panel'); layer.setAttribute('aria-hidden', 'true'); panel.stage.append(layer); }
       const stageRect = panel.stage.getBoundingClientRect(); const rect = canvas.getBoundingClientRect();
       Object.assign(layer.style, { position: 'absolute', pointerEvents: 'none', overflow: 'visible', left: (rect.left - stageRect.left - panel.stage.clientLeft) + 'px', top: (rect.top - stageRect.top - panel.stage.clientTop) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
-      layer.setAttribute('viewBox', '0 0 ' + Math.max(1, rect.width) + ' ' + Math.max(1, rect.height));
       layer.innerHTML = drawingSvgMarkup(primitives);
     });
   }
@@ -9486,6 +9489,15 @@ html>body{padding:0}</style>
     }
     const shape = handle ? drawSelected() : drawingById(Number(group.dataset.drawId));
     if (!shape) return;
+    /* A second press on the same text soon after the first edits it. Told here rather than by dblclick:
+       the first press redraws the layer (selection handles), so the two clicks land on different
+       elements and the browser never joins them into a double-click. */
+    const last = drawLastPress; drawLastPress = { id: shape.id, time: event.timeStamp, x: at.x, y: at.y };
+    if (shape.kind === 'text' && !handle && last && last.id === shape.id && event.timeStamp - last.time < 500 && Math.hypot(at.x - last.x, at.y - last.y) < 6) {
+      drawLastPress = null; selectDrawing(shape.id);
+      openDrawTextEditor(drawScreenGeometry(shape, frame).points[0], shape);
+      return;
+    }
     if (shape.id !== drawSelectedId) selectDrawing(shape.id);
     drawGesture = { type: handle ? 'handle' : 'move', id: shape.id, handle: handle ? Number(handle.dataset.handle) : null, start: at, frame, moved: false, geometry: drawScreenGeometry(shape, frame), snap: null };
   }
@@ -9546,14 +9558,6 @@ html>body{padding:0}</style>
     drawChanged();
   }
 
-  function drawDoubleClick(event) {
-    const group = event.target instanceof Element ? event.target.closest('[data-draw-id]') : null;
-    const shape = group ? drawingById(Number(group.dataset.drawId)) : null;
-    if (!shape || shape.kind !== 'text') return;
-    event.preventDefault(); event.stopPropagation();
-    openDrawTextEditor(drawScreenGeometry(shape, drawFrameRect()).points[0], shape);
-  }
-
   /* Keys: Esc leaves the tool, then the selection; with a shape selected Delete or Backspace removes
      it and the arrows nudge it (Shift: 10 px). Taken in the capture phase, ahead of the page's own
      shortcuts (41), so the arrows move the shape rather than step to another model. */
@@ -9571,6 +9575,9 @@ html>body{padding:0}</style>
     }
     if (drawSelectedId === null) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { stop(); removeDrawing(drawSelectedId); return; }
+    /* Enter edits the selected text from the keyboard, as a double-click does. */
+    const selected = drawSelected();
+    if (event.key === 'Enter' && selected && selected.kind === 'text' && !(target instanceof Element && target.closest('button, a, summary'))) { stop(); openDrawTextEditor(drawScreenGeometry(selected, drawFrameRect()).points[0], selected); return; }
     const step = event.shiftKey ? 10 : 1;
     const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[event.key]) { stop(); nudgeSelectedDrawing(moves[event.key][0], moves[event.key][1]); }
@@ -9610,7 +9617,6 @@ html>body{padding:0}</style>
     layer.addEventListener('pointermove', drawPointerMove);
     layer.addEventListener('pointerup', drawPointerUp);
     layer.addEventListener('pointercancel', () => drawPointerUp(null));
-    layer.addEventListener('dblclick', drawDoubleClick);
     /* A press on the structure or a label leaves the shape selection, as a click beside a shape does
        in a slide editor. */
     root.querySelector('#gpv-stage').addEventListener('pointerdown', () => { if (drawSelectedId !== null) selectDrawing(null); }, true);
@@ -19446,14 +19452,21 @@ function paneDrawings(pane) {
   if (!pane.drawLayer) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'drawn'); svg.setAttribute('aria-hidden', 'true');
-    svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden';
+    svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:1';
     pane.stage.append(svg); pane.drawLayer = svg; pane.drawKey = '';
   }
   const view = pane.viewer.getView(); const width = pane.stage.clientWidth, height = pane.stage.clientHeight;
-  const key = view.join(',') + '|' + width + '|' + height + '|' + pane.index + '|' + panes.indexOf(pane);
+  /* Keyed on the canvas's own box too: 3Dmol resizes its canvas after the stage settles, and the
+     projection moves with it. */
+  const canvas = pane.stage.querySelector('canvas'); const rect = (canvas || pane.stage).getBoundingClientRect();
+  const key = view.join(',') + '|' + [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(',') + '|' + pane.index + '|' + panes.indexOf(pane);
   if (key === pane.drawKey) return;
   pane.drawKey = key;
-  const canvas = pane.stage.querySelector('canvas'); const rect = (canvas || pane.stage).getBoundingClientRect();
+  /* The layer lies on the canvas itself, wherever the stage places it, so its pixels are the projection's.
+     No viewBox: the report's stage may clip the layer shorter than the canvas, and a viewBox would then
+     scale the drawing to fit instead of letting the stage cut it off. */
+  const stageRect = pane.stage.getBoundingClientRect();
+  Object.assign(pane.drawLayer.style, { left: (rect.left - stageRect.left - pane.stage.clientLeft) + 'px', top: (rect.top - stageRect.top - pane.stage.clientTop) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
   const project = p => { const s = pane.viewer.modelToScreen(p); return { x: s.x - rect.left - window.scrollX, y: s.y - rect.top - window.scrollY }; };
   const right = screenAxisInModelSpace(view, { x: 1, y: 0, z: 0 });
   const perAngstrom = p => { const a = project(p), b = project({ x: p.x + right.x, y: p.y + right.y, z: p.z + right.z }); return Math.hypot(b.x - a.x, b.y - a.y) || 1; };

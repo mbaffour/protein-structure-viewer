@@ -8491,7 +8491,7 @@ await step('[d55 A] Each tool draws by a mouse drag anywhere on the stage — ar
     const box = await d55Canvas(fresh);
     const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
     const made = [];
-    for (const [tool, from, to] of [['arrow', at(0.1, 0.1), at(0.3, 0.25)], ['line', at(0.1, 0.4), at(0.3, 0.45)], ['box', at(0.6, 0.1), at(0.8, 0.3)], ['ellipse', at(0.6, 0.4), at(0.85, 0.55)], ['bracket', at(0.9, 0.2), at(0.9, 0.6)]]) {
+    for (const [tool, from, to] of [['arrow', at(0.1, 0.18), at(0.3, 0.3)], ['line', at(0.1, 0.4), at(0.3, 0.45)], ['box', at(0.6, 0.18), at(0.8, 0.35)], ['ellipse', at(0.6, 0.4), at(0.85, 0.55)], ['bracket', at(0.9, 0.2), at(0.9, 0.6)]]) {
       const before = await u54Steps(fresh);
       const shape = await d55Draw(fresh, tool, from, to);
       const steps = await u54Steps(fresh) - before;
@@ -8558,7 +8558,7 @@ await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and
   const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
   try {
     const box = await d55Canvas(fresh);
-    const shape = await d55Draw(fresh, 'box', { x: box.x + 60, y: box.y + 60 }, { x: box.x + 220, y: box.y + 160 });
+    const shape = await d55Draw(fresh, 'box', { x: box.x + 60, y: box.y + 90 }, { x: box.x + 220, y: box.y + 190 });
     await fresh.keyboard.press('Escape');
     if (await fresh.evaluate(() => window.__viewerDebug.drawSelected()) !== null) throw new Error('Esc did not let go of the shape');
     const g0 = await d55Geometry(fresh, shape.id);
@@ -8578,7 +8578,7 @@ await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and
     if (Math.abs(g2.w - (g1.w + 30)) > 1.5 || Math.abs(g2.h - (g1.h + 20)) > 1.5 || Math.abs((g2.points[0].x - g2.w / 2) - (g1.points[0].x - g1.w / 2)) > 1.5 || await u54Steps(fresh) - steps !== 1) throw new Error('reshape: ' + JSON.stringify({ g1, g2 }));
     /* Recolour (one step for the well), dashed, width. */
     steps = await u54Steps(fresh);
-    await d55Well(fresh, '#16a34a'); await fresh.click('#gpv-draw-dashed'); await fresh.selectOption('#gpv-draw-width', 'thick');
+    await d55Well(fresh, '#16a34a'); await fresh.click('#gpv-draw-dashed'); await fresh.selectOption('#gpv-draw-width', 'thick'); await fresh.waitForTimeout(150);
     const edited = (await d55Shapes(fresh)).find(item => item.id === shape.id);
     if (edited.color !== '#16a34a' || !edited.dashed || edited.width !== 'thick' || await u54Steps(fresh) - steps !== 3) throw new Error('edit: ' + JSON.stringify({ edited, steps: await u54Steps(fresh) - steps }));
     const drawn = await fresh.evaluate(id => document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] rect').outerHTML, shape.id);
@@ -8652,8 +8652,9 @@ await step('[d55 E] The figure SVG draws the shapes as vector paths with their c
   const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
   try {
     const box = await d55Canvas(fresh);
-    await d55Tool(fresh, 'select'); await d55Well(fresh, '#dc2626'); await fresh.selectOption('#gpv-draw-head', 'both'); await fresh.click('#gpv-draw-dashed');
-    await d55Draw(fresh, 'arrow', { x: box.x + 60, y: box.y + 60 }, { x: box.x + 260, y: box.y + 140 });
+    /* The heads are an arrow's setting: offered while the Arrow tool is on. */
+    await d55Tool(fresh, 'arrow'); await d55Well(fresh, '#dc2626'); await fresh.selectOption('#gpv-draw-head', 'both'); await fresh.click('#gpv-draw-dashed');
+    await d55Draw(fresh, 'arrow', { x: box.x + 60, y: box.y + 90 }, { x: box.x + 260, y: box.y + 170 });
     await fresh.keyboard.press('Escape');
     await d55Tool(fresh, 'select'); await fresh.click('#gpv-draw-dashed'); await d55Well(fresh, '#2563eb');
     await d55Draw(fresh, 'ellipse', { x: box.x + 300, y: box.y + 200 }, { x: box.x + 420, y: box.y + 280 });
@@ -8692,7 +8693,7 @@ await step('[d55 F] The exported PNG has the shapes\' pixels where the export vi
   try {
     const box = await d55Canvas(fresh);
     await d55Tool(fresh, 'select'); await d55Well(fresh, '#ff00ff'); await fresh.selectOption('#gpv-draw-width', 'thick');
-    await d55Draw(fresh, 'box', { x: box.x + 40, y: box.y + 40 }, { x: box.x + 200, y: box.y + 150 });
+    await d55Draw(fresh, 'box', { x: box.x + 40, y: box.y + 90 }, { x: box.x + 200, y: box.y + 200 });
     await fresh.keyboard.press('Escape');
     const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
     const arrow = await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
@@ -8786,7 +8787,7 @@ await step('[d55 H] A scene and a session keep the shapes — a snapped end on i
     await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
     await fresh.keyboard.press('Escape');
     await d55Tool(fresh, 'select'); await fresh.check('#gpv-draw-fixed');
-    await d55Tool(fresh, 'text'); await fresh.mouse.click(box.x + 120, box.y + 40); await fresh.keyboard.type('A · AURKA'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
+    await d55Tool(fresh, 'text'); await fresh.mouse.click(box.x + 120, box.y + 110); await fresh.keyboard.type('A · AURKA'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
     await fresh.keyboard.press('Escape');
     sent = await d55Shapes(fresh);
     await fresh.click('[data-gpv-tab="publish"]');
@@ -8835,7 +8836,7 @@ await step('[d55 H] A scene and a session keep the shapes — a snapped end on i
     const fe = await d55Atom(sender, { resn: 'HEM', atom: 'FE' });
     await d55Draw(sender, 'arrow', { x: fe.x - 90, y: fe.y - 60 }, { x: fe.x, y: fe.y });
     await sender.keyboard.press('Escape');
-    await d55Draw(sender, 'box', { x: box.x + 40, y: box.y + 40 }, { x: box.x + 160, y: box.y + 120 });
+    await d55Draw(sender, 'box', { x: box.x + 40, y: box.y + 90 }, { x: box.x + 160, y: box.y + 170 });
     await sender.keyboard.press('Escape');
     shared = await d55Shapes(sender);
     await sender.click('[data-gpv-tab="publish"]'); await sender.click('#gpv-share-link'); await sender.waitForTimeout(1000);
@@ -8883,7 +8884,7 @@ await step('[d55 K] The multi-view\'s other panels draw the shapes too, read-onl
     await fresh.click('[data-gpv-tab="compare"]'); await fresh.check('#gpv-side-by-side'); await fresh.waitForTimeout(1200);
     if (!(await fresh.locator('#gpv-stage-compare').count())) { await fresh.click('#gpv-add-panel'); await fresh.waitForTimeout(1200); }
     const box = await d55Canvas(fresh);
-    const shape = await d55Draw(fresh, 'box', { x: box.x + 30, y: box.y + 30 }, { x: box.x + 110, y: box.y + 90 });
+    const shape = await d55Draw(fresh, 'box', { x: box.x + 30, y: box.y + 80 }, { x: box.x + 110, y: box.y + 140 });
     await fresh.keyboard.press('Escape');
     const ca = await fresh.evaluate(() => {
       const d = window.__viewerDebug; const id = d.displayedEntries()[0].id; const entry = d.entries().find(item => item.id === id);

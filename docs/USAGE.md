@@ -731,7 +731,7 @@ export it keeps the same place within the figure, and its size follows the figur
 Click a shape to select it (no tool needed): drag it to move it, drag its square handles to move an
 end or a corner (an arrow end let go on an atom snaps to it), change its colour, width, dash,
 arrowheads or *Fixed* in the toolbar, nudge it with the arrow keys (1 px, <kbd>Shift</kbd>: 10 px),
-remove it with <kbd>Delete</kbd> or the bin button, and double-click text to edit it. A bracket's ticks
+remove it with <kbd>Delete</kbd> or the bin button, and double-click text (or press <kbd>Enter</kbd> with it selected) to edit it. A bracket's ticks
 stand on the left of the direction it was drawn: drawn downwards it reads "[", upwards "]". <kbd>Esc</kbd>
 goes back to Select, then lets go of the shape. Every change is one undo step. Text is in the figure
 font at the figure's text size, in its own colour, boxed, outlined or plain as the *Label style* says.
