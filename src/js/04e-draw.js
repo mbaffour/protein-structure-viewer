@@ -393,7 +393,9 @@
     drawFrame = 0;
     const layer = drawLayer(); if (!layer) return;
     /* Measuring, drawing atom to atom and Drag to select want the clicks the overlay would take. */
-    if (drawTool !== 'select' && (annotationActive || measurementActive || boxSelectMode)) setDrawTool('select');
+    const passive = Boolean(annotationActive || measurementActive || boxSelectMode);
+    if (drawTool !== 'select' && passive) setDrawTool('select');
+    layer.classList.toggle('is-passive', passive);
     const live = drawnShapes.length || drawBarOpen || drawGesture;
     if (!live) { if (layer.innerHTML) { layer.innerHTML = ''; drawRenderedKey = ''; } renderDrawPanels(false); return; }
     const frame = drawFrameRect();
@@ -738,6 +740,9 @@
     if (drawTextEditor) closeDrawTextEditor(true);
     if (drawTool === 'select' && !handle && !group) return;
     event.preventDefault(); event.stopPropagation();
+    /* The cancelled press would not move the focus, so it is put on the view: the shape's keys
+       (Delete, the arrows) then reach it rather than whatever control was last used. */
+    root.querySelector('#gpv-stage').focus({ preventScroll: true });
     try { layer.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
     closeLabelEditor(false);
     if (drawTool !== 'select') {
@@ -827,13 +832,16 @@
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (target instanceof Element && (target.matches('input:not([type=checkbox]):not([type=color]):not([type=button]), select, textarea, [contenteditable]') || target.closest('#gpv-label-editor, #gpv-box-popover, dialog[open]'))) return;
     const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+    /* The selected shape's keys are taken only from the view, the toolbar or the list of shapes: a tab,
+       the splitter, a slider or the sequence letters keep their own arrows, Delete and Enter. */
+    const ours = !(target instanceof Element) || target === document.body || target === document.documentElement || Boolean(target.closest('#gpv-stage, #gpv-draw-bar, #gpv-drawing-list, #gpv-draw, #gpv-draw-open'));
     if (event.key === 'Escape') {
       if (drawGesture) { drawGesture = null; stop(); drawChanged(); return; }
       if (drawTool !== 'select') { setDrawTool('select'); stop(); updateStatus('Draw: Select · click a shape to edit it'); return; }
-      if (drawSelectedId !== null) { selectDrawing(null); stop(); updateStatus('No shape selected'); }
+      if (drawSelectedId !== null && ours) { selectDrawing(null); stop(); updateStatus('No shape selected'); }
       return;
     }
-    if (drawSelectedId === null) return;
+    if (drawSelectedId === null || !ours) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { stop(); removeDrawing(drawSelectedId); return; }
     /* Enter edits the selected text from the keyboard, as a double-click does. */
     const selected = drawSelected();

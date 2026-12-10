@@ -8592,6 +8592,11 @@ await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and
     /* Backspace typed in a text field is the field's, not the selected shape's. */
     await fresh.click('[data-gpv-tab="models"]'); await fresh.fill('#gpv-fetch-id', '1abc'); await fresh.locator('#gpv-fetch-id').press('Backspace'); await fresh.waitForTimeout(100);
     if ((await d55Shapes(fresh)).length !== 1 || await fresh.inputValue('#gpv-fetch-id') !== '1ab') throw new Error('Backspace in a text field reached the shape');
+    /* An arrow key on a tab is the tab's: it moves along the tabs and leaves the shape where it is. */
+    const before = await d55Geometry(fresh, shape.id);
+    await fresh.locator('[data-gpv-tab="models"]').focus(); await fresh.keyboard.press('ArrowRight'); await fresh.waitForTimeout(150);
+    const tabbed = await fresh.evaluate(() => document.activeElement.dataset.gpvTab || document.activeElement.id);
+    if (!d55Near((await d55Geometry(fresh, shape.id)).points[0], before.points[0], 0.01) || tabbed === 'models') throw new Error('ArrowRight on a tab: the shape moved or the tab kept the focus (' + tabbed + ')');
     await fresh.click('[data-gpv-tab="annotate"]'); await fresh.locator('#gpv-draw-dashed').focus();
     /* Delete, then Undo brings it back and Redo removes it again. */
     await fresh.keyboard.press('Delete'); await fresh.waitForTimeout(150);
@@ -8870,7 +8875,7 @@ await step('[d55 I] Keyboard and names: the toolbar is a labelled toolbar of nam
     if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'select') throw new Error('Esc did not leave the tool');
     /* Along the top of the stage, and not covering more than a band of it. */
     const bar = await fresh.locator('#gpv-draw-bar').boundingBox(); const stage = await fresh.locator('#gpv-stage').boundingBox();
-    if (bar.y < stage.y - 1 || bar.y > stage.y + 12 || bar.height > stage.height * 0.2 || bar.x < stage.x - 1 || bar.x + bar.width > stage.x + stage.width + 1) throw new Error('the toolbar is at ' + JSON.stringify(bar) + ' over ' + JSON.stringify(stage));
+    if (bar.y < stage.y - 1 || bar.y > stage.y + 12 || bar.height > 45 || bar.x < stage.x - 1 || bar.x + bar.width > stage.x + stage.width + 1) throw new Error('the toolbar is at ' + JSON.stringify(bar) + ' over ' + JSON.stringify(stage));
     /* Close puts it away and Draw says so. */
     await fresh.click('#gpv-draw-close'); await fresh.waitForTimeout(100);
     if (!(await fresh.locator('#gpv-draw-bar').isHidden()) || await fresh.getAttribute('#gpv-draw', 'aria-pressed') !== 'false') throw new Error('Close left the toolbar open');
@@ -8903,6 +8908,31 @@ await step('[d55 K] The multi-view\'s other panels draw the shapes too, read-onl
     await fresh.uncheck('#gpv-side-by-side'); await fresh.waitForTimeout(600);
     if (await fresh.locator('svg.gpv-draw-panel').count()) throw new Error('a panel drawing outlived the multi-view');
     console.log('       panel 2: the free box, not the arrow on model 1\'s atom');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 L] Clear annotations clears drawn shapes alone in one undo step; while measuring, a click over a shape goes to the atom under it', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    /* A box round the Mg: its edge is clear of the atom, its middle is the atom. */
+    await d55Draw(fresh, 'box', { x: mg.x - 40, y: mg.y - 40 }, { x: mg.x + 40, y: mg.y + 40 });
+    await fresh.keyboard.press('Escape');
+    if ((await d55Shapes(fresh)).length !== 1) throw new Error('setup: ' + JSON.stringify(await d55Shapes(fresh)));
+    const edge = { x: mg.x - 40, y: mg.y };
+    /* Measuring: the edge passes clicks through. */
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-measure'); await fresh.waitForTimeout(300);
+    const through = await fresh.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.closest('#gpv-draw-layer') ? 'layer' : el.tagName) : null; }, [edge.x, edge.y]);
+    await fresh.click('#gpv-measure'); await fresh.waitForTimeout(300);
+    const caught = await fresh.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.closest('#gpv-draw-layer') ? 'layer' : el.tagName) : null; }, [edge.x, edge.y]);
+    if (through === 'layer' || caught !== 'layer') throw new Error('the box edge while measuring: ' + through + ', after: ' + caught);
+    /* Clear annotations with no atom-to-atom annotation, only the box. */
+    const steps = await u54Steps(fresh);
+    await fresh.click('#gpv-clear-annotations'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length || await u54Steps(fresh) - steps !== 1) throw new Error('Clear annotations left ' + (await d55Shapes(fresh)).length + ' shapes, ' + (await u54Steps(fresh) - steps) + ' steps');
+    await fresh.click('#gpv-undo'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length !== 1) throw new Error('Undo did not bring the box back');
+    console.log('       measuring: the edge passed the click through · Clear annotations: one step, undone');
   } finally { await fresh.close(); }
 });
 

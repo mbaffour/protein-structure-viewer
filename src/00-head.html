@@ -1332,7 +1332,7 @@ html>body{padding:0}</style>
           <tr><th><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd></th><td>Undo the last label, selection, measurement or annotation change; add <kbd>Shift</kbd> to redo</td></tr>
           <tr><th><kbd>?</kbd></th><td>Open this help</td></tr>
           <tr><th><kbd>Esc</kbd></th><td>Cancel an armed Measure to…; close the label editor, or let go of the active label; otherwise close help, leave Drag to select, leave full screen, stop measuring or drawing</td></tr>
-          <tr><th><kbd>Esc</kbd> <kbd>Delete</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> (Draw)</th><td>With the Draw toolbar: Esc goes back to Select, then lets go of the selected shape; Delete removes the selected shape; the arrows nudge it 1 px (<kbd>Shift</kbd>: 10 px)</td></tr>
+          <tr><th><kbd>Esc</kbd> <kbd>Delete</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> (Draw)</th><td>With the Draw toolbar: Esc goes back to Select, then lets go of the selected shape; Delete removes the selected shape; the arrows nudge it 1 px (<kbd>Shift</kbd>: 10 px); Enter edits selected text</td></tr>
           <tr><th><kbd>Esc</kbd> (nothing else open)</th><td>Clear the selected residue and its marker on the view</td></tr>
         </tbody>
       </table>
@@ -1534,6 +1534,8 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-draw-layer.is-drawing { pointer-events: all; cursor: crosshair; }
   #generic-protein-viewer .gpv-draw-layer .gpv-draw-hit { pointer-events: all; cursor: move; }
   #generic-protein-viewer .gpv-draw-layer.is-drawing .gpv-draw-hit { cursor: crosshair; }
+  /* Measuring, drawing atom to atom or Drag to select: a click over a shape goes to the atom under it. */
+  #generic-protein-viewer .gpv-draw-layer.is-passive .gpv-draw-hit, #generic-protein-viewer .gpv-draw-layer.is-passive .gpv-draw-handle { pointer-events: none; }
   #generic-protein-viewer .gpv-draw-layer .gpv-draw-handle { pointer-events: all; cursor: grab; fill: #ffffff; stroke: #2563eb; stroke-width: 1.5; }
   #generic-protein-viewer .gpv-draw-layer .gpv-draw-outline { stroke: #2563eb; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
   #generic-protein-viewer .gpv-draw-layer .gpv-draw-preview { opacity: 0.75; pointer-events: none; }

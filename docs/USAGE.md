@@ -139,7 +139,7 @@ Anything the viewer cannot interpret is skipped and reported in the red notice b
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> | In the label editor: add or update the label / close it without changes |
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Move the active label 8 px (<kbd>Shift</kbd>: 1 px) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Remove the active label (or the active measurement or annotation text) |
-| <kbd>Esc</kbd> / <kbd>Delete</kbd> / arrows (Draw) | With the Draw toolbar: <kbd>Esc</kbd> goes back to Select, then lets go of the selected shape; <kbd>Delete</kbd> removes the selected shape; the arrows nudge it 1 px (<kbd>Shift</kbd>: 10 px) |
+| <kbd>Esc</kbd> / <kbd>Delete</kbd> / arrows (Draw) | With the Draw toolbar: <kbd>Esc</kbd> goes back to Select, then lets go of the selected shape; <kbd>Delete</kbd> removes the selected shape; the arrows nudge it 1 px (<kbd>Shift</kbd>: 10 px); <kbd>Enter</kbd> edits selected text — while the focus is on the view, the toolbar or the list of shapes, so a tab, slider or the sequence keeps its own keys |
 | <kbd>Shift</kbd> + drag | Draw a box over the model: the residues inside are highlighted, and the popover labels them all (<kbd>Enter</kbd>) or keeps the highlight (<kbd>Esc</kbd>) |
 | <kbd>C</kbd> | Start or pause automatic cycling |
 | <kbd>F</kbd> | Fit every panel to what it displays |
