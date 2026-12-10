@@ -2,6 +2,49 @@
 
 All notable changes to this project are recorded here.
 
+## 2.55.0
+
+### Added
+
+- **Outlined text: labels without a box that still read.** A third *Label style* beside *Boxed* and
+  *Plain text*: the letters alone, with a thin edge (halo) in the paper colour — the figure's
+  background, white when it is transparent — so dark text reads over a dark cartoon and light sticks
+  without a box covering the structure. On a dark background the halo is dark and the text light. It is
+  drawn the same on screen, in comparison panels, in every export the export viewer draws (PNG, PDF,
+  JPEG, WebP, TIFF, per-model panels, built figures, composite panel A, the site figure) and in the HTML
+  report: 3Dmol cannot stroke text, so the halo is the label's text stroked onto a canvas exactly where
+  3Dmol fills its letters and handed to the label as its background image. The SVG writes it as one
+  text element stroked in the paper colour under its fill (`paint-order="stroke"`), so the words stay
+  one editable string. The halo is three tenths of the text size (never under 2 px) everywhere.
+  Dragging, the canvas label editor and *Separate labels* measure an outlined label as they measure a
+  boxed one. Checked by suite steps `[l55 A]`–`[l55 I]`.
+- **A Box switch on the residue card.** The editor that opens on a residue, a label, a measurement's
+  value or annotation text has a small **Box** switch: it shows how that text is drawn, and switching it
+  makes the choice the text's own (`box` in scenes) — on, boxed whatever Label style says; off, outlined
+  (plain under *Plain text*). Switched before **Label**, the new label is made that way in the same undo
+  step; otherwise each switch is one undo step. It travels in scenes, sessions, share links and the
+  report; a label never switched follows Label style.
+- **Label style beside Focus.** Annotate → Ligands shows *Label style* beside *Show distances* — the
+  same setting as Annotate's, so Focus's labels and values can be made outlined where Focus is pressed.
+
+### Changed
+
+- **New pages draw labels as Outlined text.** A page with no label style chosen now opens on
+  *Outlined text* instead of *Boxed*. A scene, session or share link opens in the style it was saved in,
+  so work saved before 2.55.0 opens boxed (a scene with no label style, from before the setting existed,
+  opens boxed too). A *Boxed* that earlier versions stored with every other preference, without anyone
+  choosing it, no longer counts as a choice; one chosen from 2.55.0 on is remembered. The regression
+  suite keeps its own pages on Boxed, the style its earlier steps were written against.
+- The residue marker and the contacts-row hover label stay on their card whatever the label style: they
+  are the card talking, not labels.
+
+### Fixed
+
+- **A new background redraws the labels.** Labels take the paper's colours — a box's fill, outlined
+  text's halo, the ink that reads on either — but changing Background (or letting go of its colour
+  well) only recoloured the view, so on screen a box kept the old paper until something else redrew
+  it. The exports were always right, since they draw their labels afresh.
+
 ## 2.54.0
 
 ### Added

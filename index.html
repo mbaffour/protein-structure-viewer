@@ -952,12 +952,12 @@ html>body{padding:0}</style>
 
   <section class="gpv-tool-panel" data-gpv-panel="annotate" hidden>
     <div class="viz-controls gpv-history"><div class="gpv-selected-state" id="gpv-residue">Click a residue in the viewer or the sequence strip to inspect it — a label editor opens at it. L opens it for the selected residue. Shift-drag over the model, or Drag to select, picks a region to highlight and label.</div><label class="form-label gpv-goto">Go to<input class="form-control" id="gpv-goto" type="text" placeholder="B:45, 45 or ATP" aria-label="Residue to go to, optionally with its chain, or a ligand by name"></label><button class="btn" type="button" id="gpv-goto-run" data-tooltip="Select the residue and zoom to it — a ligand or ion (its name, such as ATP, or its chain and number, such as C:1) opens its card">Go</button><button class="btn btn-ghost" type="button" id="gpv-undo" disabled data-tooltip="Undo the last label, selection, measurement or annotation change (Ctrl/⌘ + Z)">Undo</button><button class="btn btn-ghost" type="button" id="gpv-redo" disabled data-tooltip="Redo (Ctrl/⌘ + Shift + Z)">Redo</button></div>
-    <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="While a Focus is on, draw the focused model&#39;s cartoon see-through, so the site&#39;s sticks and lines show through the helix or loop in front of them — on screen and in every export. Clear focus makes it solid again"><input class="form-check-input" type="checkbox" id="gpv-focus-seethrough" checked><span class="form-check-label">See-through cartoon</span></label><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
+    <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="While a Focus is on, draw the focused model&#39;s cartoon see-through, so the site&#39;s sticks and lines show through the helix or loop in front of them — on screen and in every export. Clear focus makes it solid again"><input class="form-check-input" type="checkbox" id="gpv-focus-seethrough" checked><span class="form-check-label">See-through cartoon</span></label><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><label class="form-label gpv-focus-label-style">Label style<select class="form-select" id="gpv-focus-label-style" data-tooltip="How Focus&#39;s labels and values — and every other label — are drawn: the same choice as Label style below. Outlined text reads over the model without covering it"><option value="boxed">Boxed</option><option value="outlined" selected>Outlined text</option><option value="plain">Plain text</option></select></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
     <div class="viz-controls">
       <label class="form-label">Residue label<input class="form-control" id="gpv-label-text" type="text" placeholder="Custom label"></label>
       <button class="btn" type="button" id="gpv-add-label" disabled>Add or update</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-all-labels" type="checkbox"><span class="form-check-label">Label every residue</span></label>
-      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Boxed labels read on any background; plain text suits clean figures where the box would hide the model"><option value="boxed">Boxed</option><option value="plain">Plain text</option></select></label>
+      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Every label, measurement value and annotation text: Outlined text is the letters with a thin edge in the paper colour, so they read over the model without covering it; Boxed puts them on a small card; Plain text is the letters alone. A label&#39;s own Box switch, on its card, overrides this for that label"><option value="boxed">Boxed</option><option value="outlined" selected>Outlined text</option><option value="plain">Plain text</option></select></label>
       <button class="btn btn-ghost" type="button" id="gpv-labels-separate" disabled data-tooltip="Push apart any labels and measurement text whose boxes overlap at the current framing — one label per model at the same site lands in a pile — stacking them down the screen with a leader line back to each residue or measurement. Text you have dragged yourself is left where you put it">Separate labels</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-labels">Clear labels</button>
     </div>
@@ -1362,7 +1362,7 @@ html>body{padding:0}</style>
         <li><em>Publish → Download composite figure</em> stitches the 3D view with the PAE heatmap, the pLDDT profile and the contact map into one lettered figure at print size, each panel rendered at output resolution.</li>
         <li>The <em>Publication checklist</em> at the foot of the Publish tab lists what a journal or reviewer would flag about the current figure — no physical size, low resolution, small text, colour-blind-unsafe colours, missing legend, scale bar in perspective, unsuperposed models, no title — with one-click fixes.</li>
         <li>A measurement's text is edited like a label: click it on the view to type words before the value (“H-bond · 3.02 Å”), press <strong>Name the atoms</strong> for “HIS57 · B NE2 ↔ SER195 · C OG”, hide the value, colour the line and text, make the line solid, or join the two residues' Cα atoms or closest atoms; drag it or nudge it with the arrow keys to move it. Its row in <em>Annotate → Measurements</em> has the same controls, and <strong>Copy measurements</strong> and <strong>Download measurements CSV</strong> list every measurement with its atoms and value. The text, colour and place reach every export — PNG, SVG, PDF, the report, the figure legend, scenes and share links — and <strong>Separate labels</strong> moves measurement text off the labels it covers, on screen and again at print size.</li>
-        <li><em>Compare → Contact and distance map</em> draws every residue pair of two chains (or one chain against itself, or all chains) within a cutoff, closer pairs darker, or with <em>All distances</em> every pair by its Cα–Cα distance; hover reads the pair and its distance, a click draws that distance on the model as a measurement, <em>Highlight interface</em> colours the interface, and the map, the contacts and every distance download as PNG and CSV. <em>Annotate → Label style</em> switches every label between boxed and plain text.</li>
+        <li><em>Compare → Contact and distance map</em> draws every residue pair of two chains (or one chain against itself, or all chains) within a cutoff, closer pairs darker, or with <em>All distances</em> every pair by its Cα–Cα distance; hover reads the pair and its distance, a click draws that distance on the model as a measurement, <em>Highlight interface</em> colours the interface, and the map, the contacts and every distance download as PNG and CSV. <em>Annotate → Label style</em> draws every label as <em>Outlined text</em> (the letters with a thin edge in the paper colour, so they read over the model without covering it — the default), <em>Boxed</em> or <em>Plain text</em>; the same choice sits beside Show distances under Ligands, and a label's card has a <em>Box</em> switch for that label alone.</li>
         <li><em>Appearance → Outline</em> draws a silhouette line around every element (thin for most figures, bold for small panels) and <em>Depth cueing</em> fades the far side; both apply to panels and exports. In the composition table, <em>Faded</em> blends a chain into the background to spotlight the others. <em>Publish → Journal preset</em> sets width, resolution, text size and font from a journal's figure guide, and <em>Download one panel per model</em> renders every model from the same camera into one lettered figure.</li>
         <li>The <em>layout</em> button in the header (panel icon) switches between the side-panel workspace, where the 3D view stays pinned while you work in the scrolling tool panel, and the stacked layout. The tool panel sits on the left; the arrows button beside it swaps the two sides. Drag the divider between them to give tables more room; double-click it to reset. Screens narrower than 1100 px always stack.</li>
         <li><em>Publish → Save session file</em> writes one ZIP with the models, confidence data, alignment, annotations, domains, views and settings; open it later with <em>Open session file</em> or by dropping it on the page, on any computer, with no other files. Scene JSON remains the light option that expects the original files.</li>
@@ -1474,6 +1474,7 @@ html>body{padding:0}</style>
   #generic-protein-viewer .gpv-label-editor-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
   #generic-protein-viewer .gpv-label-editor-residue { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
   #generic-protein-viewer .gpv-label-editor-close { min-height: 24px; padding: 0 8px; }
+  #generic-protein-viewer .gpv-label-editor-box { flex: 0 0 auto; margin: 0; white-space: nowrap; }
   #generic-protein-viewer .gpv-label-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   #generic-protein-viewer .gpv-measure-editor { align-items: center; }
   #generic-protein-viewer .gpv-measure-editor[hidden], #generic-protein-viewer .gpv-measure-editor [hidden] { display: none; }
@@ -1768,7 +1769,8 @@ html>body{padding:0}</style>
   function viewerOptions(extra = {}) {
     return { backgroundColor: '#ffffff', backgroundAlpha: 0, antialias: true, ...(directContexts ? { row: 0, col: 0, rows: 1, cols: 1 } : {}), ...extra };
   }
-  const viewer = $3Dmol.createViewer(root.querySelector('#gpv-stage'), viewerOptions());
+  /* withTextHalos (03): outlined text is drawn the same in every viewer the page makes. */
+  const viewer = withTextHalos($3Dmol.createViewer(root.querySelector('#gpv-stage'), viewerOptions()));
   const palette = ['#8b5cf6', '#06b6d4', '#f97316', '#22c55e', '#ec4899', '#eab308', '#3b82f6', '#ef4444'];
   /* Chain colours are assigned in sorted order the first time a chain is seen and
      never change afterwards, so chain A is the same blue in every model, every
@@ -1839,7 +1841,7 @@ html>body{padding:0}</style>
   let busyDepth = 0;
   let restoreMotion = null;
   const listPageSize = 60;
-  const viewerVersion = '2.54.0';
+  const viewerVersion = '2.55.0';
   const preferenceKey = 'protein-structure-viewer:preferences';
   const themeKey = 'protein-structure-viewer:theme';
   const labelColors = getComputedStyle(root);
@@ -3909,11 +3911,89 @@ html>body{padding:0}</style>
     updateStatus(index >= 0 ? 'Residue label updated' : 'Residue label added');
   }
 
+  /* How text is drawn on the figure (2.55.0): Boxed, on a patch of paper with a border; Outlined text,
+     the letters alone with a thin halo in the paper colour, so they read over cartoon, sticks and
+     surface without hiding them; or Plain text, the letters alone. Annotate → Label style is the
+     figure's choice. A label, measurement or annotation may carry its own `box` (the card's Box
+     switch): true draws it boxed whatever the figure's style; false draws it without a box —
+     outlined, or plain when the figure's style is plain. Without `box` it follows the figure. */
+  const labelStyleNames = ['boxed', 'outlined', 'plain'];
+  function figureLabelStyle() {
+    const value = root.querySelector('#gpv-label-style').value;
+    return labelStyleNames.includes(value) ? value : 'boxed';
+  }
+  function recordLabelStyle(box) {
+    const figure = figureLabelStyle();
+    if (typeof box !== 'boolean') return figure;
+    return box ? 'boxed' : figure === 'plain' ? 'plain' : 'outlined';
+  }
+
+  /* The halo's width, the whole stroke (half of it shows outside the letters): three tenths of the
+     text size, never under 2 px, so it scales with the text as an export's text scales. The SVG
+     (34) and the report (35) stroke by the same rule. Closure-free: the report carries it as source. */
+  function textHaloWidth(fontSize) {
+    return Math.max(2, Number(fontSize) * 0.3);
+  }
+
+  /* A label spec with a `halo` colour, made into one 3Dmol can draw. 3Dmol draws each label onto a
+     canvas of its own and has no way to stroke text, but it draws a background image under the text
+     before filling it. So the halo is drawn here — the text stroked in the paper colour, in the font,
+     size and place 3Dmol then fills it at (its 2.4.2 Label.setContext: the font string with two
+     spaces, the text at padding + border from the left and fontSize + padding + border from the top,
+     the canvas the text's width plus 2.5 borders and 2 paddings by 1.25 sizes plus 2 of each) — and
+     handed over as that image, a canvas so it is drawn at once. 3Dmol widens its canvas to the image's
+     whole pixels, so the image is drawn unscaled and every stroke sits under its own letter. The
+     padding grows with the halo so a large export's halo is not clipped at the edge. Every viewer's
+     addLabel passes through here (withTextHalos); a spec without `halo` is returned as it came.
+     Closure-free: the HTML report carries it as source (35). */
+  function textHaloSpec(text, spec) {
+    if (!spec || !spec.halo || typeof document === 'undefined') return spec;
+    const size = parseInt(spec.fontSize, 10) || 18;
+    const width = textHaloWidth(size);
+    const padding = Math.max(Number(spec.padding) || 4, Math.ceil(width / 2) + 1);
+    const boxed = !(spec.showBackground === false || spec.showBackground === 'false' || spec.showBackground === '0');
+    const border = boxed ? Number(spec.borderThickness) || 0 : 0;
+    const font = (spec.bold ? 'bold ' : '') + size + 'px  ' + (spec.font || 'sans-serif');
+    const canvas = document.createElement('canvas');
+    let context = canvas.getContext('2d');
+    if (!context) return spec;
+    context.font = font;
+    const words = String(text);
+    const textWidth = context.measureText(words).width;
+    canvas.width = Math.ceil(textWidth + 2.5 * border + 2 * padding);
+    canvas.height = Math.ceil(1.25 * size + 2 * border + 2 * padding);
+    /* Resizing a canvas resets its drawing state, the font with it. */
+    context = canvas.getContext('2d');
+    context.font = font; context.lineJoin = 'round'; context.lineWidth = width; context.strokeStyle = spec.halo;
+    context.strokeText(words, border + padding, size + border + padding, textWidth);
+    return { ...spec, padding, backgroundImage: canvas };
+  }
+
+  /* Every viewer the page makes — the stage, the comparison panels, the export viewer — draws its
+     labels through textHaloSpec, so outlined text is drawn the same wherever a label is added from.
+     The library's own addLabel is looked up on each call, not kept, so anything that later stands in
+     for it on the prototype is still the one called. */
+  function withTextHalos(target) {
+    target.addLabel = function (text, spec, ...rest) { return Object.getPrototypeOf(this).addLabel.call(this, text, textHaloSpec(text, spec), ...rest); };
+    return target;
+  }
+
   function labelStyle(position, options = {}) {
     const color = /^#[0-9a-f]{6}$/i.test(options.color || '') ? options.color : null;
-    const plain = root.querySelector('#gpv-label-style').value === 'plain';
+    const kind = labelStyleNames.includes(options.style) ? options.style : recordLabelStyle(options.box);
+    const plain = kind === 'plain';
     const background = backgroundSpec();
     const onDark = background.alpha > 0 && hexLuminance(background.color) < 0.45;
+    if (kind === 'outlined') {
+      /* The halo is the figure's paper — white when the background is transparent — and the text the
+         ink that reads on it, whichever interface theme is on: a figure is the same in either. */
+      const halo = background.color;
+      const ink = hexLuminance(halo) < 0.45 ? '#f8fafc' : '#111827';
+      return {
+        position, backgroundColor: halo, fontColor: color || ink, borderColor: color || halo, borderThickness: 0,
+        fontSize: Math.round((options.size || 12) * (options.scale || 1)), font: figureFont(), inFront: true, showBackground: false, halo
+      };
+    }
     /* A boxed label is a patch of the figure's paper with text on it. Once a background colour is
        chosen the box takes that colour, which is what the SVG export has always drawn; only with a
        transparent background does it fall back to the interface's own card colour. */
@@ -4040,7 +4120,7 @@ html>body{padding:0}</style>
         const radius = exportStrokeRadius(target, midpoint(anchor, position), Math.max(1, scale));
         if (radius) target.addCylinder({ ...leader, radius, fromCap: 1, toCap: 1 }); else target.addLine({ ...leader, linewidth: Math.max(1, Math.round(scale)) });
       }
-      const style = labelStyle(position, { color: label.color, size: label.size, scale });
+      const style = labelStyle(position, { color: label.color, size: label.size, scale, box: label.box });
       target.addLabel(label.text, label === active ? activeLabelStyle(style) : style);
     });
     /* The selected residue's marker is the screen's alone, like the ring above. */
@@ -4405,7 +4485,7 @@ html>body{padding:0}</style>
       const words = measurementLabelText(record); if (!words) return;
       const position = (placement && placement.get(record)) || shiftBy(anchor, record.offset);
       if (leaderLength(anchor, position) > leaderMinimum && !stroke(anchor, position, Math.max(1, scale), false)) target.addLine({ start: anchor, end: position, color, linewidth: Math.max(1, Math.round(scale)) });
-      const style = labelStyle(position, { color: measurementColor(record), scale });
+      const style = labelStyle(position, { color: measurementColor(record), scale, box: record.box });
       target.addLabel(words, record === active ? activeLabelStyle(style) : style);
     });
   }
@@ -5178,7 +5258,7 @@ html>body{padding:0}</style>
   }
 
   function annotationLabelStyle(position, record, scale = 1) {
-    return { ...labelStyle(position), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
+    return { ...labelStyle(position, { box: record.box }), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
   }
 
   function modelCentroid(entry) {
@@ -6587,8 +6667,8 @@ html>body{padding:0}</style>
     return resolved && resolved.kind === 'measurement' ? resolved.record : null;
   }
 
-  /* A 2 px ring in the interface accent. A plain-text label has no box to ring, so it is given a
-     transparent one — the border alone shows, and the text keeps its look. */
+  /* A 2 px ring in the interface accent. Outlined and plain text have no box to ring, so they are given
+     a transparent one — the border alone shows, and the text keeps its look, halo included. */
   function activeLabelStyle(style) {
     const ring = { ...style, borderColor: themeColor('--primary', '#339cff'), borderOpacity: 1, borderThickness: 2 };
     if (!style.showBackground) { ring.showBackground = true; ring.backgroundOpacity = 0; }
@@ -6649,7 +6729,15 @@ html>body{padding:0}</style>
     const residue = document.createElement('span'); residue.className = 'gpv-label-editor-residue text-small';
     const close = document.createElement('button'); close.type = 'button'; close.className = 'btn btn-ghost gpv-label-editor-close';
     close.textContent = '×'; close.title = 'Close (Esc)'; close.setAttribute('aria-label', 'Close the editor');
-    head.append(residue, close);
+    /* Box (2.55.0): whether this text sits on its paper. It shows what the figure's Label style gives
+       until it is switched; a switch is this text's own (`box`, 03 recordLabelStyle), one undo step. */
+    const box = document.createElement('label'); box.className = 'form-check gpv-check text-small gpv-label-editor-box';
+    box.title = 'On: this text sits on a box of the figure’s paper. Off: the letters alone, outlined in the paper colour (plain when Label style is Plain text). Overrides Annotate → Label style for this text only';
+    const boxInput = document.createElement('input'); boxInput.type = 'checkbox'; boxInput.className = 'form-check-input'; boxInput.id = 'gpv-label-editor-box';
+    const boxText = document.createElement('span'); boxText.className = 'form-check-label'; boxText.textContent = 'Box';
+    box.append(boxInput, boxText);
+    boxInput.addEventListener('change', () => setLabelEditorBox(boxInput.checked));
+    head.append(residue, box, close);
     const input = document.createElement('input');
     input.id = 'gpv-label-editor-text'; input.className = 'form-control'; input.type = 'text'; input.maxLength = 120;
     input.autocomplete = 'off'; input.setAttribute('aria-label', 'Label text');
@@ -6762,6 +6850,7 @@ html>body{padding:0}</style>
     host.setAttribute('aria-label', measuring ? 'Text for the measurement ' + residueLine : residueLine ? 'Label for ' + residueLine : 'Edit annotation text');
     fillResidueCard(host, target, residueLine);
     fillMeasurementEditor(host, measuring ? labelEditorRecord() : null);
+    refreshLabelEditorBox();
     const commit = host.querySelector('#gpv-label-editor-commit');
     commit.textContent = target.kind === 'new' ? 'Label' : 'Update';
     host.querySelector('#gpv-label-editor-remove').hidden = target.kind !== 'label' && !measuring;
@@ -6887,6 +6976,8 @@ html>body{padding:0}</style>
       root.querySelector('#gpv-label-text').value = text;
       addOrEditLabel();
       const record = labelRecords.find(label => label.key === editor.key);
+      /* A Box switched before the label existed is the new label's own, in the same undo step. */
+      if (record && typeof editor.box === 'boolean') record.box = editor.box;
       closeLabelEditor(true);
       if (record) setActiveText('label', record);
       updateStatus('Label added at ' + locationText(editor.atom.chain, residueNumber(editor.atom)) + ' · arrow keys move it, Esc lets go');
@@ -6945,6 +7036,28 @@ html>body{padding:0}</style>
     clearActiveText(false);
     renderLabelList(); rebuildOverlays();
     updateStatus('Label removed');
+  }
+
+  /* The Box switch shows how the text in the editor is drawn: its own `box`, else the figure's style.
+     A label not yet made keeps its switch on the editor until Label commits it. */
+  function refreshLabelEditorBox() {
+    const editor = labelEditor; const input = labelEditorHost && labelEditorHost.querySelector('#gpv-label-editor-box');
+    if (!editor || !input) return;
+    const record = editor.kind === 'new' ? null : labelEditorRecord();
+    input.checked = recordLabelStyle(editor.kind === 'new' ? editor.box : record ? record.box : undefined) === 'boxed';
+  }
+
+  function setLabelEditorBox(on) {
+    const editor = labelEditor; if (!editor) return;
+    const unboxed = recordLabelStyle(false) === 'plain' ? 'plain text' : 'outlined text';
+    if (editor.kind === 'new') { editor.box = on; updateStatus('The label will be ' + (on ? 'boxed' : unboxed) + ' · Label or Enter adds it'); return; }
+    const record = labelEditorRecord(); if (!record) return;
+    const kind = editor.kind === 'annotation' ? 'annotation' : editor.kind;
+    remember(kind === 'measurement' ? 'measurement box' : kind === 'label' ? 'label box' : 'annotation box');
+    record.box = on;
+    rebuildOverlays();
+    const noun = canvasTextNoun(kind);
+    updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (kind === 'measurement' ? ' text' : '') + (on ? ' boxed' : ' drawn as ' + unboxed) + ' · Undo puts it back');
   }
 
   /* Anything that changes what is on screen underneath the editor or the active text — another
@@ -7945,7 +8058,8 @@ html>body{padding:0}</style>
 
   function residueMarkerStyle(atom) {
     return {
-      ...labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { size: 10 }),
+      /* Always on its paper, whatever the figure's label style: it is the card talking, not a label. */
+      ...labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { size: 10, style: 'boxed' }),
       borderColor: themeColor('--primary', '#339cff'), borderOpacity: 1, borderThickness: 1,
       showBackground: true, backgroundOpacity: 0.7
     };
@@ -13876,7 +13990,7 @@ html>body{padding:0}</style>
     pane.append(label, stage);
     root.querySelector('#gpv-view-grid').append(pane);
     panel.element = pane; panel.stage = stage; panel.label = label;
-    panel.viewer = $3Dmol.createViewer(stage, viewerOptions());
+    panel.viewer = withTextHalos($3Dmol.createViewer(stage, viewerOptions()));
     applyViewStyle(panel.viewer);
     panel.observer = new ResizeObserver(() => { if (panel.viewer) panel.viewer.resize(); });
     panel.observer.observe(stage);
@@ -14957,20 +15071,22 @@ html>body{padding:0}</style>
        read exactly as before and older viewers ignore the field. */
     const icodeOf = item => { const icode = insertionCodeOf(item); return icode ? { icode } : {}; };
     const point = item => ({ model: nameOf(item.entryId), chain: item.chain, resi: item.resi, ...icodeOf(item), atom: item.atom, index: item.index });
+    /* A text's own Box switch (2.55.0), only when it has one: without it the text follows Label style. */
+    const boxOf = item => (typeof item.box === 'boolean' ? { box: item.box } : {});
     /* An offset Separate labels chose is written as such (`autoPlaced`), so after a scene, a session or
        a share link the next Separate labels may still move it; without the flag it read as placed by
        hand and stayed put. Only with an offset: the flag means nothing on a label at its residue. */
     return {
-      labels: labelRecords.filter(kept).map(label => ({ model: nameOf(label.entryId), chain: label.chain, resi: label.resi, ...icodeOf(label), atom: label.atom, text: label.text, color: label.color, size: label.size, ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(labelOffsetLength(label) ? { offset: label.offset } : {}), ...(label.autoPlaced && labelOffsetLength(label) ? { autoPlaced: true } : {}), ...focusSceneTag(label) })),
+      labels: labelRecords.filter(kept).map(label => ({ model: nameOf(label.entryId), chain: label.chain, resi: label.resi, ...icodeOf(label), atom: label.atom, text: label.text, color: label.color, size: label.size, ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(labelOffsetLength(label) ? { offset: label.offset } : {}), ...(label.autoPlaced && labelOffsetLength(label) ? { autoPlaced: true } : {}), ...boxOf(label), ...focusSceneTag(label) })),
       selections: selectionRecords.filter(kept).map(record => ({ model: nameOf(record.entryId), chain: record.chain, residues: record.residues, ...(Array.isArray(record.icodes) ? { icodes: record.icodes } : {}), action: record.action, color: record.color, ...(record.name ? { name: record.name } : {}) })),
       /* A measurement's text, value switch, offset, colour and dash only when they differ from the
          defaults, so a scene with none of them reads exactly as it did before they existed; a hydrogen
          bond or salt bridge also says which (`interaction`, 2.53.0), which an older viewer ignores. */
       measurements: measurementRecords.filter(keptPoints).map(record => ({ type: record.type, points: record.points.map(point), ...(record.text ? { text: record.text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength(record) ? { offset: record.offset } : {}), ...(record.autoPlaced && labelOffsetLength(record) ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(['hbond', 'salt', 'metal'].includes(record.interaction) ? { interaction: record.interaction, ...(record.adopted ? { adopted: true } : {}) } : {}),
-        ...focusSceneTag(record) })),
+        ...boxOf(record), ...focusSceneTag(record) })),
       residueData: residueData && (residueData.scope === 'all' || keep(residueData.entryId)) ? { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: nameOf(residueData.entryId), rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) } : null,
       domains: domainRecords.filter(record => record.scope === 'all' || kept(record)).map(record => ({ name: record.name, color: record.color, chain: record.chain, residues: record.residues, scope: record.scope, model: nameOf(record.entryId) })),
-      annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point) })),
+      annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point), ...boxOf(record) })),
       /* Compared positions belong to no single model — they are a chain and a residue number applied
          to whatever is shown — so they survive a share link that drops some models. */
       positions: spotlightResidues.map(spot => ({ chain: spot.chain, resi: spot.resi, ...(insertionCodeOf(spot) ? { icode: insertionCodeOf(spot) } : {}) })),
@@ -15199,7 +15315,11 @@ html>body{padding:0}</style>
     if (['perspective', 'orthographic'].includes(settings.projection)) root.querySelector('#gpv-projection').value = settings.projection;
     if (['none', 'thin', 'bold'].includes(settings.outline)) root.querySelector('#gpv-outline').value = settings.outline;
     if (typeof settings.fog === 'boolean') root.querySelector('#gpv-fog').checked = settings.fog;
-    if (['boxed', 'plain'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
+    /* A scene opens in the label style it was saved in; one written before Label style existed, or
+       naming a style this page does not know, was drawn boxed, and opens boxed — not in the new
+       default (2.55.0). */
+    root.querySelector('#gpv-label-style').value = labelStyleNames.includes(settings.labelStyle) ? settings.labelStyle : 'boxed';
+    syncLabelStyleControls();
     setFigureLabels(settings.figureLabels);
     /* A scene, session or share link is untrusted input: keep only short chain ids and #rrggbb colours. */
     resetAllChainColors();
@@ -15309,7 +15429,7 @@ html>body{padding:0}</style>
       const icode = sceneInsertionCode(label);
       const atom = entry.atoms.find(item => sameResidue(item, label.chain, label.resi, icode) && (item.atom === label.atom || item.atom === 'CA'));
       if (!atom) return null;
-      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
+      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), ...(typeof label.box === 'boolean' ? { box: label.box } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
     }).filter(Boolean);
     /* A compared position carries its insertion code as `icode`, the way the scene wrote it: without
        it 100A would be restored onto 100, a different residue in an antibody-numbered model. */
@@ -15358,6 +15478,8 @@ html>body{padding:0}</style>
       /* What Focus added, so Clear focus takes it away after a reopen (2.54.0). */
       if (record.focus === true) made.focus = true;
       if (record.focusAdopted === true && made.interaction) made.focusAdopted = true;
+      /* Its own Box switch (2.55.0); without one it follows the scene's Label style. */
+      if (typeof record.box === 'boolean') made.box = record.box;
       return made;
     }).filter(Boolean);
     /* The focused residue, on the model of that name, or none. */
@@ -15369,7 +15491,7 @@ html>body{padding:0}</style>
       const points = (record.points || []).map(scenePoint).filter(Boolean);
       if (type !== 'screen' && points.length < annotationTools[type].points) return null;
       const offset = record.offset && ['x', 'y', 'z'].every(axis => Number.isFinite(Number(record.offset[axis]))) ? { x: Number(record.offset.x), y: Number(record.offset.y), z: Number(record.offset.z) } : { x: 0, y: 0, z: 0 };
-      return { id: nextAnnotationId++, type, points, text: String(record.text || ''), color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', size: Math.min(3, Math.max(0.5, Number(record.size) || 1)), dashed: record.dashed === true, corner: screenCorners.includes(record.corner) ? record.corner : 'top-left', offset, distance: Number.isFinite(Number(record.distance)) ? Number(record.distance) : null, dx: Number(record.dx) || 0, dy: Number(record.dy) || 0 };
+      return { id: nextAnnotationId++, type, points, text: String(record.text || ''), color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', size: Math.min(3, Math.max(0.5, Number(record.size) || 1)), dashed: record.dashed === true, corner: screenCorners.includes(record.corner) ? record.corner : 'top-left', offset, distance: Number.isFinite(Number(record.distance)) ? Number(record.distance) : null, dx: Number(record.dx) || 0, dy: Number(record.dy) || 0, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) };
     }).filter(Boolean);
     domainRecords = (scene.domains || []).map(record => {
       const entry = byName.get(record.model) || (record.scope === 'all' ? structures[0] : null);
@@ -15900,7 +16022,7 @@ html>body{padding:0}</style>
       /* No `upscale`: 3Dmol implements it through an OffscreenCanvas bitmap transfer that
          fails in Firefox and WebKit, leaving a blank export. The surface is already
          created at the requested output size, so nothing is lost. */
-      exportViewer = $3Dmol.createViewer(exportSurface, viewerOptions());
+      exportViewer = withTextHalos($3Dmol.createViewer(exportSurface, viewerOptions()));
     } else {
       exportViewer.removeAllModels();
       exportViewer.removeAllLabels();
@@ -17032,10 +17154,11 @@ html>body{padding:0}</style>
      that paper, its border the label's own colour, and no box at all in Plain text. The SVG took its
      text colour from the interface theme and its box from the figure, so in the dark theme every
      uncoloured label and measurement was white on a white box, and it boxed every label whatever the
-     style. `color` is the record's own colour, or nothing for the default. */
-  function svgLabelLook(color) {
-    const style = labelStyle(null, { color });
-    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false };
+     style. `color` is the record's own colour, or nothing for the default; `box` the record's own Box
+     switch (03 recordLabelStyle). Outlined text carries its halo colour. */
+  function svgLabelLook(color, box) {
+    const style = labelStyle(null, { color, box });
+    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false, halo: style.halo || null };
   }
 
   function svgLabel(position, text, fontSize, look, anchor = 'middle') {
@@ -17044,7 +17167,12 @@ html>body{padding:0}</style>
     const x = anchor === 'start' ? position.x : anchor === 'end' ? position.x - width : position.x - width / 2;
     const y = position.y - height / 2;
     return '<g>' + (look.boxed ? '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(width) + '" height="' + f(height) + '" rx="' + f(fontSize * 0.3) + '" fill="' + look.paper + '" fill-opacity="0.88" stroke="' + look.border + '" stroke-width="1"/>' : '')
-      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '">' + svgEscape(text) + '</text></g>';
+      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '"'
+      /* Outlined text: one text element, stroked in the paper colour under its fill (paint-order), so
+         the halo is the PNG's — the same width rule (03 textHaloWidth) — and the words stay one
+         editable string. */
+      + (look.halo ? ' stroke="' + look.halo + '" stroke-width="' + f(textHaloWidth(fontSize)) + '" stroke-linejoin="round" paint-order="stroke"' : '')
+      + '>' + svgEscape(text) + '</text></g>';
   }
 
   /* The same rows legendMetrics hands the canvas drawer, so a PNG and an SVG of one figure wrap
@@ -17081,7 +17209,7 @@ html>body{padding:0}</style>
     const right = record.corner.endsWith('right'); const bottom = record.corner.startsWith('bottom');
     const x = Math.max(0, Math.min(dimensions.width, (right ? dimensions.width - margin : margin) + (record.dx || 0) * scale));
     const y = Math.max(0, Math.min(dimensions.height, (bottom ? dimensions.height - margin : margin) + (record.dy || 0) * scale)) + (bottom ? -fontSize * 0.8 : fontSize * 0.8);
-    return svgLabel({ x, y }, record.text, fontSize, svgLabelLook(record.color), right ? 'end' : 'start');
+    return svgLabel({ x, y }, record.text, fontSize, svgLabelLook(record.color, record.box), right ? 'end' : 'start');
   }
 
   function overlaySvg(target, shownIds, dimensions, includeScreenText) {
@@ -17095,7 +17223,7 @@ html>body{padding:0}</style>
       const anchor = labelAnchor(label, byId);
       const position = (placement && placement.get(label)) || shiftBy(anchor, label.offset);
       if (leaderLength(anchor, position) > leaderMinimum) parts.push(svgLine(project(anchor), project(position), label.color || leaderColor(true), Math.max(1, scale), false));
-      parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color)));
+      parts.push(svgLabel(project(position), label.text, (label.size || 12) * scale, svgLabelLook(label.color, label.box)));
     });
     measurementRecords.forEach(record => {
       /* Drawn here exactly when the PNG draws it (04 measurementDrawnIn): no end on a hidden chain. */
@@ -17119,7 +17247,7 @@ html>body{padding:0}</style>
          projected ends, which a perspective camera puts a fraction of a pixel from the projected
          midpoint. */
       const at = placed || labelOffsetLength(record) ? project(position) : record.type === 'angle' ? screen[1] : { x: (screen[0].x + screen[1].x) / 2, y: (screen[0].y + screen[1].y) / 2 };
-      parts.push(svgLabel(at, words, 12 * scale, svgLabelLook(measurementColor(record))));
+      parts.push(svgLabel(at, words, 12 * scale, svgLabelLook(measurementColor(record), record.box)));
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen') { if (includeScreenText) parts.push(svgScreenText(record, dimensions, scale)); return; }
@@ -17133,10 +17261,10 @@ html>body{padding:0}</style>
         const anchor = project(calloutAnchor(points[0], record));
         parts.push(svgLine(screen[0], anchor, record.color, Math.max(1, stroke / 2), record.dashed));
         parts.push('<circle cx="' + f(screen[0].x) + '" cy="' + f(screen[0].y) + '" r="' + f(pixelRadius(target, project, points[0], 0.45 * record.size)) + '" fill="' + record.color + '"/>');
-        parts.push(svgLabel(anchor, record.text || pointName(record.points[0]), fontSize, svgLabelLook(record.color)));
+        parts.push(svgLabel(anchor, record.text || pointName(record.points[0]), fontSize, svgLabelLook(record.color, record.box)));
         return;
       }
-      if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color)));
+      if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color, record.box)));
     });
     return parts.join('\n');
   }
@@ -18061,7 +18189,7 @@ html>body{padding:0}</style>
       const words = record.interaction && !String(record.text || '').trim() ? (record.showValue === false ? '' : polarTypeName(record.interaction, 'short') + ' · ' + measurementText(record)) : measurementLabelText(record);
       /* A moved label keeps a thin leader back to what it measures, as on screen. */
       if (leaderLength(anchor, position) > leaderMinimum) shapes.push({ kind: 'line', start: xyz(anchor), end: xyz(position), color: color || '#e11d48', dashed: false, width: 1 });
-      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1 });
+      if (words) shapes.push({ kind: 'label', position: xyz(position), text: words, color: color || '#111827', size: 1, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
     });
     annotationRecords.forEach(record => {
       if (record.type === 'screen' || !record.points.every(point => point.entryId === entry.id)) return;
@@ -18074,10 +18202,10 @@ html>body{padding:0}</style>
         const anchor = calloutAnchor(points[0], record);
         shapes.push({ kind: 'cylinder', start: xyz(points[0]), end: xyz(anchor), radius: 0.08 * record.size, color: record.color, dashed: record.dashed });
         shapes.push({ kind: 'sphere', center: xyz(points[0]), radius: 0.45 * record.size, color: record.color, alpha: 1 });
-        shapes.push({ kind: 'label', position: xyz(anchor), text: record.text || pointName(record.points[0]), color: record.color, size: record.size });
+        shapes.push({ kind: 'label', position: xyz(anchor), text: record.text || pointName(record.points[0]), color: record.color, size: record.size, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
         return;
       }
-      if (record.text) shapes.push({ kind: 'label', position: xyz(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), text: record.text, color: record.color, size: record.size });
+      if (record.text) shapes.push({ kind: 'label', position: xyz(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), text: record.text, color: record.color, size: record.size, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) });
     });
     return shapes;
   }
@@ -18109,10 +18237,11 @@ html>body{padding:0}</style>
     const timing = typeof performance !== 'undefined' && performance.getEntriesByType ? performance.getEntriesByType('resource').find(item => /3Dmol[^/]*\.js/i.test(item.name) && item.decodedBodySize > 0) : null;
     return timing ? timing.decodedBodySize : 513564;
   }
+  function reportTextHaloSource() { return textHaloWidth.toString() + '\n' + textHaloSpec.toString(); }
   /* The page around the data — styles, controls, the report's own script — measured once. */
   let reportShellBytes = 0;
   function reportShellSize() {
-    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
+    if (!reportShellBytes) reportShellBytes = reportTemplate({ domains: '', chainColors: '', residueThemes: JSON.stringify(residueThemeTables()), spectrumRamp: spectrumRampColor.toString(), textHalo: reportTextHaloSource(), residueData: '', heteroMode: '', title: '', structures: '', views: '', metadata: '', initial: '', library: '' }).length;
     return reportShellBytes;
   }
 
@@ -18209,7 +18338,7 @@ html>body{padding:0}</style>
       hasConfidence: entry.scores.length > 0,
       coords: reportCoordinates(entry),
       shapes: reportShapes(entry),
-      labels: labelRecords.filter(label => label.entryId === entry.id).map(label => ({ text: label.text, chain: label.chain, resi: label.resi, ...(insertionCodeOf(label) ? { icode: insertionCodeOf(label) } : {}), atom: label.atom, ...labelPosition(label), color: label.color || null, size: label.size || 12 })),
+      labels: labelRecords.filter(label => label.entryId === entry.id).map(label => ({ text: label.text, chain: label.chain, resi: label.resi, ...(insertionCodeOf(label) ? { icode: insertionCodeOf(label) } : {}), atom: label.atom, ...labelPosition(label), color: label.color || null, size: label.size || 12, ...(typeof label.box === 'boolean' ? { box: label.box } : {}) })),
       ...reportAtomNotes(entry)
     }));
     const chosenNames = new Set(chosen.map(entry => entry.name));
@@ -18236,7 +18365,7 @@ html>body{padding:0}</style>
       /* The caution about predictions only when the report holds one, by the methods text's rule (28):
          a crystal structure alone was introduced as a prediction. */
       predicted: chosen.some(reportPredicted),
-      screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0 })),
+      screenText: annotationRecords.filter(record => record.type === 'screen').map(record => ({ text: record.text, color: record.color, size: record.size, corner: record.corner, dx: record.dx || 0, dy: record.dy || 0, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) })),
       /* The figure's key for every colour scheme the report offers, with its text starter (FC4-9,
          FA4-8): the report shows the one for the scheme its own Colors select is on, interaction and
          distance lines included. */
@@ -18252,6 +18381,8 @@ html>body{padding:0}</style>
       residueThemes: JSON.stringify(residueThemeTables()),
       /* The viewer's own ramp, as source, so the report's spectrum is the viewer's to the colour. */
       spectrumRamp: spectrumRampColor.toString(),
+      /* The viewer's outlined-text halo (03), as source, so the report draws it as the page does. */
+      textHalo: reportTextHaloSource(),
       residueData: JSON.stringify(residueData ? (() => { const owner = entryById(residueData.entryId); return { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: owner ? owner.name : null, collection: owner ? owner.collection || '' : '', min: dataRange().min, max: dataRange().max, stops: dataScales[residueData.scale] || dataScales.viridis, rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) }; })() : null),
       heteroMode: JSON.stringify(root.querySelector('#gpv-hetero').value),
       title: (provenanceValues().title || 'Protein Model Report').replace(/[<>&]/g, ''),
@@ -18365,6 +18496,7 @@ const domainRecords=${data.domains};
 const residueDataset=${data.residueData};
 const residueThemes=${data.residueThemes};
 ${data.spectrumRamp}
+${data.textHalo}
 const initialHetero=${data.heteroMode};
 const el = id => document.getElementById(id);
 const directContexts = typeof OffscreenCanvas !== 'undefined' && !(window.chrome && /Chrom/.test(navigator.userAgent));
@@ -18405,6 +18537,18 @@ function mixHex(color, target, amount) {
 }
 function luminance(hex) { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 1; const [r, g, b] = [0, 2, 4].map(o => parseInt(m[1].slice(o, o + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
 function paperColor() { const bg = backgroundFor(el('background').value); return bg.alpha === 0 ? '#ffffff' : bg.color; }
+/* A label as the viewer draws it (2.55.0): the figure's Label style, or the label's own Box switch —
+   true boxed, false outlined (plain under Plain text). Boxed on a white card, plain the letters alone,
+   outlined the letters with a white halo (textHaloSpec, the viewer's own source). The halo is white
+   whatever the report's Background, as the boxed card is: the labels are drawn once per model and a
+   Background change does not redraw them, so a halo taken from it would go stale. */
+function addReportLabel(viewer, text, spec, box) {
+  const figure = ['boxed', 'outlined', 'plain'].includes(initial.labelStyle) ? initial.labelStyle : 'boxed';
+  const style = typeof box === 'boolean' ? (box ? 'boxed' : figure === 'plain' ? 'plain' : 'outlined') : figure;
+  if (style === 'boxed') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 1, showBackground: true });
+  if (style === 'plain') return viewer.addLabel(text, { ...spec, backgroundColor: '#fff', borderThickness: 0, showBackground: false });
+  return viewer.addLabel(text, textHaloSpec(text, { ...spec, backgroundColor: '#ffffff', borderThickness: 0, showBackground: false, halo: '#ffffff' }));
+}
 /* Silhouette outline and depth cueing as set in the viewer when the report was made. */
 function applyViewStyle(v) {
   if (!v || typeof v.setViewStyle !== 'function') return;
@@ -18506,17 +18650,17 @@ function show(pane, preserveView) {
   styleFocusSticks(m, s);
   styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
-  (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
+  (s.labels || []).forEach(l => addReportLabel(pane.viewer, l.text, { position: { x: l.x, y: l.y, z: l.z }, fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', fontSize: l.size || 12, inFront: true }, l.box));
   (s.shapes || []).forEach(sh => {
     if (sh.kind === 'arrow') pane.viewer.addArrow({ start: sh.start, end: sh.end, radius: sh.radius, radiusRatio: 2.2, mid: 0.72, color: sh.color });
     else if (sh.kind === 'cylinder') pane.viewer.addCylinder({ start: sh.start, end: sh.end, radius: sh.radius, color: sh.color, dashed: !!sh.dashed, fromCap: 1, toCap: 1 });
     else if (sh.kind === 'line') pane.viewer.addLine({ start: sh.start, end: sh.end, color: sh.color, dashed: !!sh.dashed, linewidth: sh.width || 2 });
     else if (sh.kind === 'sphere') pane.viewer.addSphere({ center: sh.center, radius: sh.radius, color: sh.color, alpha: sh.alpha === undefined ? 1 : sh.alpha });
-    else if (sh.kind === 'label') pane.viewer.addLabel(sh.text, { position: sh.position, backgroundColor: '#fff', fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    else if (sh.kind === 'label') addReportLabel(pane.viewer, sh.text, { position: sh.position, fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 }, sh.box);
   });
   if (panes.indexOf(pane) === 0) (initial.screenText || []).forEach(t => {
     const w = pane.stage.clientWidth || 800, h = pane.stage.clientHeight || 480, margin = 16, right = t.corner.endsWith('right'), bottom = t.corner.startsWith('bottom');
-    pane.viewer.addLabel(t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), backgroundColor: '#fff', fontColor: t.color, borderColor: t.color, borderThickness: 1, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    addReportLabel(pane.viewer, t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), fontColor: t.color, borderColor: t.color, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 }, t.box);
   });
   if (oldView) pane.viewer.setView(oldView); else pane.viewer.zoomTo();
   pane.viewer.render();
@@ -20078,6 +20222,22 @@ applyBackground();
     '#gpv-focus-seethrough'
   ];
 
+  /* Whether Label style was chosen by hand (2.55.0). Every control above is written whenever any one
+     changes, so every page before 2.55.0 stored "boxed" whether or not anyone had picked it; a stored
+     Boxed counts only when this flag says it was chosen, and a page that never chose opens on the new
+     default, Outlined text. A scene or session still opens in the style it was saved with (31). */
+  let labelStyleChosen = false;
+
+  /* Annotate → Ligands carries a second Label style beside Show distances; #gpv-label-style is the one
+     the page reads, saves and restores, and the second shows what it holds. Called wherever the style
+     is set without a change event (preferences, scenes) as well as on a change. */
+  function syncLabelStyleControls() {
+    const value = figureLabelStyle();
+    const mirror = root.querySelector('#gpv-focus-label-style');
+    if (mirror && mirror.value !== value) mirror.value = value;
+    refreshLabelEditorBox();
+  }
+
   function savePreferences() {
     /* A switch is remembered by its state, not by its value — a checkbox's value is "on" whether it
        is ticked or not. */
@@ -20088,7 +20248,8 @@ applyBackground();
       })),
       /* The card's Cα–Cα / closest-atoms choice (04c) lives in the same store; its select exists only
          once the card has opened, so it is carried by value rather than by selector. */
-      measureAtoms
+      measureAtoms,
+      labelStyleChosen
     });
   }
 
@@ -20100,6 +20261,10 @@ applyBackground();
       const value = stored[selector];
       if (control.type === 'checkbox') { if (typeof value === 'boolean') control.checked = value; return; }
       if (typeof value !== 'string') return;
+      if (selector === '#gpv-label-style') {
+        if (value === 'boxed' && stored.labelStyleChosen !== true) return;
+        labelStyleChosen = true;
+      }
       /* Only accept values the control actually offers, so a stale or hand-edited
          preference cannot put a control into an unhandled state. */
       if (control.tagName === 'SELECT') {
@@ -20111,6 +20276,7 @@ applyBackground();
     /* The palette switch is read through a flag, and depth cueing is the viewer's own setting. */
     safePaletteOn = root.querySelector('#gpv-safe-palette').checked;
     if (root.querySelector('#gpv-fog').checked) applyAppearance();
+    syncLabelStyleControls();
   }
 
   root.querySelector('#gpv-files').addEventListener('change', event => loadFiles([...event.target.files]));
@@ -20147,6 +20313,14 @@ applyBackground();
   root.querySelector('#gpv-help-open').addEventListener('click', openHelp);
   root.querySelector('#gpv-fullscreen').addEventListener('click', () => setFullscreen(!fullscreen));
   root.querySelector('#gpv-fetch-form').addEventListener('submit', event => { event.preventDefault(); fetchStructure(); });
+  /* Before the save below, so the choice is saved as a choice. */
+  root.querySelector('#gpv-label-style').addEventListener('change', () => { labelStyleChosen = true; syncLabelStyleControls(); });
+  root.querySelector('#gpv-focus-label-style').addEventListener('change', event => {
+    const style = root.querySelector('#gpv-label-style');
+    if (style.value === event.target.value) return;
+    style.value = event.target.value;
+    style.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   persistedControls.forEach(selector => {
     root.querySelector(selector).addEventListener('change', savePreferences);
   });
@@ -20193,6 +20367,11 @@ applyBackground();
   root.querySelector('#gpv-fog').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background-color').addEventListener('input', applyAppearance);
+  /* Labels are drawn in the paper's colours — a box's fill, outlined text's halo, the ink that reads on
+     either — so a new background draws them again, as a new Label style does; the colour well once it is
+     let go, not on every step of a drag. */
+  root.querySelector('#gpv-background').addEventListener('change', applyStyle);
+  root.querySelector('#gpv-background-color').addEventListener('change', applyStyle);
   root.querySelector('#gpv-view-mode').addEventListener('change', () => {
     stopCycle();
     applyStyle();

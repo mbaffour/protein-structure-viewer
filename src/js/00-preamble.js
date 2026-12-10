@@ -21,7 +21,8 @@
   function viewerOptions(extra = {}) {
     return { backgroundColor: '#ffffff', backgroundAlpha: 0, antialias: true, ...(directContexts ? { row: 0, col: 0, rows: 1, cols: 1 } : {}), ...extra };
   }
-  const viewer = $3Dmol.createViewer(root.querySelector('#gpv-stage'), viewerOptions());
+  /* withTextHalos (03): outlined text is drawn the same in every viewer the page makes. */
+  const viewer = withTextHalos($3Dmol.createViewer(root.querySelector('#gpv-stage'), viewerOptions()));
   const palette = ['#8b5cf6', '#06b6d4', '#f97316', '#22c55e', '#ec4899', '#eab308', '#3b82f6', '#ef4444'];
   /* Chain colours are assigned in sorted order the first time a chain is seen and
      never change afterwards, so chain A is the same blue in every model, every
@@ -92,7 +93,7 @@
   let busyDepth = 0;
   let restoreMotion = null;
   const listPageSize = 60;
-  const viewerVersion = '2.54.0';
+  const viewerVersion = '2.55.0';
   const preferenceKey = 'protein-structure-viewer:preferences';
   const themeKey = 'protein-structure-viewer:theme';
   const labelColors = getComputedStyle(root);

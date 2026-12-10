@@ -315,7 +315,9 @@ What follows from it:
 - If a close-up is still crowded, compare fewer positions in that panel or give the figure more panels.
   Twenty-two boxes of 8 pt text do not fit in a cell that holds six, and no automatic placement changes
   that.
-- **Label style** → **Plain text** drops the box and border, which buys back a surprising amount of room.
+- **Label style** → **Outlined text** (the default on a new page) or **Plain text** drops the box and border,
+  which buys back a surprising amount of room; Outlined keeps a thin edge in the paper colour so the text
+  still reads over the model.
 
 ### Making a paper's figures match
 

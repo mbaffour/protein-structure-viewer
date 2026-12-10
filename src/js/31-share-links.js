@@ -180,7 +180,11 @@
     if (['perspective', 'orthographic'].includes(settings.projection)) root.querySelector('#gpv-projection').value = settings.projection;
     if (['none', 'thin', 'bold'].includes(settings.outline)) root.querySelector('#gpv-outline').value = settings.outline;
     if (typeof settings.fog === 'boolean') root.querySelector('#gpv-fog').checked = settings.fog;
-    if (['boxed', 'plain'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
+    /* A scene opens in the label style it was saved in; one written before Label style existed, or
+       naming a style this page does not know, was drawn boxed, and opens boxed — not in the new
+       default (2.55.0). */
+    root.querySelector('#gpv-label-style').value = labelStyleNames.includes(settings.labelStyle) ? settings.labelStyle : 'boxed';
+    syncLabelStyleControls();
     setFigureLabels(settings.figureLabels);
     /* A scene, session or share link is untrusted input: keep only short chain ids and #rrggbb colours. */
     resetAllChainColors();
@@ -290,7 +294,7 @@
       const icode = sceneInsertionCode(label);
       const atom = entry.atoms.find(item => sameResidue(item, label.chain, label.resi, icode) && (item.atom === label.atom || item.atom === 'CA'));
       if (!atom) return null;
-      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
+      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), ...(typeof label.box === 'boolean' ? { box: label.box } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
     }).filter(Boolean);
     /* A compared position carries its insertion code as `icode`, the way the scene wrote it: without
        it 100A would be restored onto 100, a different residue in an antibody-numbered model. */
@@ -339,6 +343,8 @@
       /* What Focus added, so Clear focus takes it away after a reopen (2.54.0). */
       if (record.focus === true) made.focus = true;
       if (record.focusAdopted === true && made.interaction) made.focusAdopted = true;
+      /* Its own Box switch (2.55.0); without one it follows the scene's Label style. */
+      if (typeof record.box === 'boolean') made.box = record.box;
       return made;
     }).filter(Boolean);
     /* The focused residue, on the model of that name, or none. */
@@ -350,7 +356,7 @@
       const points = (record.points || []).map(scenePoint).filter(Boolean);
       if (type !== 'screen' && points.length < annotationTools[type].points) return null;
       const offset = record.offset && ['x', 'y', 'z'].every(axis => Number.isFinite(Number(record.offset[axis]))) ? { x: Number(record.offset.x), y: Number(record.offset.y), z: Number(record.offset.z) } : { x: 0, y: 0, z: 0 };
-      return { id: nextAnnotationId++, type, points, text: String(record.text || ''), color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', size: Math.min(3, Math.max(0.5, Number(record.size) || 1)), dashed: record.dashed === true, corner: screenCorners.includes(record.corner) ? record.corner : 'top-left', offset, distance: Number.isFinite(Number(record.distance)) ? Number(record.distance) : null, dx: Number(record.dx) || 0, dy: Number(record.dy) || 0 };
+      return { id: nextAnnotationId++, type, points, text: String(record.text || ''), color: /^#[0-9a-f]{6}$/i.test(record.color || '') ? record.color : '#f97316', size: Math.min(3, Math.max(0.5, Number(record.size) || 1)), dashed: record.dashed === true, corner: screenCorners.includes(record.corner) ? record.corner : 'top-left', offset, distance: Number.isFinite(Number(record.distance)) ? Number(record.distance) : null, dx: Number(record.dx) || 0, dy: Number(record.dy) || 0, ...(typeof record.box === 'boolean' ? { box: record.box } : {}) };
     }).filter(Boolean);
     domainRecords = (scene.domains || []).map(record => {
       const entry = byName.get(record.model) || (record.scope === 'all' ? structures[0] : null);
@@ -881,7 +887,7 @@
       /* No `upscale`: 3Dmol implements it through an OffscreenCanvas bitmap transfer that
          fails in Firefox and WebKit, leaving a blank export. The surface is already
          created at the requested output size, so nothing is lost. */
-      exportViewer = $3Dmol.createViewer(exportSurface, viewerOptions());
+      exportViewer = withTextHalos($3Dmol.createViewer(exportSurface, viewerOptions()));
     } else {
       exportViewer.removeAllModels();
       exportViewer.removeAllLabels();

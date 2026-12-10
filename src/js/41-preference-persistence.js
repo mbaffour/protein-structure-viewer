@@ -18,6 +18,22 @@
     '#gpv-focus-seethrough'
   ];
 
+  /* Whether Label style was chosen by hand (2.55.0). Every control above is written whenever any one
+     changes, so every page before 2.55.0 stored "boxed" whether or not anyone had picked it; a stored
+     Boxed counts only when this flag says it was chosen, and a page that never chose opens on the new
+     default, Outlined text. A scene or session still opens in the style it was saved with (31). */
+  let labelStyleChosen = false;
+
+  /* Annotate → Ligands carries a second Label style beside Show distances; #gpv-label-style is the one
+     the page reads, saves and restores, and the second shows what it holds. Called wherever the style
+     is set without a change event (preferences, scenes) as well as on a change. */
+  function syncLabelStyleControls() {
+    const value = figureLabelStyle();
+    const mirror = root.querySelector('#gpv-focus-label-style');
+    if (mirror && mirror.value !== value) mirror.value = value;
+    refreshLabelEditorBox();
+  }
+
   function savePreferences() {
     /* A switch is remembered by its state, not by its value — a checkbox's value is "on" whether it
        is ticked or not. */
@@ -28,7 +44,8 @@
       })),
       /* The card's Cα–Cα / closest-atoms choice (04c) lives in the same store; its select exists only
          once the card has opened, so it is carried by value rather than by selector. */
-      measureAtoms
+      measureAtoms,
+      labelStyleChosen
     });
   }
 
@@ -40,6 +57,10 @@
       const value = stored[selector];
       if (control.type === 'checkbox') { if (typeof value === 'boolean') control.checked = value; return; }
       if (typeof value !== 'string') return;
+      if (selector === '#gpv-label-style') {
+        if (value === 'boxed' && stored.labelStyleChosen !== true) return;
+        labelStyleChosen = true;
+      }
       /* Only accept values the control actually offers, so a stale or hand-edited
          preference cannot put a control into an unhandled state. */
       if (control.tagName === 'SELECT') {
@@ -51,6 +72,7 @@
     /* The palette switch is read through a flag, and depth cueing is the viewer's own setting. */
     safePaletteOn = root.querySelector('#gpv-safe-palette').checked;
     if (root.querySelector('#gpv-fog').checked) applyAppearance();
+    syncLabelStyleControls();
   }
 
   root.querySelector('#gpv-files').addEventListener('change', event => loadFiles([...event.target.files]));
@@ -87,6 +109,14 @@
   root.querySelector('#gpv-help-open').addEventListener('click', openHelp);
   root.querySelector('#gpv-fullscreen').addEventListener('click', () => setFullscreen(!fullscreen));
   root.querySelector('#gpv-fetch-form').addEventListener('submit', event => { event.preventDefault(); fetchStructure(); });
+  /* Before the save below, so the choice is saved as a choice. */
+  root.querySelector('#gpv-label-style').addEventListener('change', () => { labelStyleChosen = true; syncLabelStyleControls(); });
+  root.querySelector('#gpv-focus-label-style').addEventListener('change', event => {
+    const style = root.querySelector('#gpv-label-style');
+    if (style.value === event.target.value) return;
+    style.value = event.target.value;
+    style.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   persistedControls.forEach(selector => {
     root.querySelector(selector).addEventListener('change', savePreferences);
   });
@@ -133,6 +163,11 @@
   root.querySelector('#gpv-fog').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background-color').addEventListener('input', applyAppearance);
+  /* Labels are drawn in the paper's colours — a box's fill, outlined text's halo, the ink that reads on
+     either — so a new background draws them again, as a new Label style does; the colour well once it is
+     let go, not on every step of a drag. */
+  root.querySelector('#gpv-background').addEventListener('change', applyStyle);
+  root.querySelector('#gpv-background-color').addEventListener('change', applyStyle);
   root.querySelector('#gpv-view-mode').addEventListener('change', () => {
     stopCycle();
     applyStyle();

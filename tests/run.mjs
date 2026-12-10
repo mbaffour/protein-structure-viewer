@@ -62,6 +62,17 @@ const browser = await engine.launch({
   ...(engineName === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } : {})
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+/* 2.55.0 made Outlined text the label style of a page with no stored choice. The suite's own pages keep
+   Boxed, the style every step before it was written against, by storing Boxed as a choice before the
+   page first loads; the [l55] steps open pages without it (freshViewer's `outlinedDefault`) to check
+   the new default itself. */
+const keepBoxedLabels = target => target.addInitScript(() => {
+  try {
+    const key = 'protein-structure-viewer:preferences';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ '#gpv-label-style': 'boxed', labelStyleChosen: true }));
+  } catch (error) { /* a page without storage keeps the default */ }
+});
+await keepBoxedLabels(page);
 let currentStep = 'startup';
 const noteError = text => { consoleErrors.push(text); console.log('       ! [' + currentStep + '] ' + text.split('\n')[0]); };
 page.on('pageerror', error => noteError('PAGEERROR: ' + error.message));
@@ -408,7 +419,9 @@ const pdbAtom = (record, serial, name, resn, chain, resi, [x, y, z], element, ic
   record.padEnd(6) + String(serial).padStart(5) + ' ' + (name.length < 4 ? ' ' + name.padEnd(3) : name) + ' ' + resn.padStart(3) + ' ' + chain + String(resi).padStart(4) + icode + '   '
   + x.toFixed(3).padStart(8) + y.toFixed(3).padStart(8) + z.toFixed(3).padStart(8) + '  1.00' + b.toFixed(2).padStart(6) + '          ' + element.padStart(2);
 const freshViewer = async (files = [], pageOptions = {}) => {
-  const fresh = await browser.newPage({ viewport: { width: 1280, height: 1000 }, ...pageOptions });
+  const { outlinedDefault = false, ...options } = pageOptions;
+  const fresh = await browser.newPage({ viewport: { width: 1280, height: 1000 }, ...options });
+  if (!outlinedDefault) await keepBoxedLabels(fresh);
   fresh.on('pageerror', error => noteError('FRESH PAGEERROR: ' + error.message));
   fresh.on('console', message => { if (message.type() === 'error' && !/favicon|404/.test(message.text())) noteError('fresh page: ' + message.text()); });
   await fresh.goto(base + '/index.html?debug=1'); await fresh.waitForTimeout(2000);
@@ -2567,6 +2580,7 @@ await step('a tap on a touchscreen opens the label editor (the touch path)', asy
   /* A context of its own: touch has to be switched on when a context is made, and its storage keeps
      this page's autosave away from the session the suite checks later. */
   const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, hasTouch: true });
+  await keepBoxedLabels(context);
   try {
     const touch = await context.newPage();
     await touch.goto(base + '/index.html?debug=1'); await touch.waitForTimeout(2500);
@@ -8437,6 +8451,351 @@ await step('[c54 G] A 2.53.0 scene loads unchanged (its hydrogen bonds and salt 
 });
 await page.bringToFront();
 /* c54-block end */
+/* l55-block start */
+group('l55: text without a box that still reads — outlined labels (2.55.0)');
+/* ---- 2.55.0: Outlined text, a third label style — the letters with a halo in the paper colour — drawn
+   the same on screen (A), remembered as a choice (B), switched per label on the card (C), kept as the
+   style an older scene was saved in (D), in the PNG over a dark model (E), the SVG (F), the report and a
+   built figure (G), still dragged and separated (H); and the two screenshots of Focus (I). Every step
+   opens a page that has the new default, Outlined text (freshViewer's outlinedDefault).
+   PSV_ONLY='\[l55' runs them all. ---- */
+const l55Out = process.env.PSV_L55_OUT || work;
+const l55Page = (files, options = {}) => freshViewer(files, { outlinedDefault: true, ...options });
+const l55Steps = fresh => fresh.evaluate(() => window.__viewerDebug.rememberedSteps());
+const l55Goto = async (fresh, text) => { await fresh.click('[data-gpv-tab="annotate"]'); await fresh.fill('#gpv-goto', text); await fresh.press('#gpv-goto', 'Enter'); await fresh.waitForTimeout(700); };
+/* A residue label made the way the panel makes it: Go to, then Add or update with this text. */
+const l55Label = async (fresh, where, text) => {
+  await l55Goto(fresh, where);
+  if (await fresh.locator('#gpv-label-editor').isVisible()) { await fresh.click('#gpv-label-editor .gpv-label-editor-close'); await fresh.waitForTimeout(150); }
+  await fresh.fill('#gpv-label-text', text); await fresh.click('#gpv-add-label'); await fresh.waitForTimeout(400);
+};
+/* The last label of this text the main viewer drew: its spec as 3Dmol holds it, and its own canvas —
+   how many opaque pixels are in the halo colour, in the ink, and how many are left clear. */
+const l55Drawn = (fresh, text) => fresh.evaluate(text => {
+  const d = window.__viewerDebug;
+  const label = (d.viewer.labels || []).filter(item => item.text === text).pop();
+  if (!label) return null;
+  const spec = label.stylespec; const canvas = label.canvas;
+  const rgb = value => { const m = /^#([0-9a-f]{6})$/i.exec(String(value || '')); return m ? [0, 2, 4].map(o => parseInt(m[1].slice(o, o + 2), 16)) : null; };
+  const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  const count = colour => { if (!colour) return 0; let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && Math.abs(data[i] - colour[0]) + Math.abs(data[i + 1] - colour[1]) + Math.abs(data[i + 2] - colour[2]) < 60) n += 1; return n; };
+  let clear = 0; for (let i = 3; i < data.length; i += 4) if (data[i] < 10) clear += 1;
+  /* `boxed`: a card is drawn — the active label's ring is a box with no fill, and does not count. */
+  return { boxed: spec.showBackground !== false && Number(spec.backgroundOpacity) !== 0, showBackground: spec.showBackground, halo: spec.halo || null, image: spec.backgroundImage instanceof HTMLCanvasElement, fontColor: spec.fontColor, backgroundColor: spec.backgroundColor, border: spec.borderThickness, haloPixels: count(rgb(spec.halo)), paperPixels: count(rgb(spec.backgroundColor)), inkPixels: count(rgb(spec.fontColor)), clear, area: canvas.width * canvas.height };
+}, text);
+const l55Style = fresh => fresh.evaluate(() => ({ figure: document.querySelector('#gpv-label-style').value, focus: document.querySelector('#gpv-focus-label-style').value }));
+const l55Record = (fresh, text) => fresh.evaluate(text => { const label = window.__viewerDebug.labelRecords().find(item => item.text === text); return label ? JSON.parse(JSON.stringify(label)) : null; }, text);
+
+await step('[l55 A] a new page draws labels as outlined text: Label style reads Outlined in Annotate and beside Focus, the label has a halo in the paper colour under its letters and no box; a dark background gives a dark halo and light text; Plain text has no halo; the active label\'s ring still shows', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  try {
+    const style = await l55Style(fresh);
+    if (style.figure !== 'outlined' || style.focus !== 'outlined') throw new Error('a new page opens on ' + JSON.stringify(style));
+    await l55Label(fresh, 'A:60', 'Halo');
+    let drawn = await l55Drawn(fresh, 'Halo');
+    if (!drawn || drawn.showBackground !== false || !drawn.image || drawn.halo !== '#ffffff' || drawn.fontColor !== '#111827') throw new Error('outlined spec: ' + JSON.stringify(drawn));
+    /* Letters and their halo, and clear canvas around them — not a box. */
+    if (drawn.haloPixels < 20 || drawn.inkPixels < 10 || drawn.clear < drawn.area * 0.3) throw new Error('outlined pixels: ' + JSON.stringify(drawn));
+    const light = drawn;
+    await z4Set(fresh, '#gpv-background', 'dark'); await fresh.waitForTimeout(500);
+    drawn = await l55Drawn(fresh, 'Halo');
+    if (!drawn || drawn.halo !== '#101827' || drawn.fontColor !== '#f8fafc' || drawn.haloPixels < 20 || drawn.inkPixels < 10) throw new Error('on a dark background: ' + JSON.stringify(drawn));
+    await z4Set(fresh, '#gpv-background', 'white'); await fresh.waitForTimeout(300);
+    await z4Set(fresh, '#gpv-label-style', 'plain'); await fresh.waitForTimeout(400);
+    drawn = await l55Drawn(fresh, 'Halo');
+    if (!drawn || drawn.image || drawn.halo || drawn.showBackground !== false) throw new Error('plain text: ' + JSON.stringify(drawn));
+    if ((await l55Style(fresh)).focus !== 'plain') throw new Error('the Label style beside Focus did not follow');
+    await z4Set(fresh, '#gpv-label-style', 'boxed'); await fresh.waitForTimeout(400);
+    drawn = await l55Drawn(fresh, 'Halo');
+    if (!drawn || drawn.showBackground === false || drawn.image || drawn.paperPixels < drawn.area * 0.4) throw new Error('boxed: ' + JSON.stringify(drawn));
+    /* The active label's ring on outlined text: the halo is drawn inside a 2 px accent border. */
+    await z4Set(fresh, '#gpv-label-style', 'outlined'); await fresh.waitForTimeout(300);
+    await fresh.evaluate(() => { const row = [...document.querySelectorAll('#gpv-label-list .gpv-entry')].find(item => item.querySelector('input').value === 'Halo'); row.querySelector('button[aria-label^="Select this label"]').click(); });
+    await fresh.waitForTimeout(400);
+    drawn = await l55Drawn(fresh, 'Halo');
+    if (!drawn || drawn.border !== 2 || !drawn.image || drawn.haloPixels < 20) throw new Error('the active outlined label: ' + JSON.stringify(drawn));
+    console.log('       outlined: halo ' + light.haloPixels + ' px, ink ' + light.inkPixels + ' px of ' + light.area + ' · dark paper: halo #101827, text #f8fafc · plain: no halo · boxed: box · ring kept');
+  } finally { await fresh.close(); }
+});
+
+await step('[l55 B] the choice is remembered: Boxed chosen beside Focus is Annotate\'s Label style and comes back after a reload, as does Outlined; a Boxed stored before 2.55.0 without being chosen opens on Outlined; a stored Plain text stays plain', async () => {
+  const fresh = await l55Page([]);
+  try {
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.selectOption('#gpv-focus-label-style', 'boxed'); await fresh.waitForTimeout(300);
+    let style = await l55Style(fresh);
+    if (style.figure !== 'boxed' || style.focus !== 'boxed') throw new Error('Boxed beside Focus: ' + JSON.stringify(style));
+    const stored = await fresh.evaluate(() => JSON.parse(localStorage.getItem('protein-structure-viewer:preferences') || '{}'));
+    if (stored['#gpv-label-style'] !== 'boxed' || stored.labelStyleChosen !== true) throw new Error('stored: ' + JSON.stringify({ style: stored['#gpv-label-style'], chosen: stored.labelStyleChosen }));
+    await fresh.reload(); await fresh.waitForTimeout(2000);
+    style = await l55Style(fresh);
+    if (style.figure !== 'boxed' || style.focus !== 'boxed') throw new Error('after a reload: ' + JSON.stringify(style));
+    await fresh.click('[data-gpv-tab="annotate"]');
+    await fresh.selectOption('#gpv-label-style', 'outlined'); await fresh.waitForTimeout(300);
+    await fresh.reload(); await fresh.waitForTimeout(2000);
+    style = await l55Style(fresh);
+    if (style.figure !== 'outlined' || style.focus !== 'outlined') throw new Error('Outlined after a reload: ' + JSON.stringify(style));
+    /* What every page before 2.55.0 stored: all its controls, Boxed among them, with no flag. */
+    await fresh.evaluate(() => { const key = 'protein-structure-viewer:preferences'; const stored = JSON.parse(localStorage.getItem(key) || '{}'); stored['#gpv-label-style'] = 'boxed'; delete stored.labelStyleChosen; localStorage.setItem(key, JSON.stringify(stored)); });
+    await fresh.reload(); await fresh.waitForTimeout(2000);
+    style = await l55Style(fresh);
+    if (style.figure !== 'outlined') throw new Error('an unchosen Boxed from before 2.55.0 opened on ' + style.figure);
+    await fresh.evaluate(() => { const key = 'protein-structure-viewer:preferences'; const stored = JSON.parse(localStorage.getItem(key) || '{}'); stored['#gpv-label-style'] = 'plain'; delete stored.labelStyleChosen; localStorage.setItem(key, JSON.stringify(stored)); });
+    await fresh.reload(); await fresh.waitForTimeout(2000);
+    style = await l55Style(fresh);
+    if (style.figure !== 'plain' || style.focus !== 'plain') throw new Error('a stored Plain text opened on ' + JSON.stringify(style));
+    console.log('       Boxed and Outlined kept over a reload · an old unchosen Boxed opens Outlined · Plain kept');
+  } finally { await fresh.close(); }
+});
+
+await step('[l55 C] the card\'s Box switch: switched on before Label, the new label is boxed in the same undo step; off on its card it is outlined again, one step; Undo and Redo walk it; a scene keeps it and another page opens it so; a measurement\'s editor has the switch too', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')], { reducedMotion: 'reduce' });
+  let other = null;
+  try {
+    await l55Goto(fresh, 'A:60');
+    await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('l'); await fresh.waitForTimeout(500);
+    if (!(await fresh.locator('#gpv-label-editor').isVisible())) throw new Error('the card did not open');
+    if (await fresh.isChecked('#gpv-label-editor-box')) throw new Error('Box is on for a new label under Outlined text');
+    const steps = await l55Steps(fresh);
+    await fresh.check('#gpv-label-editor-box'); await fresh.waitForTimeout(200);
+    if (await l55Steps(fresh) !== steps) throw new Error('switching Box on a label not yet made took an undo step');
+    await fresh.fill('#gpv-label-editor-text', 'Boxed one'); await fresh.press('#gpv-label-editor-text', 'Enter'); await fresh.waitForTimeout(500);
+    if (await l55Steps(fresh) !== steps + 1) throw new Error('the boxed label took ' + (await l55Steps(fresh) - steps) + ' undo steps');
+    let record = await l55Record(fresh, 'Boxed one');
+    let drawn = await l55Drawn(fresh, 'Boxed one');
+    if (!record || record.box !== true || !drawn || !drawn.boxed || drawn.image) throw new Error('boxed by its switch: ' + JSON.stringify({ box: record && record.box, drawn }));
+    /* Its own card again: the switch shows the box, and off is outlined, one step. */
+    await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(200);
+    await l55Goto(fresh, 'A:60'); await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('l'); await fresh.waitForTimeout(500);
+    if (!(await fresh.isChecked('#gpv-label-editor-box'))) throw new Error('the card of a boxed label shows Box off');
+    await fresh.uncheck('#gpv-label-editor-box'); await fresh.waitForTimeout(400);
+    if (await l55Steps(fresh) !== steps + 2) throw new Error('Box off took ' + (await l55Steps(fresh) - steps - 1) + ' undo steps');
+    record = await l55Record(fresh, 'Boxed one'); drawn = await l55Drawn(fresh, 'Boxed one');
+    /* The label is the active one, ringed: a box with no fill around its halo. */
+    if (record.box !== false || !drawn.image || drawn.halo !== '#ffffff' || drawn.boxed) throw new Error('Box off: ' + JSON.stringify({ box: record.box, drawn }));
+    const status = await freshStatus(fresh);
+    if (!/^Label drawn as outlined text · Undo puts it back$/.test(status)) throw new Error('status: ' + status);
+    await p4Undo(fresh);
+    if ((await l55Record(fresh, 'Boxed one')).box !== true || (await l55Drawn(fresh, 'Boxed one')).image) throw new Error('Undo did not box it again');
+    await fresh.evaluate(() => document.querySelector('#gpv-redo').click()); await fresh.waitForTimeout(400);
+    if ((await l55Record(fresh, 'Boxed one')).box !== false) throw new Error('Redo did not take the box off');
+    await p4Undo(fresh);
+    /* A label made from the panel has no switch of its own and follows the figure's style. */
+    await l55Label(fresh, 'A:62', 'Follows');
+    if ((await l55Record(fresh, 'Follows')).box !== undefined) throw new Error('a label made from the panel has a switch of its own');
+    await z4Set(fresh, '#gpv-label-style', 'boxed'); await fresh.waitForTimeout(300);
+    if ((await l55Drawn(fresh, 'Follows')).showBackground === false) throw new Error('a label with no switch did not follow Boxed');
+    await z4Set(fresh, '#gpv-label-style', 'outlined'); await fresh.waitForTimeout(300);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
+    const saved = scene.labels.find(label => label.text === 'Boxed one'); const follows = scene.labels.find(label => label.text === 'Follows');
+    if (!saved || saved.box !== true || !follows || 'box' in follows || scene.settings.labelStyle !== 'outlined') throw new Error('scene: ' + JSON.stringify({ saved, follows, style: scene.settings.labelStyle }));
+    other = await l55Page([experimentalFile('1brs.cif')]);
+    await z4Set(other, '#gpv-label-style', 'plain');
+    /* The scene with a measurement added, to switch its Box from its own editor on the other page. */
+    const model = scene.labels[0].model;
+    await u54Scene(other, { ...scene, measurements: [{ type: 'distance', points: [{ model, chain: 'A', resi: 30, atom: 'CA' }, { model, chain: 'A', resi: 40, atom: 'CA' }] }] }); await other.waitForTimeout(1200);
+    if ((await l55Style(other)).figure !== 'outlined') throw new Error('the scene\'s Outlined did not open');
+    const reopened = await l55Record(other, 'Boxed one');
+    if (!reopened || reopened.box !== true || (await l55Drawn(other, 'Boxed one')).showBackground === false || !(await l55Drawn(other, 'Follows')).image) throw new Error('reopened: ' + JSON.stringify(reopened));
+    await other.click('[data-gpv-tab="annotate"]');
+    await other.click('#gpv-measurement-list .gpv-entry button[data-control="edit"]'); await other.waitForTimeout(400);
+    if (await other.isChecked('#gpv-label-editor-box')) throw new Error('the measurement\'s Box is on under Outlined text');
+    const before = await l55Steps(other);
+    await other.check('#gpv-label-editor-box'); await other.waitForTimeout(400);
+    const value = await other.evaluate(() => window.__viewerDebug.measurementLabelText(window.__viewerDebug.measurementRecords()[0]));
+    const measuredBox = await other.evaluate(() => window.__viewerDebug.measurementRecords()[0].box);
+    if (measuredBox !== true || await l55Steps(other) !== before + 1 || !(await l55Drawn(other, value)).boxed) throw new Error('a measurement\'s Box: ' + JSON.stringify({ box: measuredBox, steps: await l55Steps(other) - before, drawn: await l55Drawn(other, value) }));
+    if (!/^Measurement text boxed · Undo puts it back$/.test(await freshStatus(other))) throw new Error('status: ' + await freshStatus(other));
+    console.log('       Box on before Label: one step · off on its card: one step, outlined · Undo/Redo · scene and another page keep it · a measurement\'s editor switches it too');
+  } finally { if (other) await other.close(); await fresh.close(); }
+});
+
+await step('[l55 D] an older scene opens in the style it was saved in: labelStyle "boxed" opens boxed on a page whose default is Outlined, a scene from before Label style existed opens boxed, "plain" plain and "outlined" outlined — and Label style beside Focus follows each', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  try {
+    const model = await fresh.evaluate(() => window.__viewerDebug.entries()[0].name);
+    const scene = settings => ({ type: 'protein-viewer-scene', schemaVersion: 1, models: [{ name: model, visible: true }], settings, labels: [{ model, chain: 'A', resi: 60, atom: 'CA', text: 'Old label' }] });
+    const results = [];
+    for (const [settings, expected] of [[{ labelStyle: 'boxed' }, 'boxed'], [{}, 'boxed'], [{ labelStyle: 'plain' }, 'plain'], [{ labelStyle: 'outlined' }, 'outlined'], [{ labelStyle: 'shiny' }, 'boxed']]) {
+      await z4Set(fresh, '#gpv-label-style', 'outlined');
+      await u54Scene(fresh, scene(settings)); await fresh.waitForTimeout(1000);
+      const style = await l55Style(fresh); const drawn = await l55Drawn(fresh, 'Old label');
+      const looks = !drawn ? null : drawn.image ? 'outlined' : drawn.showBackground === false ? 'plain' : 'boxed';
+      if (style.figure !== expected || style.focus !== expected || looks !== expected) throw new Error(JSON.stringify(settings) + ' opened as ' + JSON.stringify({ style, looks }));
+      results.push((settings.labelStyle || 'none') + '→' + expected);
+    }
+    console.log('       ' + results.join(' · '));
+  } finally { await fresh.close(); }
+});
+
+/* The 85 mm PNG at the page's plan, decoded in the page: the RGBA of every pixel. */
+const l55Render = (fresh, size) => fresh.evaluate(async size => {
+  const d = window.__viewerDebug;
+  /* Overlays on (the default): the labels are drawn into the raster, as the PNG draws them. */
+  const uri = await d.renderPublicationImage(null, size);
+  d.releaseExportViewer();
+  const image = new Image(); image.src = uri; await image.decode();
+  const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+  const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+  return { width: canvas.width, height: canvas.height, pixels: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data) };
+}, size);
+
+await step('[l55 E] in the exported PNG an outlined label over a dark model is ringed in the paper colour: white pixels around the letters where the model is dark, fewer than a box makes, none for plain text', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  try {
+    /* A dark, solid model filling the frame: spheres in slate, framed on the labelled residue. */
+    await z4Set(fresh, '#gpv-style', 'sphere'); await fresh.waitForTimeout(400);
+    await fresh.evaluate(() => { const well = document.querySelector('#gpv-list input[type="color"]'); well.value = '#1e293b'; well.dispatchEvent(new Event('input', { bubbles: true })); });
+    await fresh.waitForTimeout(600);
+    await l55Label(fresh, 'A:60', 'Over the model');
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const label = d.labelRecords()[0]; d.viewer.zoomTo({ resi: label.resi, chain: label.chain }); d.viewer.zoom(0.35); d.viewer.render(); });
+    await fresh.waitForTimeout(400);
+    const size = { width: 480, height: 360 };
+    const counts = {};
+    let bare = null;
+    /* The same frame with the label taken out for the one render, to tell its pixels from the model's. */
+    await fresh.evaluate(() => { window.__l55Kept = window.__viewerDebug.labelRecords().splice(0); });
+    bare = await l55Render(fresh, size);
+    await fresh.evaluate(() => { window.__viewerDebug.labelRecords().push(...window.__l55Kept); });
+    for (const style of ['outlined', 'plain', 'boxed']) {
+      await z4Set(fresh, '#gpv-label-style', style); await fresh.waitForTimeout(300);
+      const shot = await l55Render(fresh, size);
+      if (shot.width !== bare.width || shot.height !== bare.height) throw new Error('renders differ in size');
+      let white = 0; let changed = 0;
+      for (let i = 0; i < shot.pixels.length; i += 4) {
+        const diff = Math.abs(shot.pixels[i] - bare.pixels[i]) + Math.abs(shot.pixels[i + 1] - bare.pixels[i + 1]) + Math.abs(shot.pixels[i + 2] - bare.pixels[i + 2]);
+        if (diff < 60) continue;
+        changed += 1;
+        /* Paper white where the bare frame was dark: the halo (or the box) over the model. */
+        if (shot.pixels[i] > 225 && shot.pixels[i + 1] > 225 && shot.pixels[i + 2] > 225 && bare.pixels[i] + bare.pixels[i + 1] + bare.pixels[i + 2] < 300) white += 1;
+      }
+      counts[style] = { white, changed };
+    }
+    if (counts.outlined.white < 40) throw new Error('the outlined label put ' + counts.outlined.white + ' paper pixels over the dark model: ' + JSON.stringify(counts));
+    if (counts.plain.white > 5) throw new Error('plain text drew ' + counts.plain.white + ' paper pixels: ' + JSON.stringify(counts));
+    if (!(counts.boxed.white > counts.outlined.white * 1.4)) throw new Error('a box covers no more of the model than the halo: ' + JSON.stringify(counts));
+    console.log('       paper pixels over the model: outlined ' + counts.outlined.white + ' · boxed ' + counts.boxed.white + ' · plain ' + counts.plain.white);
+  } finally { await fresh.close(); }
+});
+
+await step('[l55 F] the figure SVG writes outlined text as one text stroked in the paper colour under its fill (paint-order), with no box; a label boxed by its own switch keeps its box; on a dark background the stroke is dark and the text light', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  try {
+    await l55Label(fresh, 'A:60', 'Svg halo');
+    await l55Label(fresh, 'A:70', 'Svg box');
+    await fresh.evaluate(() => { const label = window.__viewerDebug.labelRecords().find(item => item.text === 'Svg box'); label.box = true; });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const read = svg => {
+      const group = text => (svg.match(new RegExp('<g>(<rect[^>]*/>)?<text[^>]*>' + text + '</text></g>')) || [])[0] || '';
+      return { halo: group('Svg halo'), box: group('Svg box') };
+    };
+    let svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    let parts = read(svg);
+    if (!/paint-order="stroke"/.test(parts.halo) || !/stroke="#ffffff"/.test(parts.halo) || !/fill="#111827"/.test(parts.halo) || /<rect/.test(parts.halo)) throw new Error('outlined in the SVG: ' + parts.halo);
+    const width = Number((parts.halo.match(/stroke-width="([\d.]+)"/) || [])[1]); const font = Number((parts.halo.match(/font-size="([\d.]+)"/) || [])[1]);
+    if (!(Math.abs(width - Math.max(2, font * 0.3)) < 0.02)) throw new Error('halo width ' + width + ' for ' + font + ' px text');
+    if (!/<rect/.test(parts.box) || /paint-order/.test(parts.box)) throw new Error('boxed by its switch: ' + parts.box);
+    await z4Set(fresh, '#gpv-background', 'dark'); await fresh.waitForTimeout(300);
+    svg = (await freshDownload(fresh, '#gpv-svg')).toString();
+    parts = read(svg);
+    if (!/stroke="#101827"/.test(parts.halo) || !/fill="#f8fafc"/.test(parts.halo)) throw new Error('on dark paper: ' + parts.halo);
+    console.log('       halo ' + width + ' px at ' + font + ' px text, paint-order stroke · box kept by its switch · dark paper: dark stroke, light text');
+  } finally { await fresh.close(); }
+});
+
+await step('[l55 G] the HTML report and a built figure draw outlined labels with their halo, and a label boxed by its own switch boxed', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  let report = null;
+  try {
+    await l55Label(fresh, 'A:60', 'Report halo');
+    await l55Label(fresh, 'A:70', 'Report box');
+    await fresh.evaluate(() => { const label = window.__viewerDebug.labelRecords().find(item => item.text === 'Report box'); label.box = true; });
+    await fresh.click('[data-gpv-tab="publish"]');
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'l55-report.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('L55 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/l55-report.html'); await report.waitForTimeout(2500);
+    const inReport = await report.evaluate(() => panes[0].viewer.labels.map(label => ({ text: label.text, halo: label.stylespec.halo || null, image: label.stylespec.backgroundImage instanceof HTMLCanvasElement, boxed: label.stylespec.showBackground !== false })));
+    const halo = inReport.find(label => label.text === 'Report halo'); const box = inReport.find(label => label.text === 'Report box');
+    if (!halo || !halo.image || halo.halo !== '#ffffff' || halo.boxed || !box || !box.boxed || box.image) throw new Error('report labels: ' + JSON.stringify(inReport));
+    /* A built figure: its panels are drawn by the export viewer, whose labels are captured as 3Dmol gets them. */
+    await fresh.fill('#gpv-view-name', 'One'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const proto = Object.getPrototypeOf(d.viewer); const original = proto.addLabel;
+      window.__l55Drawn = [];
+      proto.addLabel = function (text, spec, ...rest) { if (this !== d.viewer) window.__l55Drawn.push({ text: String(text), halo: spec && spec.halo || null, image: Boolean(spec && spec.backgroundImage instanceof HTMLCanvasElement), boxed: !spec || spec.showBackground !== false }); return original.call(this, text, spec, ...rest); };
+      window.__l55Restore = () => { proto.addLabel = original; };
+    });
+    try { await freshDownload(fresh, '#gpv-contact-sheet', 240000); } finally { await fresh.evaluate(() => window.__l55Restore()); }
+    const built = await fresh.evaluate(() => window.__l55Drawn);
+    const builtHalo = built.find(label => label.text === 'Report halo'); const builtBox = built.find(label => label.text === 'Report box');
+    if (!builtHalo || !builtHalo.image || builtHalo.boxed || !builtBox || !builtBox.boxed || builtBox.image) throw new Error('built figure labels: ' + JSON.stringify(built));
+    console.log('       report: halo #ffffff, the switched label boxed · built figure: ' + built.length + ' labels drawn by the export viewer, the same');
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
+
+await step('[l55 H] an outlined label is still dragged by the pointer and pushed clear by Separate labels', async () => {
+  const fresh = await l55Page([experimentalFile('1brs.cif')]);
+  try {
+    await l55Label(fresh, 'A:60', 'Drag outlined');
+    await fresh.evaluate(() => { const d = window.__viewerDebug; const label = d.labelRecords()[0]; d.viewer.zoomTo({ resi: label.resi, chain: label.chain }); d.viewer.zoom(0.5); d.viewer.render(); });
+    await fresh.waitForTimeout(300);
+    if (await fresh.locator('#gpv-label-editor').isVisible()) { await fresh.click('#gpv-label-editor .gpv-label-editor-close'); await fresh.waitForTimeout(200); }
+    if (!(await l55Drawn(fresh, 'Drag outlined')).image) throw new Error('the label is not outlined');
+    const read = () => fresh.evaluate(() => { const d = window.__viewerDebug; const label = d.labelRecords().find(item => item.text === 'Drag outlined'); const screen = d.viewer.modelToScreen(d.labelPosition(label)); return { x: screen.x - scrollX, y: screen.y - scrollY, offset: label.offset || null }; });
+    const before = await read();
+    let hint = '';
+    for (let attempt = 0; attempt < 8 && !/Drag to move/.test(hint); attempt++) {
+      await fresh.mouse.move(before.x + (attempt % 2), before.y); await fresh.waitForTimeout(300);
+      hint = (await fresh.locator('#gpv-hover').textContent()) || '';
+    }
+    if (!/Drag to move/.test(hint)) throw new Error('the pointer over an outlined label does not offer to move it: ' + hint);
+    await fresh.mouse.down(); await fresh.mouse.move(before.x + 60, before.y - 40, { steps: 10 }); await fresh.mouse.up(); await fresh.waitForTimeout(400);
+    const after = await read();
+    if (!after.offset || Math.abs(after.x - before.x - 60) > 14 || Math.abs(after.y - before.y + 40) > 14) throw new Error('dragged ' + (after.x - before.x).toFixed(0) + ', ' + (after.y - before.y).toFixed(0) + ' for 60, -40');
+    /* Two labels on neighbouring residues, piled, then Separate labels. */
+    await l55Label(fresh, 'A:61', 'Pile one'); await l55Label(fresh, 'A:62', 'Pile two');
+    /* Piled for certain: the first is placed by hand onto the second's residue, so it keeps its place and
+       the second, on its residue, is the one Separate labels moves. */
+    await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const [one, two] = d.labelRecords().filter(label => label.text.startsWith('Pile'));
+      const a = d.labelPosition({ ...one, offset: null }); const b = d.labelPosition({ ...two, offset: null });
+      one.offset = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }; delete one.autoPlaced; two.offset = null; delete two.autoPlaced;
+    });
+    const overlap = () => fresh.evaluate(() => {
+      const d = window.__viewerDebug; const [a, b] = d.labelRecords().filter(label => label.text.startsWith('Pile')).map(label => d.labelScreenBox(label));
+      const wide = Math.min(a.x + a.halfWidth, b.x + b.halfWidth) - Math.max(a.x - a.halfWidth, b.x - b.halfWidth);
+      const tall = Math.min(a.y + a.halfHeight, b.y + b.halfHeight) - Math.max(a.y - a.halfHeight, b.y - b.halfHeight);
+      return wide > 0 && tall > 0 ? wide * tall : 0;
+    });
+    const piled = await overlap();
+    await fresh.click('#gpv-labels-separate'); await fresh.waitForTimeout(400);
+    const now = await overlap();
+    if (!(piled > 0)) throw new Error('the two labels were not piled to begin with');
+    if (now >= piled) throw new Error('Separate labels left the outlined labels covering ' + now.toFixed(0) + ' px² of each other (was ' + piled.toFixed(0) + ')');
+    console.log('       dragged ' + (after.x - before.x).toFixed(0) + ', ' + (after.y - before.y).toFixed(0) + ' px · overlap ' + piled.toFixed(0) + ' → ' + now.toFixed(0) + ' px²');
+  } finally { await fresh.close(); }
+});
+
+await step('[l55 I] screenshots: Focus on the AURKA ATP site and on the Mpro ligand, its labels outlined (255-labels-focus-ATP.png, 255-labels-mpro.png)', async () => {
+  for (const [files, name] of [[u54Aurka, '255-labels-focus-ATP.png'], [[u54Mpro], '255-labels-mpro.png']]) {
+    const fresh = await l55Page(files, { reducedMotion: 'reduce' });
+    try {
+      await fresh.click('[data-gpv-tab="annotate"]');
+      await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(1200);
+      const labels = await fresh.evaluate(() => window.__viewerDebug.labelRecords().filter(label => label.focus).map(label => label.text));
+      if (!labels.length) throw new Error('Focus made no labels: ' + await freshStatus(fresh));
+      const outlined = await fresh.evaluate(texts => texts.every(text => { const label = window.__viewerDebug.viewer.labels.filter(item => item.text === text).pop(); return label && label.stylespec.backgroundImage instanceof HTMLCanvasElement; }), labels);
+      if (!outlined) throw new Error('Focus labels are not outlined');
+      await fresh.locator('#gpv-stage').screenshot({ path: join(l55Out, name) });
+      console.log('       ' + name + ' · ' + labels.join(', '));
+    } finally { await fresh.close(); }
+  }
+});
+await page.bringToFront();
+/* l55-block end */
 
 group('confidence');
 await tab('confidence');

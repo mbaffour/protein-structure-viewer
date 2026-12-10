@@ -565,7 +565,8 @@
 
   function residueMarkerStyle(atom) {
     return {
-      ...labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { size: 10 }),
+      /* Always on its paper, whatever the figure's label style: it is the card talking, not a label. */
+      ...labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { size: 10, style: 'boxed' }),
       borderColor: themeColor('--primary', '#339cff'), borderOpacity: 1, borderThickness: 1,
       showBackground: true, backgroundOpacity: 0.7
     };

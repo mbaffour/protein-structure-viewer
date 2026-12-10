@@ -921,11 +921,89 @@
     updateStatus(index >= 0 ? 'Residue label updated' : 'Residue label added');
   }
 
+  /* How text is drawn on the figure (2.55.0): Boxed, on a patch of paper with a border; Outlined text,
+     the letters alone with a thin halo in the paper colour, so they read over cartoon, sticks and
+     surface without hiding them; or Plain text, the letters alone. Annotate → Label style is the
+     figure's choice. A label, measurement or annotation may carry its own `box` (the card's Box
+     switch): true draws it boxed whatever the figure's style; false draws it without a box —
+     outlined, or plain when the figure's style is plain. Without `box` it follows the figure. */
+  const labelStyleNames = ['boxed', 'outlined', 'plain'];
+  function figureLabelStyle() {
+    const value = root.querySelector('#gpv-label-style').value;
+    return labelStyleNames.includes(value) ? value : 'boxed';
+  }
+  function recordLabelStyle(box) {
+    const figure = figureLabelStyle();
+    if (typeof box !== 'boolean') return figure;
+    return box ? 'boxed' : figure === 'plain' ? 'plain' : 'outlined';
+  }
+
+  /* The halo's width, the whole stroke (half of it shows outside the letters): three tenths of the
+     text size, never under 2 px, so it scales with the text as an export's text scales. The SVG
+     (34) and the report (35) stroke by the same rule. Closure-free: the report carries it as source. */
+  function textHaloWidth(fontSize) {
+    return Math.max(2, Number(fontSize) * 0.3);
+  }
+
+  /* A label spec with a `halo` colour, made into one 3Dmol can draw. 3Dmol draws each label onto a
+     canvas of its own and has no way to stroke text, but it draws a background image under the text
+     before filling it. So the halo is drawn here — the text stroked in the paper colour, in the font,
+     size and place 3Dmol then fills it at (its 2.4.2 Label.setContext: the font string with two
+     spaces, the text at padding + border from the left and fontSize + padding + border from the top,
+     the canvas the text's width plus 2.5 borders and 2 paddings by 1.25 sizes plus 2 of each) — and
+     handed over as that image, a canvas so it is drawn at once. 3Dmol widens its canvas to the image's
+     whole pixels, so the image is drawn unscaled and every stroke sits under its own letter. The
+     padding grows with the halo so a large export's halo is not clipped at the edge. Every viewer's
+     addLabel passes through here (withTextHalos); a spec without `halo` is returned as it came.
+     Closure-free: the HTML report carries it as source (35). */
+  function textHaloSpec(text, spec) {
+    if (!spec || !spec.halo || typeof document === 'undefined') return spec;
+    const size = parseInt(spec.fontSize, 10) || 18;
+    const width = textHaloWidth(size);
+    const padding = Math.max(Number(spec.padding) || 4, Math.ceil(width / 2) + 1);
+    const boxed = !(spec.showBackground === false || spec.showBackground === 'false' || spec.showBackground === '0');
+    const border = boxed ? Number(spec.borderThickness) || 0 : 0;
+    const font = (spec.bold ? 'bold ' : '') + size + 'px  ' + (spec.font || 'sans-serif');
+    const canvas = document.createElement('canvas');
+    let context = canvas.getContext('2d');
+    if (!context) return spec;
+    context.font = font;
+    const words = String(text);
+    const textWidth = context.measureText(words).width;
+    canvas.width = Math.ceil(textWidth + 2.5 * border + 2 * padding);
+    canvas.height = Math.ceil(1.25 * size + 2 * border + 2 * padding);
+    /* Resizing a canvas resets its drawing state, the font with it. */
+    context = canvas.getContext('2d');
+    context.font = font; context.lineJoin = 'round'; context.lineWidth = width; context.strokeStyle = spec.halo;
+    context.strokeText(words, border + padding, size + border + padding, textWidth);
+    return { ...spec, padding, backgroundImage: canvas };
+  }
+
+  /* Every viewer the page makes — the stage, the comparison panels, the export viewer — draws its
+     labels through textHaloSpec, so outlined text is drawn the same wherever a label is added from.
+     The library's own addLabel is looked up on each call, not kept, so anything that later stands in
+     for it on the prototype is still the one called. */
+  function withTextHalos(target) {
+    target.addLabel = function (text, spec, ...rest) { return Object.getPrototypeOf(this).addLabel.call(this, text, textHaloSpec(text, spec), ...rest); };
+    return target;
+  }
+
   function labelStyle(position, options = {}) {
     const color = /^#[0-9a-f]{6}$/i.test(options.color || '') ? options.color : null;
-    const plain = root.querySelector('#gpv-label-style').value === 'plain';
+    const kind = labelStyleNames.includes(options.style) ? options.style : recordLabelStyle(options.box);
+    const plain = kind === 'plain';
     const background = backgroundSpec();
     const onDark = background.alpha > 0 && hexLuminance(background.color) < 0.45;
+    if (kind === 'outlined') {
+      /* The halo is the figure's paper — white when the background is transparent — and the text the
+         ink that reads on it, whichever interface theme is on: a figure is the same in either. */
+      const halo = background.color;
+      const ink = hexLuminance(halo) < 0.45 ? '#f8fafc' : '#111827';
+      return {
+        position, backgroundColor: halo, fontColor: color || ink, borderColor: color || halo, borderThickness: 0,
+        fontSize: Math.round((options.size || 12) * (options.scale || 1)), font: figureFont(), inFront: true, showBackground: false, halo
+      };
+    }
     /* A boxed label is a patch of the figure's paper with text on it. Once a background colour is
        chosen the box takes that colour, which is what the SVG export has always drawn; only with a
        transparent background does it fall back to the interface's own card colour. */
@@ -1052,7 +1130,7 @@
         const radius = exportStrokeRadius(target, midpoint(anchor, position), Math.max(1, scale));
         if (radius) target.addCylinder({ ...leader, radius, fromCap: 1, toCap: 1 }); else target.addLine({ ...leader, linewidth: Math.max(1, Math.round(scale)) });
       }
-      const style = labelStyle(position, { color: label.color, size: label.size, scale });
+      const style = labelStyle(position, { color: label.color, size: label.size, scale, box: label.box });
       target.addLabel(label.text, label === active ? activeLabelStyle(style) : style);
     });
     /* The selected residue's marker is the screen's alone, like the ring above. */
@@ -1417,7 +1495,7 @@
       const words = measurementLabelText(record); if (!words) return;
       const position = (placement && placement.get(record)) || shiftBy(anchor, record.offset);
       if (leaderLength(anchor, position) > leaderMinimum && !stroke(anchor, position, Math.max(1, scale), false)) target.addLine({ start: anchor, end: position, color, linewidth: Math.max(1, Math.round(scale)) });
-      const style = labelStyle(position, { color: measurementColor(record), scale });
+      const style = labelStyle(position, { color: measurementColor(record), scale, box: record.box });
       target.addLabel(words, record === active ? activeLabelStyle(style) : style);
     });
   }
