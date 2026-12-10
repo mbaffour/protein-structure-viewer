@@ -163,6 +163,11 @@
   root.querySelector('#gpv-fog').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background').addEventListener('change', applyAppearance);
   root.querySelector('#gpv-background-color').addEventListener('input', applyAppearance);
+  /* Labels are drawn in the paper's colours — a box's fill, outlined text's halo, the ink that reads on
+     either — so a new background draws them again, as a new Label style does; the colour well once it is
+     let go, not on every step of a drag. */
+  root.querySelector('#gpv-background').addEventListener('change', applyStyle);
+  root.querySelector('#gpv-background-color').addEventListener('change', applyStyle);
   root.querySelector('#gpv-view-mode').addEventListener('change', () => {
     stopCycle();
     applyStyle();

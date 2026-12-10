@@ -8474,7 +8474,8 @@ const l55Drawn = (fresh, text) => fresh.evaluate(text => {
   const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
   const count = colour => { if (!colour) return 0; let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && Math.abs(data[i] - colour[0]) + Math.abs(data[i + 1] - colour[1]) + Math.abs(data[i + 2] - colour[2]) < 60) n += 1; return n; };
   let clear = 0; for (let i = 3; i < data.length; i += 4) if (data[i] < 10) clear += 1;
-  return { showBackground: spec.showBackground, halo: spec.halo || null, image: spec.backgroundImage instanceof HTMLCanvasElement, fontColor: spec.fontColor, backgroundColor: spec.backgroundColor, border: spec.borderThickness, haloPixels: count(rgb(spec.halo)), paperPixels: count(rgb(spec.backgroundColor)), inkPixels: count(rgb(spec.fontColor)), clear, area: canvas.width * canvas.height };
+  /* `boxed`: a card is drawn — the active label's ring is a box with no fill, and does not count. */
+  return { boxed: spec.showBackground !== false && Number(spec.backgroundOpacity) !== 0, showBackground: spec.showBackground, halo: spec.halo || null, image: spec.backgroundImage instanceof HTMLCanvasElement, fontColor: spec.fontColor, backgroundColor: spec.backgroundColor, border: spec.borderThickness, haloPixels: count(rgb(spec.halo)), paperPixels: count(rgb(spec.backgroundColor)), inkPixels: count(rgb(spec.fontColor)), clear, area: canvas.width * canvas.height };
 }, text);
 const l55Style = fresh => fresh.evaluate(() => ({ figure: document.querySelector('#gpv-label-style').value, focus: document.querySelector('#gpv-focus-label-style').value }));
 const l55Record = (fresh, text) => fresh.evaluate(text => { const label = window.__viewerDebug.labelRecords().find(item => item.text === text); return label ? JSON.parse(JSON.stringify(label)) : null; }, text);
@@ -8556,7 +8557,7 @@ await step('[l55 C] the card\'s Box switch: switched on before Label, the new la
     if (await l55Steps(fresh) !== steps + 1) throw new Error('the boxed label took ' + (await l55Steps(fresh) - steps) + ' undo steps');
     let record = await l55Record(fresh, 'Boxed one');
     let drawn = await l55Drawn(fresh, 'Boxed one');
-    if (!record || record.box !== true || !drawn || drawn.showBackground === false || drawn.image) throw new Error('boxed by its switch: ' + JSON.stringify({ box: record && record.box, drawn }));
+    if (!record || record.box !== true || !drawn || !drawn.boxed || drawn.image) throw new Error('boxed by its switch: ' + JSON.stringify({ box: record && record.box, drawn }));
     /* Its own card again: the switch shows the box, and off is outlined, one step. */
     await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(200);
     await l55Goto(fresh, 'A:60'); await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('l'); await fresh.waitForTimeout(500);
@@ -8564,7 +8565,8 @@ await step('[l55 C] the card\'s Box switch: switched on before Label, the new la
     await fresh.uncheck('#gpv-label-editor-box'); await fresh.waitForTimeout(400);
     if (await l55Steps(fresh) !== steps + 2) throw new Error('Box off took ' + (await l55Steps(fresh) - steps - 1) + ' undo steps');
     record = await l55Record(fresh, 'Boxed one'); drawn = await l55Drawn(fresh, 'Boxed one');
-    if (record.box !== false || !drawn.image || drawn.showBackground !== false) throw new Error('Box off: ' + JSON.stringify({ box: record.box, drawn }));
+    /* The label is the active one, ringed: a box with no fill around its halo. */
+    if (record.box !== false || !drawn.image || drawn.halo !== '#ffffff' || drawn.boxed) throw new Error('Box off: ' + JSON.stringify({ box: record.box, drawn }));
     const status = await freshStatus(fresh);
     if (!/^Label drawn as outlined text · Undo puts it back$/.test(status)) throw new Error('status: ' + status);
     await p4Undo(fresh);
@@ -8597,7 +8599,7 @@ await step('[l55 C] the card\'s Box switch: switched on before Label, the new la
     await other.check('#gpv-label-editor-box'); await other.waitForTimeout(400);
     const value = await other.evaluate(() => window.__viewerDebug.measurementLabelText(window.__viewerDebug.measurementRecords()[0]));
     const measuredBox = await other.evaluate(() => window.__viewerDebug.measurementRecords()[0].box);
-    if (measuredBox !== true || await l55Steps(other) !== before + 1 || (await l55Drawn(other, value)).showBackground === false) throw new Error('a measurement\'s Box: ' + JSON.stringify({ box: measuredBox, steps: await l55Steps(other) - before, drawn: await l55Drawn(other, value) }));
+    if (measuredBox !== true || await l55Steps(other) !== before + 1 || !(await l55Drawn(other, value)).boxed) throw new Error('a measurement\'s Box: ' + JSON.stringify({ box: measuredBox, steps: await l55Steps(other) - before, drawn: await l55Drawn(other, value) }));
     if (!/^Measurement text boxed · Undo puts it back$/.test(await freshStatus(other))) throw new Error('status: ' + await freshStatus(other));
     console.log('       Box on before Label: one step · off on its card: one step, outlined · Undo/Redo · scene and another page keep it · a measurement\'s editor switches it too');
   } finally { if (other) await other.close(); await fresh.close(); }
@@ -8624,7 +8626,8 @@ await step('[l55 D] an older scene opens in the style it was saved in: labelStyl
 /* The 85 mm PNG at the page's plan, decoded in the page: the RGBA of every pixel. */
 const l55Render = (fresh, size) => fresh.evaluate(async size => {
   const d = window.__viewerDebug;
-  const uri = await d.renderPublicationImage(null, size, false);
+  /* Overlays on (the default): the labels are drawn into the raster, as the PNG draws them. */
+  const uri = await d.renderPublicationImage(null, size);
   d.releaseExportViewer();
   const image = new Image(); image.src = uri; await image.decode();
   const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;

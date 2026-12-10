@@ -38,6 +38,13 @@ All notable changes to this project are recorded here.
 - The residue marker and the contacts-row hover label stay on their card whatever the label style: they
   are the card talking, not labels.
 
+### Fixed
+
+- **A new background redraws the labels.** Labels take the paper's colours — a box's fill, outlined
+  text's halo, the ink that reads on either — but changing Background (or letting go of its colour
+  well) only recoloured the view, so on screen a box kept the old paper until something else redrew
+  it. The exports were always right, since they draw their labels afresh.
+
 ## 2.54.0
 
 ### Added
