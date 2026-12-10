@@ -8479,7 +8479,7 @@ const d55AurkaFigure = async fresh => {
   const box = await d55Draw(fresh, 'box', { x: atp.left - 14, y: atp.top - 14 }, { x: atp.right + 14, y: atp.bottom + 14 });
   await fresh.keyboard.press('Escape');
   await d55Tool(fresh, 'select'); await d55Well(fresh, '#111827');
-  await d55Tool(fresh, 'text'); await fresh.mouse.click(mg.x + 110, mg.y - 108); await fresh.waitForTimeout(200);
+  await d55Tool(fresh, 'text'); await fresh.mouse.click(mg.x + 125, mg.y - 114); await fresh.waitForTimeout(200);
   await fresh.keyboard.type('Mg²⁺ bridge'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(250);
   await fresh.keyboard.press('Escape');
   return { mg, atp, arrow, box, text: (await d55Shapes(fresh)).slice(-1)[0] };
@@ -8592,7 +8592,7 @@ await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and
     /* Backspace typed in a text field is the field's, not the selected shape's. */
     await fresh.click('[data-gpv-tab="models"]'); await fresh.fill('#gpv-fetch-id', '1abc'); await fresh.locator('#gpv-fetch-id').press('Backspace'); await fresh.waitForTimeout(100);
     if ((await d55Shapes(fresh)).length !== 1 || await fresh.inputValue('#gpv-fetch-id') !== '1ab') throw new Error('Backspace in a text field reached the shape');
-    await fresh.locator('#gpv-draw-dashed').focus();
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.locator('#gpv-draw-dashed').focus();
     /* Delete, then Undo brings it back and Redo removes it again. */
     await fresh.keyboard.press('Delete'); await fresh.waitForTimeout(150);
     if ((await d55Shapes(fresh)).length) throw new Error('Delete left the box');
@@ -8677,7 +8677,7 @@ await step('[d55 E] The figure SVG draws the shapes as vector paths with their c
        both as fractions of the page / the figure; and drawn once, not once per render pass. */
     const cm = pdf.match(/q\n([\d.]+) 0 0 (-[\d.]+) 0 ([\d.]+) cm\n/);
     const page = pdf.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
-    const from = pdf.slice(cm.index).match(/(-?[\d.]+) (-?[\d.]+) m\n/);
+    const from = pdf.slice(cm.index).match(/(-?[\d.]+) (-?[\d.]+) m /);
     const svgSize = svg.match(/<svg[^>]*width="([\d.]+)[^"]*" height="([\d.]+)/);
     const svgFrom = group.match(/<path d="M(-?[\d.]+) (-?[\d.]+)/);
     const pdfAt = { x: Number(from[1]) * Number(cm[1]) / Number(page[1]), y: 1 - (Number(cm[3]) + Number(from[2]) * Number(cm[2])) / Number(page[2]) };
@@ -8897,7 +8897,7 @@ await step('[d55 K] The multi-view\'s other panels draw the shapes too, read-onl
     await fresh.waitForTimeout(300);
     const panel = await fresh.evaluate(() => { const svg = document.querySelector('#gpv-stage-compare svg.gpv-draw-panel'); return svg ? { rects: svg.querySelectorAll('rect').length, heads: svg.querySelectorAll('polygon').length, events: getComputedStyle(svg).pointerEvents } : null; });
     if (!panel || panel.rects !== 1 || panel.heads !== 0 || panel.events !== 'none') throw new Error('panel 2 draws ' + JSON.stringify(panel));
-    const main = await fresh.evaluate(id => document.querySelectorAll('#gpv-draw-layer [data-draw-id] polygon').length, shape.id);
+    const main = await fresh.evaluate(id => document.querySelectorAll('#gpv-draw-layer [data-draw-id] polygon:not(.gpv-draw-hit)').length, shape.id);
     if (main !== 1) throw new Error('the first panel draws ' + main + ' arrowheads');
     /* Leaving the multi-view takes the panel's drawing away with it. */
     await fresh.uncheck('#gpv-side-by-side'); await fresh.waitForTimeout(600);
