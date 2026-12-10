@@ -189,6 +189,7 @@
     });
     if (['bottom-left', 'bottom-right', 'top-left', 'top-right', 'left', 'right'].includes(settings.legendPosition)) root.querySelector('#gpv-legend-position').value = settings.legendPosition;
     root.querySelector('#gpv-legend-regions-only').checked = settings.legendRegionsOnly === true;
+    root.querySelector('#gpv-legend-include-regions').checked = settings.legendIncludeRegions !== false;
     if (typeof settings.chainsByPosition === 'boolean') root.querySelector('#gpv-chain-position').checked = settings.chainsByPosition;
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
@@ -1072,7 +1073,8 @@
   function legendItems(kind = 'figure') {
     const regionsOnly = kind !== 'screen' && root.querySelector('#gpv-legend-regions-only')?.checked;
     const annotatedMode = root.querySelector('#gpv-color-mode').value === 'annotated';
-    const scheme = !regionsOnly || annotatedMode ? defaultLegendItems(kind) : null;
+    const omitRegions = kind !== 'screen' && annotatedMode && root.querySelector('#gpv-legend-include-regions')?.checked === false;
+    const scheme = (!regionsOnly || annotatedMode) && !omitRegions ? defaultLegendItems(kind) : null;
     const plain = regionsOnly ? [] : measurementLegendItems(kind);
     const lines = regionsOnly ? [] : [...polarLegendItems(kind), ...plain];
     const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint', regionsOnly)], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight', regionsOnly)]].filter(([, , entries]) => entries.length);
@@ -1332,9 +1334,9 @@
     if (mode === 'annotated') {
       const groups = annotatedDomainLegendGroups(kind);
       if (!groups.length) return kind === 'screen'
-        ? { title: 'Domains', items: [['#9ca3af', 'none shown', 'No named domains are visible — Annotate → Domains']] }
+        ? { title: 'Regions', items: [['#9ca3af', 'none shown', 'No named regions are visible — Annotate → Domains']] }
         : null;
-      return { title: 'Domains', ...legendNamesOrCount(groups, group => [
+      return { title: 'Regions', ...legendNamesOrCount(groups, group => [
         group.color, clipText(group.name, 40), group.name + ' · ' + annotatedDomainLegendWhere(group), undefined, undefined, group.name
       ]) };
     }
@@ -1679,7 +1681,25 @@
     text.className = 'form-check-label';
     text.textContent = 'Named regions only';
     control.append(input, text);
-    legendSwitch.closest('label').after(control);
+    const includeControl = document.createElement('label');
+    includeControl.className = 'form-check form-switch';
+    includeControl.title = 'Include custom region swatches in exported legends. Turning this off keeps all region colours and labels on the structure.';
+    const include = document.createElement('input');
+    include.type = 'checkbox';
+    include.id = 'gpv-legend-include-regions';
+    include.className = 'form-check-input';
+    include.checked = true;
+    const includeText = document.createElement('span');
+    includeText.className = 'form-check-label';
+    includeText.textContent = 'Include region swatches';
+    includeControl.append(include, includeText);
+    legendSwitch.closest('label').after(control, includeControl);
+    include.addEventListener('change', () => {
+      renderFigureLabels();
+      renderLegendKey();
+      renderPublicationChecks();
+      updateStatus(include.checked ? 'Region swatches included in exported legends' : 'Region swatches hidden from exported legends; labels and colours unchanged');
+    });
     input.addEventListener('change', () => {
       renderFigureLabels();
       renderLegendKey();

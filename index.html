@@ -963,6 +963,7 @@ html>body{padding:0}</style>
       <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Plain text has no box or outline; outlined text adds a thin edge without a box. Applies to labels, callouts and values, including exports."><option value="boxed">Boxed</option><option value="outline">Outlined text</option><option value="plain">Plain text</option></select></label>
       <button class="btn btn-ghost" type="button" id="gpv-labels-separate" disabled data-tooltip="Push apart any labels and measurement text whose boxes overlap at the current framing — one label per model at the same site lands in a pile — stacking them down the screen with a leader line back to each residue or measurement. Text you have dragged yourself is left where you put it">Separate labels</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-labels">Clear labels</button>
+      <span class="text-muted text-small">Drag label text to move it. Tap or click to edit.</span>
     </div>
     <div class="viz-controls" id="gpv-selected-residue-colour" role="group" aria-label="Selected residue colour">
       <label class="form-label">Selected residue colour<input class="form-control form-control-color" id="gpv-picked-residue-colour" type="color" value="#f97316" disabled></label>
@@ -6087,11 +6088,11 @@ html>body{padding:0}</style>
   }
 
   /* ---- Dragging a label ----
-     Every piece of text in the view can be picked up with the mouse: residue labels and the text
+     Every piece of text in the view can be picked up with a mouse or finger: residue labels and the text
      of callouts, measurements and corner titles. The drag is stored where that kind of text keeps
      its position — a model-space offset for anything attached to the structure, screen pixels for
-     a corner title — so the figure survives a camera move. Touch is left alone: on a touchscreen a
-     drag rotates the model. */
+     a corner title — so the figure survives a camera move. On a touchscreen a drag away from
+     a label still rotates the model. */
   const labelMeasure = document.createElement('canvas').getContext('2d');
   /* Where a piece of text attached to the structure is drawn, in model space: a label at its residue
      plus its offset, a measurement's text at its midpoint or vertex plus its offset, a callout at the
@@ -6493,14 +6494,14 @@ html>body{padding:0}</style>
   }
 
   let labelDrag = null;
-  function startLabelDrag(item, event) {
-    labelDrag = { item, x: event.pageX, y: event.pageY, moved: false };
+  function startLabelDrag(item, event, threshold = 0) {
+    labelDrag = { item, x: event.pageX, y: event.pageY, moved: false, threshold };
     root.querySelector('#gpv-stage').style.cursor = 'grabbing';
   }
   function moveLabelDrag(event) {
     const drag = labelDrag; if (!drag) return;
     const dx = event.pageX - drag.x; const dy = event.pageY - drag.y;
-    if (!dx && !dy) return;
+    if ((!dx && !dy) || (!drag.moved && Math.hypot(dx, dy) < drag.threshold)) return;
     /* The undo step is taken on the first real move, not on the press: a press that only opens the
        editor has changed nothing and must leave no empty step behind. */
     if (!drag.moved) remember(drag.item.kind === 'measurement' ? 'measurement text move' : drag.item.kind === 'label' ? 'label position' : 'annotation text move');
@@ -6521,7 +6522,7 @@ html>body{padding:0}</style>
     if (drag.moved) {
       setActiveText(drag.item.kind, drag.item.record);
       const noun = canvasTextNoun(drag.item.kind);
-      updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (drag.item.kind === 'measurement' ? ' text' : '') + ' moved · arrow keys nudge it, Delete removes it, Reset in its row puts it back');
+      updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (drag.item.kind === 'measurement' ? ' text' : '') + (drag.threshold ? ' moved · tap the row arrows to nudge it, or use Undo' : ' moved · arrow keys nudge it, Delete removes it, Reset in its row puts it back'));
       return;
     }
     if (!event) return;
@@ -6537,7 +6538,10 @@ html>body{padding:0}</style>
   let pointerStart = null;
   function watchStageClicks() {
     const stage = root.querySelector('#gpv-stage');
+    let labelTouch = null;
+    let swallowTouch = false;
     stage.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && swallowTouch) return;
       /* The label editor and the box selection's popover live inside the stage; a press on their
          own fields or buttons is not a press on the structure. Anywhere else on the stage closes
          them — the editor uncommitted, the popover keeping its highlight — before anything else. */
@@ -6560,25 +6564,56 @@ html>body{padding:0}</style>
       }
       pointerStart = { x: event.pageX, y: event.pageY, time: Date.now() };
     }, true);
+    /* 3Dmol tracks touch events independently of pointer events. Own only a gesture that
+       starts on a label, before the model sees it, leaving all other camera gestures alone. */
+    const consumeTouch = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const findTouch = (touches, id) => Array.from(touches).find(touch => touch.identifier === id);
+    stage.addEventListener('touchstart', event => {
+      if (swallowTouch) {
+        if (labelTouch !== null && event.touches.length > 1) { endLabelDrag(); labelTouch = null; }
+        consumeTouch(event); return;
+      }
+      if (event.touches.length !== 1 || boxSelectMode || boxDrag || annotationActive || measurementActive || measureFrom || isInLabelEditor(event.target) || isInBoxPopover(event.target)) return;
+      const touch = event.changedTouches[0];
+      const hit = touch && labelHitAt(touch.pageX, touch.pageY);
+      if (!hit) return;
+      pointerStart = null;
+      labelTouch = touch.identifier; swallowTouch = true;
+      startLabelDrag(hit, touch, 5);
+      consumeTouch(event);
+    }, { capture: true, passive: false });
+    stage.addEventListener('touchmove', event => {
+      if (!swallowTouch) return;
+      const touch = labelTouch !== null && findTouch(event.changedTouches, labelTouch);
+      if (touch) moveLabelDrag(touch);
+      consumeTouch(event);
+    }, { capture: true, passive: false });
+    for (const type of ['touchend', 'touchcancel']) stage.addEventListener(type, event => {
+      if (!swallowTouch) return;
+      const touch = labelTouch !== null && findTouch(event.changedTouches, labelTouch);
+      if (type === 'touchcancel' || touch) {
+        if (touch && type === 'touchend') moveLabelDrag(touch);
+        if (labelDrag) endLabelDrag(type === 'touchend' ? touch : undefined);
+        labelTouch = null;
+      }
+      if (!event.touches.length) swallowTouch = false;
+      consumeTouch(event);
+    }, { capture: true, passive: false });
     stage.addEventListener('pointermove', event => {
-      if (!labelDrag) return;
+      if (!labelDrag || event.pointerType === 'touch') return;
       event.preventDefault(); event.stopPropagation();
       moveLabelDrag(event);
     }, true);
     stage.addEventListener('pointerup', event => {
-      if (!labelDrag) return;
+      if (!labelDrag || event.pointerType === 'touch') return;
       event.preventDefault(); event.stopPropagation();
       endLabelDrag(event);
     }, true);
-    stage.addEventListener('pointercancel', () => { if (labelDrag) endLabelDrag(); }, true);
+    stage.addEventListener('pointercancel', event => { if (labelDrag && event.pointerType !== 'touch') endLabelDrag(); }, true);
     stage.addEventListener('pointerup', event => {
       const start = pointerStart; pointerStart = null;
+      if (event.pointerType === 'touch' && swallowTouch) return;
       if (!start || event.button !== 0 || Math.hypot(event.pageX - start.x, event.pageY - start.y) > 4 || Date.now() - start.time > 700) return;
-      /* A finger cannot drag a label (that turns the model), but a tap on one still edits it. */
-      if (event.pointerType === 'touch' && !annotationActive && !measurementActive) {
-        const text = labelHitAt(event.pageX, event.pageY);
-        if (text) { openLabelEditorForItem(text); return; }
-      }
       const hit = pickAtomAt(event.pageX, event.pageY);
       /* A click that no drawing or measurement took is a request to label the residue. */
       if (hit && !handleAtomClick(hit.entry, hit.atom)) openLabelEditorForResidue(hit.entry, hit.atom);
@@ -15177,6 +15212,7 @@ html>body{padding:0}</style>
       labelStyle: root.querySelector('#gpv-label-style').value,
       legendPosition: root.querySelector('#gpv-legend-position').value,
       legendRegionsOnly: Boolean(root.querySelector('#gpv-legend-regions-only')?.checked),
+      legendIncludeRegions: root.querySelector('#gpv-legend-include-regions')?.checked !== false,
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),
@@ -15591,6 +15627,7 @@ html>body{padding:0}</style>
     });
     if (['bottom-left', 'bottom-right', 'top-left', 'top-right', 'left', 'right'].includes(settings.legendPosition)) root.querySelector('#gpv-legend-position').value = settings.legendPosition;
     root.querySelector('#gpv-legend-regions-only').checked = settings.legendRegionsOnly === true;
+    root.querySelector('#gpv-legend-include-regions').checked = settings.legendIncludeRegions !== false;
     if (typeof settings.chainsByPosition === 'boolean') root.querySelector('#gpv-chain-position').checked = settings.chainsByPosition;
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
@@ -16474,7 +16511,8 @@ html>body{padding:0}</style>
   function legendItems(kind = 'figure') {
     const regionsOnly = kind !== 'screen' && root.querySelector('#gpv-legend-regions-only')?.checked;
     const annotatedMode = root.querySelector('#gpv-color-mode').value === 'annotated';
-    const scheme = !regionsOnly || annotatedMode ? defaultLegendItems(kind) : null;
+    const omitRegions = kind !== 'screen' && annotatedMode && root.querySelector('#gpv-legend-include-regions')?.checked === false;
+    const scheme = (!regionsOnly || annotatedMode) && !omitRegions ? defaultLegendItems(kind) : null;
     const plain = regionsOnly ? [] : measurementLegendItems(kind);
     const lines = regionsOnly ? [] : [...polarLegendItems(kind), ...plain];
     const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint', regionsOnly)], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight', regionsOnly)]].filter(([, , entries]) => entries.length);
@@ -16734,9 +16772,9 @@ html>body{padding:0}</style>
     if (mode === 'annotated') {
       const groups = annotatedDomainLegendGroups(kind);
       if (!groups.length) return kind === 'screen'
-        ? { title: 'Domains', items: [['#9ca3af', 'none shown', 'No named domains are visible — Annotate → Domains']] }
+        ? { title: 'Regions', items: [['#9ca3af', 'none shown', 'No named regions are visible — Annotate → Domains']] }
         : null;
-      return { title: 'Domains', ...legendNamesOrCount(groups, group => [
+      return { title: 'Regions', ...legendNamesOrCount(groups, group => [
         group.color, clipText(group.name, 40), group.name + ' · ' + annotatedDomainLegendWhere(group), undefined, undefined, group.name
       ]) };
     }
@@ -17081,7 +17119,25 @@ html>body{padding:0}</style>
     text.className = 'form-check-label';
     text.textContent = 'Named regions only';
     control.append(input, text);
-    legendSwitch.closest('label').after(control);
+    const includeControl = document.createElement('label');
+    includeControl.className = 'form-check form-switch';
+    includeControl.title = 'Include custom region swatches in exported legends. Turning this off keeps all region colours and labels on the structure.';
+    const include = document.createElement('input');
+    include.type = 'checkbox';
+    include.id = 'gpv-legend-include-regions';
+    include.className = 'form-check-input';
+    include.checked = true;
+    const includeText = document.createElement('span');
+    includeText.className = 'form-check-label';
+    includeText.textContent = 'Include region swatches';
+    includeControl.append(include, includeText);
+    legendSwitch.closest('label').after(control, includeControl);
+    include.addEventListener('change', () => {
+      renderFigureLabels();
+      renderLegendKey();
+      renderPublicationChecks();
+      updateStatus(include.checked ? 'Region swatches included in exported legends' : 'Region swatches hidden from exported legends; labels and colours unchanged');
+    });
     input.addEventListener('change', () => {
       renderFigureLabels();
       renderLegendKey();
@@ -17840,6 +17896,7 @@ html>body{padding:0}</style>
   function legendKeyUnavailable() {
     if (!structures.length) return 'Load a model first — the key names what the figure is coloured by.';
     if (legendItems('figure')) return '';
+    if (root.querySelector('#gpv-color-mode').value === 'annotated' && root.querySelector('#gpv-legend-include-regions')?.checked === false) return 'Region swatches are off. Labels and colours on the structure are unchanged.';
     if (root.querySelector('#gpv-legend-regions-only')?.checked) return 'No named regions are drawn. Name a coloured selection or highlight, or colour by named domains.';
     const mode = root.querySelector('#gpv-color-mode').value;
     const shown = displayedEntries().filter(entry => entry.model);

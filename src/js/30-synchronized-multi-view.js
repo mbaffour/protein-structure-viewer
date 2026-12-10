@@ -1224,6 +1224,7 @@
       labelStyle: root.querySelector('#gpv-label-style').value,
       legendPosition: root.querySelector('#gpv-legend-position').value,
       legendRegionsOnly: Boolean(root.querySelector('#gpv-legend-regions-only')?.checked),
+      legendIncludeRegions: root.querySelector('#gpv-legend-include-regions')?.checked !== false,
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),

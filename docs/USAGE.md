@@ -579,7 +579,7 @@ on screen (never in an export). The arrow keys move it 8 px at a time (<kbd>Shif
 models again. The text moves by the pixels asked at any zoom and in either projection: in perspective
 the step is measured at the label's own depth, so after *Go to* a 100 px drag is still 100 px. Each row of the label list also has ← → ↑ ↓ buttons that move the label 12 px per press
 and **Select**, which makes it the active label. On a touchscreen, tap a residue to label it and tap
-a label to edit it; use the row arrows to move it, since a finger drag turns the model.
+a label to edit it. Drag the label text to move it without rotating the model, or use the row arrows for small adjustments. Drag away from label text to rotate the model.
 
 *Label every residue* labels every residue of the current model at its Cα (a nucleotide at its P);
 ligands and ions — a calcium ion's atom is also called CA — are left out. Useful for small structures,
@@ -1885,3 +1885,5 @@ Chrome or Firefox, or export a PNG.
 
 **The report is enormous.** It embeds coordinates for every model it carries. Switch **Report
 contents** to *Models currently shown* and hide everything you do not need.
+
+For a named range that should stay coloured and labelled without a key entry, turn off **Publish → Include region swatches**. Other legend entries are unaffected.
