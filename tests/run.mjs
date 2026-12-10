@@ -7690,10 +7690,16 @@ await step('[u54 B] The residue card colours its residue in the well\'s colour, 
     await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
     let card = await u54Card(fresh);
     if (!card.open || card.paint !== 'Colour' || card.well !== await fresh.inputValue('#gpv-selection-color')) throw new Error('the card before: ' + JSON.stringify(card));
-    /* Tab from Colour reaches the well, then Focus. */
-    await fresh.focus('#gpv-label-editor-paint'); await fresh.keyboard.press('Tab');
-    const order = [await fresh.evaluate(() => document.activeElement.id)]; await fresh.keyboard.press('Tab'); order.push(await fresh.evaluate(() => document.activeElement.id));
-    if (order.join() !== 'gpv-label-editor-paint-color,gpv-label-editor-focus') throw new Error('Tab order: ' + order.join(' → '));
+    /* Tab from Colour reaches the well, then Focus. WebKit, like Safari on a Mac, moves Tab between
+       text fields only, needs Option+Tab to reach buttons, and never puts a colour input in the Tab
+       order at all, whatever its tabindex: there Option+Tab goes from Colour straight to Focus. */
+    const webkitTab = engineName === 'webkit';
+    const tabKey = webkitTab ? 'Alt+Tab' : 'Tab';
+    await fresh.focus('#gpv-label-editor-paint'); await fresh.keyboard.press(tabKey);
+    const order = [await fresh.evaluate(() => document.activeElement.id)];
+    if (!webkitTab) { await fresh.keyboard.press(tabKey); order.push(await fresh.evaluate(() => document.activeElement.id)); }
+    const expectedOrder = webkitTab ? 'gpv-label-editor-focus' : 'gpv-label-editor-paint-color,gpv-label-editor-focus';
+    if (order.join() !== expectedOrder) throw new Error('Tab order: ' + order.join(' → '));
     await u54Well(fresh, '#gpv-label-editor-paint-color', '#00ff00');
     if ((await p4Records(fresh)).length) throw new Error('a new colour on an uncoloured residue made a row');
     let steps = await u54Steps(fresh);
