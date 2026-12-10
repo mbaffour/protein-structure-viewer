@@ -13,6 +13,7 @@
   function legendKeyUnavailable() {
     if (!structures.length) return 'Load a model first — the key names what the figure is coloured by.';
     if (legendItems('figure')) return '';
+    if (root.querySelector('#gpv-legend-regions-only')?.checked) return 'No named regions are drawn. Name a coloured selection or highlight, or colour by named domains.';
     const mode = root.querySelector('#gpv-color-mode').value;
     const shown = displayedEntries().filter(entry => entry.model);
     const reasons = {

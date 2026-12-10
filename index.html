@@ -859,6 +859,7 @@ html>body{padding:0}</style>
     <button class="btn" type="button" id="gpv-next" disabled data-tooltip="Next model (right arrow)">Next<i data-icon="chevron-right" aria-hidden="true"></i></button>
     <button class="btn" type="button" id="gpv-fit" data-tooltip="Recentre and zoom to everything on screen (F)"><i data-icon="scan" aria-hidden="true"></i>Fit</button>
     <span class="gpv-orient" role="group" aria-label="Rotate the view in 90 degree steps"><button class="btn" type="button" id="gpv-rotate-x" data-tooltip="Rotate 90° about the horizontal axis (X; Shift reverses)">↻ X</button><button class="btn" type="button" id="gpv-rotate-y" data-tooltip="Rotate 90° about the vertical axis (Y; Shift reverses)">↻ Y</button><button class="btn" type="button" id="gpv-rotate-z" data-tooltip="Rotate 90° in the screen plane (Z; Shift reverses)">↻ Z</button><button class="btn btn-ghost" type="button" id="gpv-orient-reset" data-tooltip="Back to the orientation of the file itself (Shift + R)">Reset</button></span>
+    <button class="btn" type="button" id="gpv-save-view-png" data-tooltip="Save exactly the primary 3D canvas at its current zoom and orientation, with visible labels and drawings; no publication resizing">Save view PNG</button>
     <button class="btn" type="button" id="gpv-fullscreen" data-tooltip="Expand the 3D view to fill the screen (Shift + F)"><i data-icon="maximize" aria-hidden="true"></i>Full screen</button>
     <button class="btn btn-primary" type="button" id="gpv-report" disabled data-tooltip="Download a self-contained interactive HTML report"><i data-icon="share-2" aria-hidden="true"></i>Share report</button>
   </div>
@@ -935,6 +936,8 @@ html>body{padding:0}</style>
     <div class="viz-controls gpv-presets"><span class="text-small text-muted">Presets</span><button class="btn" type="button" id="gpv-preset-thesis" data-tooltip="White background, orthographic cartoon, legend on exports, 1800 × 1200 at 2×">Thesis figure</button><button class="btn" type="button" id="gpv-preset-slide" data-tooltip="Dark background, perspective cartoon, colour by chain">Dark slide</button><button class="btn" type="button" id="gpv-preset-review" data-tooltip="pLDDT colouring with the legend, every residue shown, ligands as sticks">Confidence review</button></div>
     <div class="viz-controls">
       <label class="form-label">Representation<select class="form-select" id="gpv-style"><option value="cartoon">Cartoon</option><option value="stick">Sticks</option><option value="sphere">Spheres</option><option value="line">Lines</option></select></label>
+      <label class="form-check form-switch" title="While drawing a cartoon, zoom in on a selected residue to show nearby atoms and bonds; zoom out to restore the overview"><input class="form-check-input" type="checkbox" id="gpv-auto-atom-detail"><span class="form-check-label">Show atoms on close-up</span></label>
+      <span class="text-muted text-small" id="gpv-auto-atom-detail-status" role="status" hidden></span>
       <label class="form-label">Colour scheme<select class="form-select" id="gpv-color-mode"><option value="structure">Per structure</option><option value="chain">Per chain</option><option value="entity">Per entity</option><option value="plddt">pLDDT confidence</option><option value="deviation">Cα deviation after alignment</option><option value="fromresidue" title="Colour every residue of the selected residue’s model by the distance of its closest heavy atom to that residue: ≤4, 4–6, 6–10, 10–20 and over 20 Å, the residue itself in the accent colour. Click a residue first; changing the selection recolours">Distance from selected residue</option><option value="agreement">Model agreement (Cα RMSF)</option><option value="domain">PAE domains</option><option value="annotated">Annotated domains</option><option value="data">Per-residue data</option><option value="charge">Residue charge</option><option value="hydrophobicity">Hydrophobicity (Kyte–Doolittle)</option><option value="restype">Residue type</option><option value="amino">Amino acid</option><option value="ss">Secondary structure</option><option value="spectrum">Sequence spectrum</option><option value="element">Element</option></select></label>
       <label class="form-label">Low confidence<select class="form-select" id="gpv-hide-below" data-tooltip="Hide residues whose pLDDT is below the threshold — in the viewer, every panel and every export"><option value="0">Show every residue</option><option value="50">Hide pLDDT below 50</option><option value="70">Hide pLDDT below 70</option></select></label>
       <label class="form-label">Ligands and ions<select class="form-select" id="gpv-hetero" data-tooltip="How hetero groups — ligands, cofactors, ions, glycans — are drawn; water is never shown"><option value="stick">Sticks and spheres</option><option value="sphere">Spheres</option><option value="hide">Hidden</option></select></label>
@@ -955,11 +958,17 @@ html>body{padding:0}</style>
     <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="While a Focus is on, draw the focused model&#39;s cartoon see-through, so the site&#39;s sticks and lines show through the helix or loop in front of them — on screen and in every export. Clear focus makes it solid again"><input class="form-check-input" type="checkbox" id="gpv-focus-seethrough" checked><span class="form-check-label">See-through cartoon</span></label><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
     <div class="viz-controls">
       <label class="form-label">Residue label<input class="form-control" id="gpv-label-text" type="text" placeholder="Custom label"></label>
-      <button class="btn" type="button" id="gpv-add-label" disabled>Add or update</button>
+      <button class="btn" type="button" id="gpv-add-label" disabled>Apply text label</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-all-labels" type="checkbox"><span class="form-check-label">Label every residue</span></label>
-      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Boxed labels read on any background; plain text suits clean figures where the box would hide the model"><option value="boxed">Boxed</option><option value="plain">Plain text</option></select></label>
+      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Plain text has no box or outline; outlined text adds a thin edge without a box. Applies to labels, callouts and values, including exports."><option value="boxed">Boxed</option><option value="outline">Outlined text</option><option value="plain">Plain text</option></select></label>
       <button class="btn btn-ghost" type="button" id="gpv-labels-separate" disabled data-tooltip="Push apart any labels and measurement text whose boxes overlap at the current framing — one label per model at the same site lands in a pile — stacking them down the screen with a leader line back to each residue or measurement. Text you have dragged yourself is left where you put it">Separate labels</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-labels">Clear labels</button>
+    </div>
+    <div class="viz-controls" id="gpv-selected-residue-colour" role="group" aria-label="Selected residue colour">
+      <label class="form-label">Selected residue colour<input class="form-control form-control-color" id="gpv-picked-residue-colour" type="color" value="#f97316" disabled></label>
+      <button class="btn" type="button" id="gpv-picked-residue-apply" disabled>Apply residue colour</button>
+      <button class="btn btn-ghost" type="button" id="gpv-picked-residue-clear" disabled>Remove colour override</button>
+      <span class="text-muted text-small" id="gpv-picked-residue-note">Select one amino acid on the structure or sequence strip first.</span>
     </div>
     <div class="viz-controls">
       <button class="btn" type="button" id="gpv-position-compare" disabled data-tooltip="Show the side chain at the selected position in every shown model, label each model&#39;s residue there, and say whether they differ — positions are matched by the alignment pairing when the models are superposed, otherwise by chain and residue number">Compare this position</button>
@@ -1008,6 +1017,7 @@ html>body{padding:0}</style>
       <label class="form-label">Colour<input class="form-control form-control-color" id="gpv-domain-colour" type="color" value="#2563eb"></label>
       <label class="form-label">Applies to<select class="form-select" id="gpv-domain-scope"><option value="source" selected>Every model from the same source</option><option value="model">This model only</option><option value="all">Every loaded model</option></select></label>
       <button class="btn" type="button" id="gpv-add-domain" disabled>Add domain</button>
+      <button class="btn" type="button" id="gpv-add-and-label-domain" data-tooltip="Use this range to add a domain, switch to its colour scheme, and place its name once on the active model">Name, colour &amp; label</button>
       <button class="btn" type="button" id="gpv-domain-adopt" disabled data-tooltip="Turn the PAE domains found in the Confidence tab into named, editable domains">Adopt PAE domains</button>
       <button class="btn" type="button" id="gpv-domain-paint" disabled data-tooltip="Switch the colour scheme to annotated domains">Colour by annotated domains</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-domains">Clear domains</button>
@@ -1057,7 +1067,13 @@ html>body{padding:0}</style>
       <label class="form-label gpv-current-label">Screen text<input class="form-control" id="gpv-screen-text" type="text" placeholder="Panel title, e.g. A · Round tip"></label>
       <label class="form-label">Corner<select class="form-select" id="gpv-screen-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></label>
       <button class="btn" type="button" id="gpv-add-screen-text" disabled>Add screen text</button>
-      <button class="btn btn-ghost" type="button" id="gpv-clear-annotations">Clear annotations</button>
+      <button class="btn btn-ghost" type="button" id="gpv-clear-annotations" title="Clear every annotation, including rows hidden by the filters. Undo can restore them.">Clear annotations</button>
+    </div>
+    <div class="viz-controls">
+      <label class="form-label gpv-current-label">Find annotations<input class="form-control" id="gpv-annotation-search" type="search" placeholder="Text, model or residue (e.g. A:57)"></label>
+      <label class="form-label">Annotation type<select class="form-select" id="gpv-annotation-filter"><option value="">All types</option><option value="arrow">Arrow</option><option value="line">Line</option><option value="marker">Residue marker</option><option value="callout">Text callout</option><option value="screen">Screen text</option></select></label>
+      <button class="btn btn-ghost" type="button" id="gpv-annotation-reset-filter" disabled>Reset filters</button>
+      <span class="text-muted text-small" id="gpv-annotation-count" role="status">0 annotations</span>
     </div>
     <div class="gpv-list" id="gpv-annotation-list" aria-label="Figure annotations"></div>
   </section>
@@ -1070,6 +1086,8 @@ html>body{padding:0}</style>
       <label class="form-label">Region<input class="form-control" id="gpv-fit-region" type="text" placeholder="A, A:20-140 or 20-140" maxlength="120" disabled></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-chain-position" type="checkbox"><span class="form-check-label" data-tooltip="For assemblies of identical subunits: after a first fit, pair chains of the same sequence by where they sit rather than by name or order, then fit again. Without it, a model that places the same subunit differently is compared against the wrong copy">Match identical chains by position</span></label>
       <button class="btn" type="button" id="gpv-align" disabled>Align visible</button>
+      <button class="btn" type="button" id="gpv-import-alignment" aria-describedby="gpv-import-alignment-state">Import 0p alignment JSON</button>
+      <input id="gpv-import-alignment-file" type="file" accept=".json,application/json" hidden>
       <button class="btn" type="button" id="gpv-restore" disabled>Restore coordinates</button>
       <span class="text-muted text-small" id="gpv-fit-state">The superposition uses every residue that matches between the models.</span>
       <button class="btn" type="button" id="gpv-alignment-csv" disabled>Download RMSD CSV</button>
@@ -1077,6 +1095,7 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-rmsf-png" disabled data-tooltip="The same RMSF plot as a PNG at the output width and resolution">RMSF profile PNG</button>
       <button class="btn" type="button" id="gpv-rmsf-csv" disabled data-tooltip="Per-residue Cα spread (RMSF) across the aligned models — the ensemble agreement the colour scheme shows">Download RMSF CSV</button>
     </div>
+    <p class="text-muted text-small" id="gpv-import-alignment-state" role="status">Import a pairwise 0p result with exactly two models shown. Select the 0p query as the reference. The fit uses all imported pairs.</p>
     <div class="viz-controls">
       <span class="text-small text-muted">Pairwise RMSD</span>
       <button class="btn" type="button" id="gpv-rmsd-matrix-run" disabled data-tooltip="Superpose every shown model onto every other, with the residue mapping, fit region and chain matching set above, and tabulate the Cα RMSDs — nothing on screen moves">Compute matrix</button>
@@ -1213,8 +1232,10 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-composite" disabled data-tooltip="One lettered figure at the chosen print size: the 3D view first, then the confidence panels you tick — the PAE heatmap, the pLDDT profile and the contact map when they are available">Download composite figure</button>
       <button class="btn" type="button" id="gpv-composite-key" disabled data-tooltip="The composite's key on its own: a block per panel's key — the 3D view's colours, the PAE and RMSD scales, the profiles' lines and bands — headed by the panel letters, in the Figure format and as SVG, with the legend text — one ZIP">Download composite key</button>
       <button class="btn" type="button" id="gpv-compare-svg" disabled data-tooltip="The stitched comparison figure with vector captions and annotations">Download comparison SVG</button>
-      <label class="form-label">Video length<select class="form-select" id="gpv-video-length"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></label>
+      <label class="form-label">Spin length<select class="form-select" id="gpv-video-length"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></label>
       <button class="btn" type="button" id="gpv-video" disabled data-tooltip="Record the viewport spinning once, as a WebM file">Record spin video</button>
+      <button class="btn" type="button" id="gpv-spin-gif" data-tooltip="Download one looping turn of the primary view as a GIF, including its labels and drawings">Download spin GIF</button>
+      <label class="form-check form-switch"><input class="form-check-input" id="gpv-spin-gif-legend" type="checkbox" checked><span class="form-check-label">GIF colour legend</span></label>
     </div>
     <div id="gpv-labels-wrap" hidden>
       <h3 class="gpv-subheading">Figure labels</h3>
@@ -2700,6 +2721,7 @@ html>body{padding:0}</style>
     });
     root.querySelectorAll('[data-gpv-panel]').forEach(panel => { panel.hidden = panel.dataset.gpvPanel !== name; });
     if (name === 'confidence') renderConfidence();
+    if (name === 'annotate') renderAnnotationList();
   }
 
   function backgroundSpec() {
@@ -3211,6 +3233,7 @@ html>body{padding:0}</style>
     polarStyleSticks(model, entry);
     /* The focused site's side chains (04d), after the sticks above and before Highlight and Hide rows,
        so a highlight recolours them and a Hide row clears them, as it does any other sticks. */
+    applyAutoAtomDetail(model, entry, host);
     focusStyleSticks(model, entry);
     /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
        main view, the export viewer, comparison and per-model panels, built and composite figures, the
@@ -3325,6 +3348,7 @@ html>body{padding:0}</style>
        Cycle needs a shown model. Each used to stay enabled and answer with a misleading status. */
     root.querySelector('#gpv-align').disabled = structures.filter(entry => entry.visible).length < 2 || fitRegionBlocked();
     root.querySelector('#gpv-restore').disabled = !structures.some(entry => entry.superposed);
+    refreshPickedResidueColour();
     root.querySelector('#gpv-cycle').disabled = !structures.some(entry => entry.visible) && !cycleTimer;
     const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0 && structures.length > 0;
     renderAddPanelButton();
@@ -3887,6 +3911,7 @@ html>body{padding:0}</style>
     const saved = labelRecords.find(label => label.key === key);
     root.querySelector('#gpv-label-text').value = saved ? saved.text : (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
     root.querySelector('#gpv-add-label').disabled = false;
+    refreshPickedResidueColour();
     updatePositionCompare();
     /* Colour by distance from the selected residue (03a) follows the selection. */
     distanceColourSelectionChanged();
@@ -3911,7 +3936,8 @@ html>body{padding:0}</style>
 
   function labelStyle(position, options = {}) {
     const color = /^#[0-9a-f]{6}$/i.test(options.color || '') ? options.color : null;
-    const plain = root.querySelector('#gpv-label-style').value === 'plain';
+    const mode = root.querySelector('#gpv-label-style').value;
+    const plain = mode !== 'boxed';
     const background = backgroundSpec();
     const onDark = background.alpha > 0 && hexLuminance(background.color) < 0.45;
     /* A boxed label is a patch of the figure's paper with text on it. Once a background colour is
@@ -3919,10 +3945,12 @@ html>body{padding:0}</style>
        transparent background does it fall back to the interface's own card colour. */
     const paper = background.alpha > 0 ? background.color : themeColor('--card', '#ffffff');
     const ink = background.alpha > 0 ? (onDark ? '#f8fafc' : '#111827') : themeColor('--card-foreground', '#111827');
+    const fontColor = color || (plain ? (onDark ? '#f8fafc' : '#111827') : ink);
     return {
       position,
       backgroundColor: paper,
-      fontColor: color || (plain ? (onDark ? '#f8fafc' : '#111827') : ink),
+      fontColor,
+      ...(mode === 'outline' ? { haloColor: glyphHaloInk(fontColor) } : {}),
       borderColor: color || (background.alpha > 0 ? (onDark ? '#475569' : '#cbd5e1') : themeColor('--border', '#cbd5e1')),
       borderThickness: plain ? 0 : 1,
       fontSize: Math.round((options.size || 12) * (options.scale || 1)),
@@ -3930,6 +3958,41 @@ html>body{padding:0}</style>
       inFront: true,
       showBackground: !plain
     };
+  }
+
+  function glyphHaloInk(color) {
+    const hex = /^#[0-9a-f]{6}$/i.test(color) ? color : '#111827';
+    const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2] > 0.20 ? '#111827' : '#ffffff';
+  }
+
+  /* 3Dmol accepts a transparent canvas as a label background image. Draw just the
+     glyph stroke on it and let 3Dmol draw the text fill at the same font and baseline. */
+  function glyphHaloStyle(text, style) {
+    if (!style.haloColor || !text) return style;
+    const size = parseInt(style.fontSize, 10) || 18;
+    const pad = Math.max(4, Math.ceil(size * 0.09));
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) return style;
+    const font = (style.bold ? 'bold ' : '') + size + 'px ' + (style.font || 'sans-serif');
+    context.font = font;
+    const width = context.measureText(text).width + 2 * pad;
+    const height = 1.25 * size + 2 * pad;
+    canvas.width = Math.ceil(width);
+    canvas.height = Math.ceil(height);
+    context.font = font;
+    context.strokeStyle = style.haloColor;
+    context.lineWidth = Math.max(1.5, size * 0.14);
+    context.lineJoin = 'round';
+    context.strokeText(text, pad, size + pad);
+    return { ...style, padding: pad, showBackground: false, borderThickness: 0,
+      backgroundImage: canvas, backgroundWidth: width, backgroundHeight: height };
+  }
+
+  function addFigureText(target, text, style) {
+    return target.addLabel(text, glyphHaloStyle(text, style));
   }
 
   const labelSizes = [[10, 'Small'], [12, 'Normal'], [15, 'Large'], [19, 'Huge']];
@@ -4041,7 +4104,7 @@ html>body{padding:0}</style>
         if (radius) target.addCylinder({ ...leader, radius, fromCap: 1, toCap: 1 }); else target.addLine({ ...leader, linewidth: Math.max(1, Math.round(scale)) });
       }
       const style = labelStyle(position, { color: label.color, size: label.size, scale });
-      target.addLabel(label.text, label === active ? activeLabelStyle(style) : style);
+      addFigureText(target, label.text, label === active ? activeLabelStyle(style) : style);
     });
     /* The selected residue's marker is the screen's alone, like the ring above. */
     const marker = target === viewer ? residueMarkerSpec(shownIds) : null;
@@ -4056,7 +4119,7 @@ html>body{padding:0}</style>
            whose atom is also called CA, is not. */
         residueRows(entry).flatMap(row => row.residues).forEach(atom => {
           const text = (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
-          target.addLabel(text, labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { scale }));
+          addFigureText(target, text, labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { scale }));
         });
       }
     }
@@ -4194,6 +4257,7 @@ html>body{padding:0}</style>
   const selectionActionOptions = [['highlight', 'Highlight (sticks)'], ['paint', 'Colour residues'], ['hide', 'Hide']];
 
   function renderSelectionList() {
+    refreshPickedResidueColour();
     const list = root.querySelector('#gpv-selection-list');
     list.replaceChildren();
     selectionRecords.forEach(record => {
@@ -4406,7 +4470,7 @@ html>body{padding:0}</style>
       const position = (placement && placement.get(record)) || shiftBy(anchor, record.offset);
       if (leaderLength(anchor, position) > leaderMinimum && !stroke(anchor, position, Math.max(1, scale), false)) target.addLine({ start: anchor, end: position, color, linewidth: Math.max(1, Math.round(scale)) });
       const style = labelStyle(position, { color: measurementColor(record), scale });
-      target.addLabel(words, record === active ? activeLabelStyle(style) : style);
+      addFigureText(target, words, record === active ? activeLabelStyle(style) : style);
     });
   }
 
@@ -5178,7 +5242,7 @@ html>body{padding:0}</style>
   }
 
   function annotationLabelStyle(position, record, scale = 1) {
-    return { ...labelStyle(position), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
+    return { ...labelStyle(position, { color: record.color }), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
   }
 
   function modelCentroid(entry) {
@@ -5237,7 +5301,7 @@ html>body{padding:0}</style>
     const scale = dimensions && dimensions.textScale ? dimensions.textScale : dimensions && dimensions.width ? Math.max(1, dimensions.width / 600) : 1;
     annotationRecords.forEach(record => {
       if (record.type === 'screen') {
-        if (includeScreenText) target.addLabel(record.text, screenTextSpec(record, dimensions, scale));
+        if (includeScreenText) addFigureText(target, record.text, screenTextSpec(record, dimensions, scale));
         return;
       }
       if (!record.points.every(point => shownIds.has(point.entryId))) return;
@@ -5250,10 +5314,10 @@ html>body{padding:0}</style>
         const anchor = calloutAnchor(points[0], record);
         target.addCylinder({ start: points[0], end: anchor, radius: 0.08 * record.size, color: record.color, dashed: record.dashed, fromCap: 1, toCap: 1 });
         target.addSphere({ center: points[0], radius: 0.45 * record.size, color: record.color });
-        target.addLabel(record.text || pointName(record.points[0]), annotationLabelStyle(anchor, record, scale));
+        addFigureText(target, record.text || pointName(record.points[0]), annotationLabelStyle(anchor, record, scale));
         return;
       }
-      if (record.text) target.addLabel(record.text, annotationLabelStyle(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset), record, scale));
+      if (record.text) addFigureText(target, record.text, annotationLabelStyle(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset), record, scale));
     });
   }
 
@@ -5300,11 +5364,50 @@ html>body{padding:0}</style>
     if (control && !control.disabled) control.focus({ preventScroll: true });
   }
 
+  /* Work-list filters are deliberately UI-only: all annotations still render and export. */
+  function annotationMatches(record, type, terms) {
+    if (type && record.type !== type) return false;
+    const searchable = [annotationSummary(record), ...record.points.map(point => {
+      const entry = entryById(point.entryId);
+      return entry ? entry.name : '';
+    })].join(' ').toLowerCase();
+    return terms.every(term => searchable.includes(term));
+  }
+
+  /* Frame the first anchor without simulating an atom click: that could add a drawing point,
+     complete a measurement, or change the selected residue while preparing a figure. */
+  function zoomToAnnotationAnchor(record) {
+    const anchor = record.points[0];
+    const entry = anchor && entryById(anchor.entryId);
+    if (!entry) { announce('The annotation anchor model is not loaded', 'error'); return; }
+    try { materializeEntry(entry); }
+    catch (error) { announce('Could not open the annotation anchor: ' + error.message, 'error'); return; }
+    const atom = resolvePoint(anchor);
+    if (!atom) { announce('The anchored atom is not in the loaded model', 'error'); return; }
+    selectModel(entry, false, true);
+    const selection = { model: entry.model.getID(), resi: atom.resi, chain: atom.chain || '',
+      predicate: item => insertionCodeOf(item) === insertionCodeOf(atom) };
+    viewer.zoomTo(selection);
+    viewer.render(); syncViewsFrom(viewer);
+    updateStatus('Annotation anchor: ' + pointName(anchor));
+  }
+
   function renderAnnotationList() {
     const list = root.querySelector('#gpv-annotation-list');
     const kept = rememberListFocus(list);
+    const search = root.querySelector('#gpv-annotation-search');
+    const filter = root.querySelector('#gpv-annotation-filter');
+    const resetFilter = root.querySelector('#gpv-annotation-reset-filter');
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = terms.length > 0 || Boolean(filter.value);
+    const records = annotationRecords.filter(record => annotationMatches(record, filter.value, terms));
+    resetFilter.disabled = !search.value && !filter.value;
+    const count = filtered ? records.length + ' of ' + annotationRecords.length : String(records.length);
+    root.querySelector('#gpv-annotation-count').textContent = count +
+      (annotationRecords.length === 1 ? ' annotation' : ' annotations') +
+      (filtered && !records.length ? ' · no matches' : '');
     list.replaceChildren();
-    annotationRecords.forEach(record => {
+    records.forEach(record => {
       const row = document.createElement('div'); row.className = 'gpv-entry'; row.dataset.rowId = String(record.id);
       const swatch = document.createElement('i'); swatch.className = 'gpv-swatch'; swatch.style.background = record.color;
       const copy = document.createElement('span'); copy.className = 'gpv-edit-copy';
@@ -5356,13 +5459,31 @@ html>body{padding:0}</style>
         nudge.append(reset);
         row.append(nudge);
       }
+      if (record.points.length) {
+        const jump = document.createElement('button'); jump.className = 'btn btn-ghost'; jump.type = 'button'; jump.textContent = 'Go to anchor';
+        jump.dataset.control = 'anchor'; jump.title = 'Center the first atom used by this annotation';
+        jump.setAttribute('aria-label', 'Go to anchor: ' + pointName(record.points[0]));
+        jump.addEventListener('click', () => zoomToAnnotationAnchor(record));
+        row.append(jump);
+      }
       const remove = document.createElement('button'); remove.className = 'btn btn-ghost'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.dataset.control = 'remove'; remove.setAttribute('aria-label', 'Remove the ' + annotationSummary(record));
       remove.addEventListener('click', () => { remember('annotation removal'); annotationRecords = annotationRecords.filter(item => item.id !== record.id); renderAnnotationList(); rebuildOverlays(); updateStatus('Annotation removed'); });
       row.append(remove); list.append(row);
     });
     restoreListFocus(list, kept);
+    if (kept && !list.children.length) search.focus({ preventScroll: true });
   }
+
+  root.querySelector('#gpv-annotation-search').addEventListener('input', renderAnnotationList);
+  root.querySelector('#gpv-annotation-filter').addEventListener('change', renderAnnotationList);
+  root.querySelector('#gpv-annotation-reset-filter').addEventListener('click', () => {
+    const search = root.querySelector('#gpv-annotation-search');
+    search.value = '';
+    root.querySelector('#gpv-annotation-filter').value = '';
+    renderAnnotationList();
+    search.focus({ preventScroll: true });
+  });
 
   function annotationPrompt() {
     const type = root.querySelector('#gpv-annotation-type').value;
@@ -7518,7 +7639,7 @@ html>body{padding:0}</style>
        colour; while the residue is coloured it shows that colour, and changing it recolours the row in
        place, one undo step per change, as a row's own well does. */
     const paint = document.createElement('button');
-    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
+    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour residue';
     paint.title = 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
     paint.addEventListener('click', colourResidueFromCard);
     const paintColor = document.createElement('input');
@@ -7664,7 +7785,7 @@ html>body{padding:0}</style>
     const wanted = covering ? covering.color : root.querySelector('#gpv-selection-color').value;
     if (well.value !== wanted && !well.dataset.remembered && !chosen) well.value = wanted;
     const button = host.querySelector('#gpv-label-editor-paint');
-    button.textContent = covering ? 'Uncolour' : 'Colour';
+    button.textContent = covering ? 'Uncolour residue' : 'Colour residue';
     button.title = covering ? 'Take this residue’s own colour away (the colour scheme shows again)' : 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
   }
 
@@ -8317,6 +8438,73 @@ html>body{padding:0}</style>
     return a && b ? Math.sqrt(squaredDistance(a, b)) : null;
   }
 
+  /* Persistent single-residue colour controls in Annotate, even after the canvas popover closes. */
+  function pickedResidueForColour() {
+    if (!selectedResidue) return null;
+    const entry = entryById(selectedResidue.entryId);
+    return entry?.model ? { entry, atom: selectedResidue } : null;
+  }
+
+  function refreshPickedResidueColour() {
+    const picker = root.querySelector('#gpv-picked-residue-colour');
+    const apply = root.querySelector('#gpv-picked-residue-apply');
+    const clear = root.querySelector('#gpv-picked-residue-clear');
+    const note = root.querySelector('#gpv-picked-residue-note');
+    const picked = pickedResidueForColour();
+    picker.disabled = apply.disabled = !picked;
+    if (!picked) {
+      clear.disabled = true;
+      delete picker.dataset.syncKey;
+      note.textContent = 'Select one amino acid on the structure or sequence strip first.';
+      return;
+    }
+    const { entry, atom } = picked;
+    const state = cardPaintState(entry, atom);
+    const current = state.covering?.color;
+    const syncKey = cardPaintKey(entry, atom) + '|' + (current || '');
+    if (syncKey !== picker.dataset.syncKey) {
+      picker.value = current || root.querySelector('#gpv-selection-color').value;
+      picker.dataset.syncKey = syncKey;
+    }
+    clear.disabled = !state.exact;
+    const words = (atom.resn || 'RES') + ' ' + (atom.chain ? atom.chain + ':' : '') + residueNumber(atom);
+    note.textContent = displayName(entry) + ' · ' + words + (current ? ' · current colour ' + current : ' · using the current colour scheme');
+  }
+
+  function changePickedResidueColour(remove) {
+    const picked = pickedResidueForColour();
+    if (!picked) return;
+    const { entry, atom } = picked;
+    const state = cardPaintState(entry, atom);
+    if (remove && !state.exact) return;
+    if (!remove && !atom.chain && entry.atoms.some(other => other.chain &&
+        other.resi === atom.resi && insertionCodeOf(other) === insertionCodeOf(atom))) {
+      announce('This blank chain ID is ambiguous with another chain at the same residue number. Give the chain an ID before colouring it.', 'error');
+      return;
+    }
+    const color = root.querySelector('#gpv-picked-residue-colour').value;
+    if (!remove && state.exact && state.exact === state.covering && state.exact.color === color) return;
+    remember(remove ? 'remove residue colour override' : 'colour one residue');
+    if (state.exact) selectionRecords = selectionRecords.filter(record => record !== state.exact);
+    if (!remove) selectionRecords.push({
+      id: nextAnnotationId++, entryId: entry.id, ...state.made, icodes: [insertionCodeOf(atom)], action: 'paint', color,
+      ...(state.exact?.name ? { name: state.exact.name } : {})
+    });
+    renderSelectionList();
+    applyStyle();
+    refreshCardPaint();
+    updateStatus((remove ? 'Removed colour override for ' : 'Coloured ') + (atom.resn || 'RES') + ' ' +
+      (atom.chain ? atom.chain + ':' : '') + residueNumber(atom));
+  }
+
+  root.querySelector('#gpv-picked-residue-apply').addEventListener('click', () => changePickedResidueColour(false));
+  root.querySelector('#gpv-picked-residue-clear').addEventListener('click', () => changePickedResidueColour(true));
+  root.querySelector('#gpv-label-text').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.stopPropagation();
+    addOrEditLabel();
+  });
   /* ---------- Focus: one press zooms on a residue's or a ligand's site (2.54.0) ----------
      "Zoom in and put labels and show interactions like we do in AlphaFold." Focus takes a residue, a
      ligand or an ion and, in one undo step: moves the camera onto it and its site (the residues with
@@ -8738,8 +8926,10 @@ html>body{padding:0}</style>
   }
 
   /* Call before mutating labels, selections, measurements or annotations. */
-  function remember(what) {
-    undoStack.push({ what, state: snapshotRecords() });
+  function remember(what, { colorMode = false } = {}) {
+    const state = snapshotRecords();
+    if (colorMode) state.restoreColorMode = true;
+    undoStack.push({ what, state });
     rememberedSteps += 1;
     if (undoStack.length > historyLimit) undoStack.shift();
     redoStack = [];
@@ -8778,6 +8968,11 @@ html>body{padding:0}</style>
       const mode = root.querySelector('#gpv-color-mode');
       if (mode.value !== state.colorMode) mode.value = state.colorMode;
     }
+    /* Add-and-label domain explicitly changes the display as part of the edit. */
+    if (state.restoreColorMode) {
+      root.querySelector('#gpv-color-mode').value = state.colorMode;
+      savePreferences();
+    }
     /* The neighbourhood table belongs to the compared positions it was measured around, and to the
        superposition and the models it was measured on: put back after one of them was removed (which
        clears the alignment), it listed a "Cα Δ vs" column for a model no longer loaded and the legend
@@ -8802,6 +8997,7 @@ html>body{padding:0}</style>
   function undoCounterSnapshot(item) {
     const state = snapshotRecords();
     if (item.state && item.state.display) state.display = sceneDisplayState();
+    if (item.state && item.state.restoreColorMode) state.restoreColorMode = true;
     /* A step that changed Count histidine as charged (29 polarRederive) carries the box both ways. */
     if (item.state && typeof item.state.histidineCharged === 'boolean') state.histidineCharged = polarHistidineCharged();
     return state;
@@ -9986,22 +10182,72 @@ html>body{padding:0}</style>
 
   const scopeNames = { model: 'this model', source: 'same source', all: 'all models' };
 
-  function addDomainRecord() {
-    const entry = activeEntry(); if (!entry) return;
-    const name = root.querySelector('#gpv-domain-name').value.trim();
-    const residues = parseResidueRange(root.querySelector('#gpv-domain-range').value);
-    if (!name) { updateStatus('Give the domain a name'); root.querySelector('#gpv-domain-name').focus(); return; }
-    const unread = unreadableRangePart(root.querySelector('#gpv-domain-range').value);
-    if (unread !== null) { updateStatus('Could not read "' + unread + '" — enter a residue range such as 1-75 or 1-75,120-140'); root.querySelector('#gpv-domain-range').focus(); return; }
-    if (!residues.length) { updateStatus('Enter a residue range such as 1-75 or 1-75,120-140'); root.querySelector('#gpv-domain-range').focus(); return; }
-    remember('domain');
-    domainRecords.push({ id: nextAnnotationId++, entryId: entry.id, name, color: root.querySelector('#gpv-domain-colour').value, chain: root.querySelector('#gpv-domain-chain').value.trim(), residues, scope: root.querySelector('#gpv-domain-scope').value });
+  function addDomainRecord(paintAndLabel = false) {
+    /* The original button passes a click event; only the explicit shortcut does all three actions. */
+    paintAndLabel = paintAndLabel === true;
+    const entry = activeEntry();
+    if (!entry) { if (paintAndLabel) announce('Show a model first', 'error'); return; }
+    const nameField = root.querySelector('#gpv-domain-name');
+    const rangeField = root.querySelector('#gpv-domain-range');
+    const chainField = root.querySelector('#gpv-domain-chain');
+    const name = nameField.value.trim();
+    if (!name) { updateStatus('Give the domain a name'); nameField.focus(); return; }
+    const unread = unreadableRangePart(rangeField.value);
+    if (unread !== null) { updateStatus('Could not read "' + unread + '" — enter a residue range such as 1-75 or 1-75,120-140'); rangeField.focus(); return; }
+    const residues = parseResidueRange(rangeField.value);
+    if (!residues.length) { updateStatus('Enter a residue range such as 1-75 or 1-75,120-140'); rangeField.focus(); return; }
+    const color = root.querySelector('#gpv-domain-colour').value;
+    const chain = chainField.value.trim();
+    const scope = root.querySelector('#gpv-domain-scope').value;
+    let label = null; let covered = 0; let skipped = 0;
+    if (paintAndLabel) {
+      const cas = entry.atoms.filter(atom => atom.atom === 'CA' && !atom.hetflag);
+      if (chain && !cas.some(atom => (atom.chain || '') === chain)) {
+        announce('No protein Cα atoms on chain ' + chain + ' in ' + displayName(entry), 'error');
+        chainField.focus(); return;
+      }
+      const wanted = new Set(residues);
+      const earlier = domainLookup(entry);
+      const selected = cas.filter(atom => (!chain || (atom.chain || '') === chain) && wanted.has(atom.resi));
+      const unclaimed = selected.filter(atom => !earlier.has(residueTag(atom)));
+      covered = new Set(unclaimed.map(residueTag)).size;
+      skipped = new Set(selected.map(residueTag)).size - covered;
+      if (!unclaimed.length) {
+        announce(selected.length ? 'Earlier domains already colour this range. Edit or remove them first.' : 'No observed Cα atoms in that residue range', 'error');
+        rangeField.focus(); return;
+      }
+      const keys = new Set(labelRecords.map(record => record.key));
+      const free = unclaimed.filter(atom => !keys.has(residueKey(entry.id, atom.chain || '', atom.resi, insertionCodeOf(atom))));
+      if (!free.length) {
+        announce('Every Cα in this range already has a text label. Use Add domain to keep those labels.', 'error');
+        return;
+      }
+      const centre = centroid(unclaimed.map(atom => [atom.x, atom.y, atom.z]));
+      const dist = atom => (atom.x - centre[0]) ** 2 + (atom.y - centre[1]) ** 2 + (atom.z - centre[2]) ** 2;
+      const anchor = free.reduce((best, atom) => dist(atom) < dist(best) ? atom : best);
+      const icode = insertionCodeOf(anchor);
+      label = { entryId: entry.id, chain: anchor.chain || '', resi: anchor.resi, icode,
+        resn: anchor.resn || 'RES', atom: 'CA', x: anchor.x, y: anchor.y, z: anchor.z,
+        key: residueKey(entry.id, anchor.chain || '', anchor.resi, icode), text: name, color, size: 15, kind: 'domain' };
+    }
+    remember(paintAndLabel ? 'domain colour and label' : 'domain', { colorMode: paintAndLabel });
+    domainRecords.push({ id: nextAnnotationId++, entryId: entry.id, name, color, chain, residues, scope });
     domainVersion += 1;
-    root.querySelector('#gpv-domain-name').value = ''; root.querySelector('#gpv-domain-range').value = '';
+    if (label) {
+      labelRecords.push(label);
+      root.querySelector('#gpv-color-mode').value = 'annotated';
+      renderLabelList();
+      savePreferences();
+    }
+    nameField.value = ''; rangeField.value = '';
     root.querySelector('#gpv-domain-colour').value = domainColorFor(domainRecords.length + 1);
     renderDomainList(); applyStyle();
-    updateStatus('Domain "' + name + '" added · applies to ' + scopeNames[root.querySelector('#gpv-domain-scope').value]);
+    updateStatus('Domain "' + name + '" added · applies to ' + scopeNames[scope] +
+      (label ? ' · ' + covered + ' observed residue' + (covered === 1 ? '' : 's') + ' coloured and one label placed' +
+        (skipped ? ' · ' + skipped + ' already coloured by earlier domains' : '') : ''));
   }
+
+  root.querySelector('#gpv-add-and-label-domain').addEventListener('click', () => addDomainRecord(true));
 
   function adoptPaeDomains() {
     const entry = activeEntry();
@@ -12240,7 +12486,7 @@ html>body{padding:0}</style>
       ss: 'coloured by secondary structure (helix magenta, strand yellow, loop grey)',
       domain: 'coloured by PAE-derived domains' + (shown[0] && shown[0].domains && shown[0].domains.domains.length ? ' (' + shown[0].domains.domains.length + ' domains; ten-residue segments merged while the mean PAE between groups stayed below ' + shown[0].domains.cutoff + ' Å; grey residues unassigned)' : ' (none computed)'),
       data: residueData ? 'coloured by ' + residueData.name + ' (' + ({ viridis: 'viridis', diverging: 'blue–white–red diverging', heat: 'white–red' })[residueData.scale] + ' scale from ' + formatDataValue(dataRange().min) + ' to ' + formatDataValue(dataRange().max) + '; residues without a value grey)' : 'coloured by per-residue data (none loaded)',
-      annotated: 'coloured by annotated domains (' + (domainRecords.length ? [...new Map(domainRecords.map(record => [record.name, record])).values()].map(record => record.name + ' ' + domainRecordRanges(record) + ' ' + record.color).join('; ') : 'none defined') + '; other residues grey)'
+      annotated: 'coloured by annotated domains (' + (annotatedDomainLegendGroups('screen').map(group => group.name + ' ' + annotatedDomainLegendWhere(group) + ' ' + group.color).join('; ') || 'none visible') + '; unassigned residues grey)'
     }[mode] || 'coloured per model';
     const legend = legendItems('figure');
     if (figureLabelsCustomised(legend)) colourText += '; legend: ' + legend.title + ' — ' + legend.items.map(item => item[1]).join(', ');
@@ -12285,8 +12531,8 @@ html>body{padding:0}</style>
       const sentence = positionSentence(spot); if (sentence) sentences.push(sentence);
       const effect = positionEffectLegend(spot); if (effect) sentences.push(effect);
     });
-    const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId));
-    if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => (record.chain ? 'chain ' + record.chain + ' ' : '') + compactRange(record.residues, record.icodes)).join('; ') + '.');
+    const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId) && record.residues.length && !(record.chain && ((entryById(record.entryId) || {}).hiddenChains || []).includes(record.chain)));
+    if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => selectionDefaultName(record, shownIds.size > 1) + (record.name ? ' (' + record.name + ')' : '') + ' in ' + colourName(record.color)).join('; ') + '.');
     /* Colour residues (2.53.0): "Residues A 20–45 are coloured orange." — each row as the key names it
        (its residues, after its model when more than one is shown), its name in parentheses, its colour
        in words. A row on a hidden chain is not drawn, so it is not described. */
@@ -14425,6 +14671,11 @@ html>body{padding:0}</style>
   }
 
   function renderAlignmentResults() {
+    const importedState = root.querySelector('#gpv-import-alignment-state');
+    if (importedState.dataset.applied && !alignmentResults.some(result => result.importCoverage)) {
+      delete importedState.dataset.applied;
+      importedState.textContent = 'No imported 0p fit is active. Show two models and select the 0p query as the reference.';
+    }
     const wrap = root.querySelector('#gpv-alignment-wrap');
     wrap.hidden = alignmentResults.length === 0;
     root.querySelector('#gpv-alignment-csv').disabled = alignmentResults.length === 0;
@@ -14438,7 +14689,7 @@ html>body{padding:0}</style>
          model hidden since is dimmed: the row describes a superposition the view no longer shows. */
       const target = entryById(result.entryId); const reference = entryById(result.referenceId);
       const caution = alignmentCaution(result); const hidden = Boolean(target && !target.visible);
-      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (copySetText(result.copies) ? ' · ' + copySetText(result.copies) : '') + (caution ? ' · ' + alignmentCautionText(result) : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
+      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (copySetText(result.copies) ? ' · ' + copySetText(result.copies) : '') + (caution ? ' · ' + alignmentCautionText(result) : '') + (result.importCoverage ? ' · reference ' + result.count + '/' + result.importCoverage[0] + ' (' + (100 * result.count / result.importCoverage[0]).toFixed(1) + '%), target ' + result.count + '/' + result.importCoverage[1] + ' (' + (100 * result.count / result.importCoverage[1]).toFixed(1) + '%)' : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
       values.forEach((value, index) => {
         const cell = document.createElement(index < 2 ? 'th' : 'td');
         cell.textContent = value;
@@ -14454,7 +14705,9 @@ html>body{padding:0}</style>
   function downloadAlignmentCsv() {
     const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const rows = [['model', 'reference', 'ca_pairs', 'sequence_identity', 'rmsd_angstrom', 'fitted_on', 'fit_ca_pairs', 'fit_rmsd_angstrom', 'mapping', 'chain_pairs', 'copy_sets']];
-    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '', copySetText(result.copies)]));
+    const imported = alignmentResults.some(result => result.importCoverage);
+    if (imported) rows[0].push('reference_chain_ca', 'target_chain_ca');
+    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '', copySetText(result.copies), ...(imported ? (result.importCoverage || ['', '']) : [])]));
     downloadBlob(rows.map(row => row.map(quote).join(',')).join('\n'), 'text/csv', 'protein-alignment-results.csv');
     updateStatus('Alignment CSV downloaded');
   }
@@ -14914,7 +15167,7 @@ html>body{padding:0}</style>
       colorMode: root.querySelector('#gpv-color-mode').value,
       modelOrder: root.querySelector('#gpv-order').value,
       alignmentMode: root.querySelector('#gpv-alignment-mode').value,
-      alignmentApplied: alignmentResults.length > 0,
+      alignmentApplied: alignmentResults.length > 0 && !alignmentResults.some(result => result.importCoverage),
       activeModel: active ? active.name : null,
       referenceModel: reference ? reference.name : null,
       allResidueLabels: root.querySelector('#gpv-all-labels').checked,
@@ -14923,6 +15176,7 @@ html>body{padding:0}</style>
       fog: root.querySelector('#gpv-fog').checked,
       labelStyle: root.querySelector('#gpv-label-style').value,
       legendPosition: root.querySelector('#gpv-legend-position').value,
+      legendRegionsOnly: Boolean(root.querySelector('#gpv-legend-regions-only')?.checked),
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),
@@ -15017,6 +15271,135 @@ html>body{padding:0}</style>
     updateStatus('Reproducible scene JSON downloaded');
   }
 
+  /* Import a pairwise 0p result; never send model coordinates anywhere. */
+  function makeImportedAlignment(data, reference, target) {
+    const cap = 10000;
+    const err = message => { throw new Error(message); };
+    if (!Array.isArray(data?.path) || data.path.length < 3 || data.path.length > cap ||
+        data.aligned !== data.path.length) err('Expected a pairwise 0p JSON result with at least three matched residues.');
+    const pairedChain = (side, entry, name) => {
+      if (!side || (side.chain != null && typeof side.chain !== 'string') || typeof side.seq !== 'string' ||
+          typeof side.pdb !== 'string' || !Array.isArray(side.labels) || !Number.isInteger(side.L) ||
+          side.L < 3 || side.L > cap || side.labels.length !== side.L || side.seq.length !== side.L) {
+        err('The 0p ' + name + ' is missing its chain, residue labels, sequence, or source coordinates.');
+      }
+      const coordinates = new Map();
+      const sourceChains = new Set();
+      for (const line of side.pdb.split(/\r?\n/)) {
+        if (!line.startsWith('ATOM  ') || line.slice(12, 16).trim() !== 'CA') continue;
+        sourceChains.add(line.slice(21, 22).trim());
+        const label = line.slice(22, 26).trim() + line.slice(26, 27).trim();
+        if (coordinates.has(label)) err('The 0p ' + name + ' contains ambiguous source Cα labels.');
+        const xyz = [30, 38, 46].map(i => Number(line.slice(i, i + 8).trim() || NaN));
+        if (xyz.some(v => !Number.isFinite(v))) err('Invalid 0p source coordinates.');
+        coordinates.set(label, xyz);
+      }
+      if (sourceChains.size !== 1) err('Expected one source chain in the 0p ' + name + '.');
+      const chain = side.chain ?? [...sourceChains][0];
+      const atoms = new Map();
+      entry.atoms.forEach((atom, i) => {
+        if (atom.atom !== 'CA' || atom.hetflag || (atom.chain || '').trim() !== chain) return;
+        const key = String(atom.resi) + insertionCodeOf(atom);
+        atoms.set(key, atoms.has(key) ? null : { atom, xyz: entry.originalAtoms[i] || atom });
+      });
+      const used = new Set();
+      const mapped = side.labels.map((label, i) => {
+        if (typeof label !== 'string' || !/^-?\d+[A-Za-z]?$/.test(label) || used.has(label)) {
+          err('Invalid or ambiguous residue labels in the 0p ' + name + '.');
+        }
+        used.add(label);
+        const local = atoms.get(label);
+        const source = coordinates.get(label);
+        const residue = local && aminoAcids[local.atom.resn];
+        if (!local || !source || !residue || residue !== side.seq[i] ||
+            Math.hypot(local.xyz.x - source[0], local.xyz.y - source[1], local.xyz.z - source[2]) > 0.003) {
+          err('The 0p ' + name + ' does not match ' + displayName(entry) + ', chain ' +
+              (chain || '(blank)') + ', residue ' + label + '. Check the reference, chain, and model.');
+        }
+        return local.atom;
+      });
+      if (atoms.size !== mapped.length) err('The 0p ' + name + ' and loaded chain have different Cα coverage.');
+      return { atoms: mapped, chain };
+    };
+    const query = pairedChain(data.query, reference, 'query');
+    const hit = pairedChain(data.target, target, 'target');
+    const a = query.atoms, b = hit.atoms;
+    let lastI = -1, lastJ = -1, same = 0;
+    const pairs = data.path.map(pair => {
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger) ||
+          pair[0] <= lastI || pair[1] <= lastJ || pair[0] >= a.length || pair[1] >= b.length) {
+        err('The 0p residue pairs must be in order, unique, and within both chains.');
+      }
+      [lastI, lastJ] = pair;
+      if (a[lastI].resn === b[lastJ].resn) same++;
+      return [a[lastI], b[lastJ]];
+    });
+    const hasPlane = index => {
+      const p = pairs[0][index], q = pairs[1][index];
+      const u = [q.x - p.x, q.y - p.y, q.z - p.z];
+      return pairs.slice(2).some(pair => {
+        const r = pair[index], v = [r.x - p.x, r.y - p.y, r.z - p.z];
+        return Math.hypot(u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]) > 1e-6;
+      });
+    };
+    if (!hasPlane(0) || !hasPlane(1)) err('Matched residues do not define a unique 3D rotation.');
+    return {
+      pairs, method: '0p pairs → viewer Kabsch', identity: same / pairs.length,
+      chainPairs: (query.chain || '(blank)') + '→' + (hit.chain || '(blank)'),
+      coverage: [a.length, b.length]
+    };
+  }
+
+  async function importResidueAlignment(file) {
+    if (!file) return;
+    const output = root.querySelector('#gpv-import-alignment-state');
+    const fail = message => { output.textContent = message; announce(message, 'error'); };
+    if (file.size > 5000000) { fail('Use a pairwise 0p JSON file under 5 MB.'); return; }
+    const shown = visibleEntries();
+    const ref = entryById(Number(root.querySelector('#gpv-reference').value));
+    const target = shown.find(entry => entry !== ref);
+    if (shown.length !== 2 || !shown.includes(ref)) { fail('Show exactly two models and select the 0p query as reference.'); return; }
+    try {
+      const raw = await file.text();
+      if (visibleEntries().length !== 2 || !visibleEntries().includes(ref) || !visibleEntries().includes(target) ||
+          Number(root.querySelector('#gpv-reference').value) !== ref.id) {
+        throw new Error('The selected models changed while reading the file. Import it again.');
+      }
+      if (typeof numeric === 'undefined' || typeof numeric.svd !== 'function') throw new Error('The numeric.js fit library did not load.');
+      materializeEntry(ref);
+      materializeEntry(target);
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error('This file is not valid JSON.'); }
+      const pairing = makeImportedAlignment(data, ref, target);
+      restoreCoordinates(false);
+      ref.deviationSamples = new Map();
+      const result = alignEntry(ref, target, null, pairing);
+      result.importCoverage = pairing.coverage;
+      ref.deviations = new Map([...ref.deviationSamples].map(([tag, list]) => [tag, mean(list)]));
+      ensembleSpread = ensembleAgreement(ref, [target]);
+      ref.deviationSamples = null;
+      alignmentResults = [result];
+      renderAlignmentResults();
+      applyStyle();
+      fitPrimary();
+      viewer.render();
+      const describe = total => result.count + '/' + total + ' (' + (100 * result.count / total).toFixed(1) + '%)';
+      output.dataset.applied = 'true';
+      output.textContent = 'Imported 0p pairs: reference ' + describe(result.importCoverage[0]) +
+        ', target ' + describe(result.importCoverage[1]) + ' · ' + result.rmsd.toFixed(3) +
+        ' Å viewer RMSD. Reimport the JSON after reopening a scene or session.';
+      announce('Imported ' + result.count + ' 0p residue pairs · viewer Kabsch RMSD ' + result.rmsd.toFixed(3) + ' Å.');
+    } catch (error) { fail(error.message); }
+  }
+
+  const importedAlignmentInput = root.querySelector('#gpv-import-alignment-file');
+  root.querySelector('#gpv-import-alignment').addEventListener('click', () => importedAlignmentInput.click());
+  importedAlignmentInput.addEventListener('change', () => {
+    const file = importedAlignmentInput.files[0];
+    importedAlignmentInput.value = '';
+    void importResidueAlignment(file);
+  });
   /* ---------- Share links ---------- */
 
   /* A scene restricted to models that were fetched by identifier, so the recipient's
@@ -15199,7 +15582,7 @@ html>body{padding:0}</style>
     if (['perspective', 'orthographic'].includes(settings.projection)) root.querySelector('#gpv-projection').value = settings.projection;
     if (['none', 'thin', 'bold'].includes(settings.outline)) root.querySelector('#gpv-outline').value = settings.outline;
     if (typeof settings.fog === 'boolean') root.querySelector('#gpv-fog').checked = settings.fog;
-    if (['boxed', 'plain'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
+    if (['boxed', 'plain', 'outline'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
     setFigureLabels(settings.figureLabels);
     /* A scene, session or share link is untrusted input: keep only short chain ids and #rrggbb colours. */
     resetAllChainColors();
@@ -15207,6 +15590,7 @@ html>body{padding:0}</style>
       if (chain.length <= 16 && /^#[0-9a-f]{6}$/i.test(String(color))) setChainColor(chain, String(color).toLowerCase());
     });
     if (['bottom-left', 'bottom-right', 'top-left', 'top-right', 'left', 'right'].includes(settings.legendPosition)) root.querySelector('#gpv-legend-position').value = settings.legendPosition;
+    root.querySelector('#gpv-legend-regions-only').checked = settings.legendRegionsOnly === true;
     if (typeof settings.chainsByPosition === 'boolean') root.querySelector('#gpv-chain-position').checked = settings.chainsByPosition;
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
@@ -16088,9 +16472,12 @@ html>body{padding:0}</style>
      key's title. Their eighth element names the set ('coloured', 'highlighted'), which is what Figure
      labels renames them by, whatever the colour scheme. */
   function legendItems(kind = 'figure') {
-    const scheme = defaultLegendItems(kind); const polar = polarLegendItems(kind); const plain = measurementLegendItems(kind);
-    const lines = [...polar, ...plain];
-    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint')], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight')]].filter(([, , entries]) => entries.length);
+    const regionsOnly = kind !== 'screen' && root.querySelector('#gpv-legend-regions-only')?.checked;
+    const annotatedMode = root.querySelector('#gpv-color-mode').value === 'annotated';
+    const scheme = !regionsOnly || annotatedMode ? defaultLegendItems(kind) : null;
+    const plain = regionsOnly ? [] : measurementLegendItems(kind);
+    const lines = regionsOnly ? [] : [...polarLegendItems(kind), ...plain];
+    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint', regionsOnly)], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight', regionsOnly)]].filter(([, , entries]) => entries.length);
     if (!scheme && !lines.length && !sets.length) return null;
     let legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
     sets.forEach(([set, word, entries]) => {
@@ -16129,11 +16516,11 @@ html>body{padding:0}</style>
      its residues ("A 20–45", after the model's name when the key covers more than one model); rows of
      one colour and one name are one entry. The swatch is the colour as drawn — a faded model's or
      chain's tint. */
-  function selectionLegendItems(kind = 'figure', action = 'paint') {
+  function selectionLegendItems(kind = 'figure', action = 'paint', namedOnly = false) {
     const ids = legendEntryIds(kind); const shown = new Set(ids); const seen = new Map();
     const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
     selectionRecords.forEach(record => {
-      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length) return;
+      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length || (namedOnly && !record.name?.trim())) return;
       const entry = entryById(record.entryId); if (!entry || !entry.model) return;
       if (record.chain && (entry.hiddenChains || []).includes(record.chain)) return;
       const faded = entry.faded || (record.chain && (entry.fadedChains || []).includes(record.chain));
@@ -16197,7 +16584,7 @@ html>body{padding:0}</style>
        one chainColor() override every consumer reads. */
     const row = (key, fallback, swatch, line = null) => {
       const tr = document.createElement('tr'); const th = document.createElement('th'); th.scope = 'row';
-      const isChainSwatch = mode === 'chain' && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback) && !/ \(faded\)$/.test(fallback);
+      const isChainSwatch = mode === 'chain' && key.startsWith('chain|') && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback) && !/ \(faded\)$/.test(fallback);
       if (isChainSwatch) {
         const chainId = fallback === '—' ? '' : fallback;
         const picker = document.createElement('input');
@@ -16269,6 +16656,51 @@ html>body{padding:0}</style>
   /* What a colour legend should list for the current colour scheme, or null when
      the scheme has nothing worth naming. kind is 'figure', 'comparison' (each panel
      already names its model, so no model legend), or 'screen'. */
+  /* Tell the reader about the named domains actually painted by this key's models. Include only
+     visible polymer atoms still drawing the domain colour (not a later paint or hide override). */
+  function annotatedDomainLegendGroups(kind) {
+    const ids = [...new Set(legendEntryIds(kind))];
+    const groups = new Map();
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    for (const id of ids) {
+      const entry = entryById(id);
+      if (!entry?.model) continue;
+      const domain = domainLookup(entry);
+      if (!domain.size) continue;
+      const paint = paintLookup(entry);
+      const hidden = selectionLookup(entry, 'hide');
+      const threshold = entry.scores.length ? hideBelow() : 0;
+      for (const atom of entry.atoms) {
+        const chain = atom.chain || '';
+        const record = domain.get(residueTag(atom));
+        if (!record || atom.hetflag || (entry.hiddenChains || []).includes(chain) ||
+            (threshold && Number(atom.b) < threshold) || hidden?.(atom) || paint?.(atom)) continue;
+        const faded = entry.faded || (entry.fadedChains || []).includes(chain);
+        const color = String(faded ? mixHex(record.color, paper, 0.72) : record.color).toLowerCase();
+        const name = record.name + (faded ? ' (faded)' : '');
+        const groupId = JSON.stringify([name, color]);
+        if (!groups.has(groupId)) groups.set(groupId, { name, color, ranges: new Map(), several: ids.length > 1 });
+        const group = groups.get(groupId);
+        const rangeId = JSON.stringify([id, chain]);
+        if (!group.ranges.has(rangeId)) group.ranges.set(rangeId, { chain, entry, residues: new Map() });
+        const range = group.ranges.get(rangeId);
+        range.residues.set(residueCodeTag(atom), [atom.resi, insertionCodeOf(atom)]);
+      }
+    }
+    const values = [...groups.values()];
+    const counts = new Map();
+    values.forEach(({ name }) => counts.set(name, (counts.get(name) || 0) + 1));
+    return values.map(group => counts.get(group.name) > 1 ? { ...group, name: group.name + ' (' + group.color + ')' } : group);
+  }
+
+  function annotatedDomainLegendWhere(group) {
+    return [...group.ranges.values()].map(({ chain, entry, residues }) => {
+      const points = [...residues.values()];
+      return (group.several ? displayName(entry) + ' ' : '') + (chain ? chain + ':' : '') +
+        compactRange(points.map(point => point[0]), points.map(point => point[1]));
+    }).join('; ');
+  }
+
   function defaultLegendItems(kind = 'figure') {
     const mode = root.querySelector('#gpv-color-mode').value;
     /* A key lists what is drawn (FC4-20, FC4-24): residue type names only the classes the shown
@@ -16300,11 +16732,13 @@ html>body{padding:0}</style>
       return { title: residueData.name, items: [...items, ['#d1d5db', 'no value', 'No value']] };
     }
     if (mode === 'annotated') {
-      const active = sequenceEntry();
-      const applicable = active ? domainRecords.filter(record => domainApplies(record, active)) : domainRecords;
-      const seen = new Map(); applicable.forEach(record => { if (!seen.has(record.name)) seen.set(record.name, record); });
-      if (!seen.size) return { title: 'Domains', items: [['#9ca3af', 'none', 'No annotated domains yet — Annotate → Domains']] };
-      return { title: 'Domains', items: [...seen.values()].slice(0, 12).map(record => [record.color, clipText(record.name, 18), record.name + ' · ' + clipText(domainRecordRanges(record), 30)]) };
+      const groups = annotatedDomainLegendGroups(kind);
+      if (!groups.length) return kind === 'screen'
+        ? { title: 'Domains', items: [['#9ca3af', 'none shown', 'No named domains are visible — Annotate → Domains']] }
+        : null;
+      return { title: 'Domains', ...legendNamesOrCount(groups, group => [
+        group.color, clipText(group.name, 40), group.name + ' · ' + annotatedDomainLegendWhere(group), undefined, undefined, group.name
+      ]) };
     }
     if (mode === 'domain') {
       const active = sequenceEntry(); const found = active && active.domains;
@@ -16632,6 +17066,29 @@ html>body{padding:0}</style>
     return canvas.toDataURL('image/png');
   }
 
+
+  /* This limits the visual key on exports, not the explanatory caption or on-screen legend. */
+  {
+    const legendSwitch = root.querySelector('#gpv-export-legend');
+    const control = document.createElement('label');
+    control.className = 'form-check form-switch';
+    control.title = 'Keep only named domains, coloured selections and highlights in exported colour keys. The full key still appears in the viewer.';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'gpv-legend-regions-only';
+    input.className = 'form-check-input';
+    const text = document.createElement('span');
+    text.className = 'form-check-label';
+    text.textContent = 'Named regions only';
+    control.append(input, text);
+    legendSwitch.closest('label').after(control);
+    input.addEventListener('change', () => {
+      renderFigureLabels();
+      renderLegendKey();
+      renderPublicationChecks();
+      updateStatus(input.checked ? 'Exported colour keys show named regions only' : 'Exported colour keys show the full legend');
+    });
+  }
   /* ---------- Scale bar ---------- */
 
   let sceneCentreCache = null;
@@ -17035,7 +17492,7 @@ html>body{padding:0}</style>
      style. `color` is the record's own colour, or nothing for the default. */
   function svgLabelLook(color) {
     const style = labelStyle(null, { color });
-    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false };
+    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false, halo: style.haloColor };
   }
 
   function svgLabel(position, text, fontSize, look, anchor = 'middle') {
@@ -17043,8 +17500,10 @@ html>body{padding:0}</style>
     const width = svgMeasure.measureText(text).width + fontSize * 0.9; const height = fontSize * 1.6;
     const x = anchor === 'start' ? position.x : anchor === 'end' ? position.x - width : position.x - width / 2;
     const y = position.y - height / 2;
+    const halo = look.halo ? ' stroke="' + look.halo + '" stroke-width="' +
+      f(Math.max(1.5, fontSize * 0.14)) + '" stroke-linejoin="round" paint-order="stroke fill"' : '';
     return '<g>' + (look.boxed ? '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(width) + '" height="' + f(height) + '" rx="' + f(fontSize * 0.3) + '" fill="' + look.paper + '" fill-opacity="0.88" stroke="' + look.border + '" stroke-width="1"/>' : '')
-      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '">' + svgEscape(text) + '</text></g>';
+      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '"' + halo + '>' + svgEscape(text) + '</text></g>';
   }
 
   /* The same rows legendMetrics hands the canvas drawer, so a PNG and an SVG of one figure wrap
@@ -17381,6 +17840,7 @@ html>body{padding:0}</style>
   function legendKeyUnavailable() {
     if (!structures.length) return 'Load a model first — the key names what the figure is coloured by.';
     if (legendItems('figure')) return '';
+    if (root.querySelector('#gpv-legend-regions-only')?.checked) return 'No named regions are drawn. Name a coloured selection or highlight, or colour by named domains.';
     const mode = root.querySelector('#gpv-color-mode').value;
     const shown = displayedEntries().filter(entry => entry.model);
     const reasons = {
@@ -18506,17 +18966,24 @@ function show(pane, preserveView) {
   styleFocusSticks(m, s);
   styleSelections(m, s);
   pane.rows = stripRows(m); drawStrip(pane, s);
-  (s.labels || []).forEach(l => pane.viewer.addLabel(l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
+  const glyphHaloStyle = ${glyphHaloStyle.toString()};
+  const glyphHaloInk = ${glyphHaloInk.toString()};
+  const reportFigureText = (panel, text, style) => {
+    if (initial.labelStyle === 'outline') style = glyphHaloStyle(text, { ...style, haloColor: glyphHaloInk(style.fontColor) });
+    else if (initial.labelStyle === 'plain') style = { ...style, showBackground: false, borderThickness: 0 };
+    return panel.viewer.addLabel(text, style);
+  };
+  (s.labels || []).forEach(l => reportFigureText(pane, l.text, { position: { x: l.x, y: l.y, z: l.z }, backgroundColor: '#fff', fontColor: l.color || '#111827', borderColor: l.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: l.size || 12, inFront: true }));
   (s.shapes || []).forEach(sh => {
     if (sh.kind === 'arrow') pane.viewer.addArrow({ start: sh.start, end: sh.end, radius: sh.radius, radiusRatio: 2.2, mid: 0.72, color: sh.color });
     else if (sh.kind === 'cylinder') pane.viewer.addCylinder({ start: sh.start, end: sh.end, radius: sh.radius, color: sh.color, dashed: !!sh.dashed, fromCap: 1, toCap: 1 });
     else if (sh.kind === 'line') pane.viewer.addLine({ start: sh.start, end: sh.end, color: sh.color, dashed: !!sh.dashed, linewidth: sh.width || 2 });
     else if (sh.kind === 'sphere') pane.viewer.addSphere({ center: sh.center, radius: sh.radius, color: sh.color, alpha: sh.alpha === undefined ? 1 : sh.alpha });
-    else if (sh.kind === 'label') pane.viewer.addLabel(sh.text, { position: sh.position, backgroundColor: '#fff', fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    else if (sh.kind === 'label') reportFigureText(pane, sh.text, { position: sh.position, backgroundColor: '#fff', fontColor: sh.color || '#111827', borderColor: sh.color || '#94a3b8', borderThickness: initial.labelStyle === 'plain' ? 0 : 1, showBackground: initial.labelStyle !== 'plain', fontSize: Math.round(13 * (sh.size || 1)), inFront: true, backgroundOpacity: 0.85 });
   });
   if (panes.indexOf(pane) === 0) (initial.screenText || []).forEach(t => {
     const w = pane.stage.clientWidth || 800, h = pane.stage.clientHeight || 480, margin = 16, right = t.corner.endsWith('right'), bottom = t.corner.startsWith('bottom');
-    pane.viewer.addLabel(t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), backgroundColor: '#fff', fontColor: t.color, borderColor: t.color, borderThickness: 1, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 });
+    reportFigureText(pane, t.text, { position: { x: Math.max(0, Math.min(w, (right ? w - margin : margin) + (t.dx || 0))), y: Math.max(0, Math.min(h, (bottom ? h - margin : margin) + (t.dy || 0))), z: 0 }, useScreen: true, alignment: (bottom ? 'bottom' : 'top') + (right ? 'Right' : 'Left'), backgroundColor: '#fff', fontColor: t.color, borderColor: t.color, borderThickness: 1, fontSize: Math.round(16 * (t.size || 1)), inFront: true, backgroundOpacity: 0.85 });
   });
   if (oldView) pane.viewer.setView(oldView); else pane.viewer.zoomTo();
   pane.viewer.render();
@@ -20908,6 +21375,236 @@ applyBackground();
   applyStyle();
   updateStatus();
   if (typeof gpvRenderIcons === 'function') gpvRenderIcons(root);
+  /* Save the primary stage directly, without fitting a second camera or laying out its text again.
+     Labels, callouts and annotations are part of the 3Dmol canvas; editing controls are not. */
+  root.querySelector('#gpv-save-view-png').addEventListener('click', () => {
+    if (!displayedEntries().some(entry => entry.model)) {
+      announce('Show a model before saving the view', 'error');
+      return;
+    }
+    try {
+      viewer.render();
+      const canvas = viewer.getCanvas();
+      const png = viewer.pngURI();
+      if (!canvas.width || !canvas.height || !png.startsWith('data:image/png;base64,')) {
+        throw new Error('the primary canvas did not return a PNG');
+      }
+      const link = document.createElement('a');
+      link.href = png;
+      link.download = 'protein-current-view.png';
+      link.click();
+      announce('Current view PNG downloaded · ' + canvas.width + ' × ' + canvas.height + ' px');
+    } catch (error) {
+      announce('Could not save the current view: ' + error.message, 'error');
+    }
+  });
+  /* Vendored gifenc 1.0.3, dist/gifenc.esm.js from the public npm tarball:
+     https://registry.npmjs.org/gifenc/-/gifenc-1.0.3.tgz
+     Upstream dist SHA-256: 217761244379253ba5815510d3048a4fb1f4c4dbe9fb51a5cfbfe26f34eec093.
+     Only adjusted the module export to keep this dependency private inside the viewer.
+
+The MIT License (MIT)
+Copyright (c) 2017 Matt DesLauriers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.
+  */
+  const viewerGifEncoder = (() => {
+var X={signature:"GIF",version:"89a",trailer:59,extensionIntroducer:33,applicationExtensionLabel:255,graphicControlExtensionLabel:249,imageSeparator:44,signatureSize:3,versionSize:3,globalColorTableFlagMask:128,colorResolutionMask:112,sortFlagMask:8,globalColorTableSizeMask:7,applicationIdentifierSize:8,applicationAuthCodeSize:3,disposalMethodMask:28,userInputFlagMask:2,transparentColorFlagMask:1,localColorTableFlagMask:128,interlaceFlagMask:64,idSortFlagMask:32,localColorTableSizeMask:7};function F(t=256){let e=0,s=new Uint8Array(t);return{get buffer(){return s.buffer},reset(){e=0},bytesView(){return s.subarray(0,e)},bytes(){return s.slice(0,e)},writeByte(r){n(e+1),s[e]=r,e++},writeBytes(r,o=0,i=r.length){n(e+i);for(let c=0;c<i;c++)s[e++]=r[c+o]},writeBytesView(r,o=0,i=r.byteLength){n(e+i),s.set(r.subarray(o,o+i),e),e+=i}};function n(r){var o=s.length;if(o>=r)return;var i=1024*1024;r=Math.max(r,o*(o<i?2:1.125)>>>0),o!=0&&(r=Math.max(r,256));let c=s;s=new Uint8Array(r),e>0&&s.set(c.subarray(0,e),0)}}var O=12,J=5003,lt=[0,1,3,7,15,31,63,127,255,511,1023,2047,4095,8191,16383,32767,65535];function at(t,e,s,n,r=F(512),o=new Uint8Array(256),i=new Int32Array(J),c=new Int32Array(J)){let x=i.length,a=Math.max(2,n);o.fill(0),c.fill(0),i.fill(-1);let l=0,f=0,g=a+1,h=g,b=!1,w=h,_=(1<<w)-1,u=1<<g-1,k=u+1,B=u+2,p=0,A=s[0],z=0;for(let y=x;y<65536;y*=2)++z;z=8-z,r.writeByte(a),I(u);let d=s.length;for(let y=1;y<d;y++){t:{let m=s[y],v=(m<<O)+A,M=m<<z^A;if(i[M]===v){A=c[M];break t}let V=M===0?1:x-M;for(;i[M]>=0;)if(M-=V,M<0&&(M+=x),i[M]===v){A=c[M];break t}I(A),A=m,B<1<<O?(c[M]=B++,i[M]=v):(i.fill(-1),B=u+2,b=!0,I(u))}}return I(A),I(k),r.writeByte(0),r.bytesView();function I(y){for(l&=lt[f],f>0?l|=y<<f:l=y,f+=w;f>=8;)o[p++]=l&255,p>=254&&(r.writeByte(p),r.writeBytesView(o,0,p),p=0),l>>=8,f-=8;if((B>_||b)&&(b?(w=h,_=(1<<w)-1,b=!1):(++w,_=w===O?1<<w:(1<<w)-1)),y==k){for(;f>0;)o[p++]=l&255,p>=254&&(r.writeByte(p),r.writeBytesView(o,0,p),p=0),l>>=8,f-=8;p>0&&(r.writeByte(p),r.writeBytesView(o,0,p),p=0)}}}var $=at;function D(t,e,s){return t<<8&63488|e<<2&992|s>>3}function G(t,e,s,n){return t>>4|e&240|(s&240)<<4|(n&240)<<8}function j(t,e,s){return t>>4<<8|e&240|s>>4}function R(t,e,s){return t<e?e:t>s?s:t}function T(t){return t*t}function tt(t,e,s){var n=0,r=1e100;let o=t[e],i=o.cnt,c=o.ac,x=o.rc,a=o.gc,l=o.bc;for(var f=o.fw;f!=0;f=t[f].fw){let h=t[f],b=h.cnt,w=i*b/(i+b);if(!(w>=r)){var g=0;s&&(g+=w*T(h.ac-c),g>=r)||(g+=w*T(h.rc-x),!(g>=r)&&(g+=w*T(h.gc-a),!(g>=r)&&(g+=w*T(h.bc-l),!(g>=r)&&(r=g,n=f))))}}o.err=r,o.nn=n}function Q(){return{ac:0,rc:0,gc:0,bc:0,cnt:0,nn:0,fw:0,bk:0,tm:0,mtm:0,err:0}}function ut(t,e){let s=e==="rgb444"?4096:65536,n=new Array(s),r=t.length;if(e==="rgba4444")for(let o=0;o<r;++o){let i=t[o],c=i>>24&255,x=i>>16&255,a=i>>8&255,l=i&255,f=G(l,a,x,c),g=f in n?n[f]:n[f]=Q();g.rc+=l,g.gc+=a,g.bc+=x,g.ac+=c,g.cnt++}else if(e==="rgb444")for(let o=0;o<r;++o){let i=t[o],c=i>>16&255,x=i>>8&255,a=i&255,l=j(a,x,c),f=l in n?n[l]:n[l]=Q();f.rc+=a,f.gc+=x,f.bc+=c,f.cnt++}else for(let o=0;o<r;++o){let i=t[o],c=i>>16&255,x=i>>8&255,a=i&255,l=D(a,x,c),f=l in n?n[l]:n[l]=Q();f.rc+=a,f.gc+=x,f.bc+=c,f.cnt++}return n}function H(t,e,s={}){let{format:n="rgb565",clearAlpha:r=!0,clearAlphaColor:o=0,clearAlphaThreshold:i=0,oneBitAlpha:c=!1}=s;if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");let x=new Uint32Array(t.buffer),a=s.useSqrt!==!1,l=n==="rgba4444",f=ut(x,n),g=f.length,h=g-1,b=new Uint32Array(g+1);for(var w=0,u=0;u<g;++u){let C=f[u];if(C!=null){var _=1/C.cnt;l&&(C.ac*=_),C.rc*=_,C.gc*=_,C.bc*=_,f[w++]=C}}T(e)/w<.022&&(a=!1);for(var u=0;u<w-1;++u)f[u].fw=u+1,f[u+1].bk=u,a&&(f[u].cnt=Math.sqrt(f[u].cnt));a&&(f[u].cnt=Math.sqrt(f[u].cnt));var k,B,p;for(u=0;u<w;++u){tt(f,u,!1);var A=f[u].err;for(B=++b[0];B>1&&(p=B>>1,!(f[k=b[p]].err<=A));B=p)b[B]=k;b[B]=u}var z=w-e;for(u=0;u<z;){for(var d;;){var I=b[1];if(d=f[I],d.tm>=d.mtm&&f[d.nn].mtm<=d.tm)break;d.mtm==h?I=b[1]=b[b[0]--]:(tt(f,I,!1),d.tm=u);var A=f[I].err;for(B=1;(p=B+B)<=b[0]&&(p<b[0]&&f[b[p]].err>f[b[p+1]].err&&p++,!(A<=f[k=b[p]].err));B=p)b[B]=k;b[B]=I}var y=f[d.nn],m=d.cnt,v=y.cnt,_=1/(m+v);l&&(d.ac=_*(m*d.ac+v*y.ac)),d.rc=_*(m*d.rc+v*y.rc),d.gc=_*(m*d.gc+v*y.gc),d.bc=_*(m*d.bc+v*y.bc),d.cnt+=y.cnt,d.mtm=++u,f[y.bk].fw=y.fw,f[y.fw].bk=y.bk,y.mtm=h}let M=[];var V=0;for(u=0;;++V){let L=R(Math.round(f[u].rc),0,255),C=R(Math.round(f[u].gc),0,255),Y=R(Math.round(f[u].bc),0,255),E=255;if(l){if(E=R(Math.round(f[u].ac),0,255),c){let st=typeof c=="number"?c:127;E=E<=st?0:255}r&&E<=i&&(L=C=Y=o,E=0)}let K=l?[L,C,Y,E]:[L,C,Y];if(xt(M,K)||M.push(K),(u=f[u].fw)==0)break}return M}function xt(t,e){for(let s=0;s<t.length;s++){let n=t[s],r=n[0]===e[0]&&n[1]===e[1]&&n[2]===e[2],o=n.length>=4&&e.length>=4?n[3]===e[3]:!0;if(r&&o)return!0}return!1}function U(t,e){var s=0,n;for(n=0;n<t.length;n++){let r=t[n]-e[n];s+=r*r}return s}function P(t,e){return e>1?Math.round(t/e)*e:t}function et(t,{roundRGB:e=5,roundAlpha:s=10,oneBitAlpha:n=null}={}){let r=new Uint32Array(t.buffer);for(let o=0;o<r.length;o++){let i=r[o],c=i>>24&255,x=i>>16&255,a=i>>8&255,l=i&255;if(c=P(c,s),n){let f=typeof n=="number"?n:127;c=c<=f?0:255}l=P(l,e),a=P(a,e),x=P(x,e),r[o]=c<<24|x<<16|a<<8|l<<0}}function nt(t,e,s="rgb565"){if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");if(e.length>256)throw new Error("applyPalette() only works with 256 colors or less");let n=new Uint32Array(t.buffer),r=n.length,o=s==="rgb444"?4096:65536,i=new Uint8Array(r),c=new Array(o),x=s==="rgba4444";if(s==="rgba4444")for(let a=0;a<r;a++){let l=n[a],f=l>>24&255,g=l>>16&255,h=l>>8&255,b=l&255,w=G(b,h,g,f),_=w in c?c[w]:c[w]=gt(b,h,g,f,e);i[a]=_}else{let a=s==="rgb444"?j:D;for(let l=0;l<r;l++){let f=n[l],g=f>>16&255,h=f>>8&255,b=f&255,w=a(b,h,g),_=w in c?c[w]:c[w]=bt(b,h,g,e);i[l]=_}}return i}function gt(t,e,s,n,r){let o=0,i=1e100;for(let c=0;c<r.length;c++){let x=r[c],a=x[3],l=q(a-n);if(l>i)continue;let f=x[0];if(l+=q(f-t),l>i)continue;let g=x[1];if(l+=q(g-e),l>i)continue;let h=x[2];l+=q(h-s),!(l>i)&&(i=l,o=c)}return o}function bt(t,e,s,n){let r=0,o=1e100;for(let i=0;i<n.length;i++){let c=n[i],x=c[0],a=q(x-t);if(a>o)continue;let l=c[1];if(a+=q(l-e),a>o)continue;let f=c[2];a+=q(f-s),!(a>o)&&(o=a,r=i)}return r}function rt(t,e,s=5){if(!t.length||!e.length)return;let n=t.map(i=>i.slice(0,3)),r=s*s,o=t[0].length;for(let i=0;i<e.length;i++){let c=e[i];c.length<o?c=[c[0],c[1],c[2],255]:c.length>o?c=c.slice(0,3):c=c.slice();let x=N(n,c.slice(0,3),U),a=x[0],l=x[1];l>0&&l<=r&&(t[a]=c)}}function q(t){return t*t}function W(t,e,s=U){let n=Infinity,r=-1;for(let o=0;o<t.length;o++){let i=t[o],c=s(e,i);c<n&&(n=c,r=o)}return r}function N(t,e,s=U){let n=Infinity,r=-1;for(let o=0;o<t.length;o++){let i=t[o],c=s(e,i);c<n&&(n=c,r=o)}return[r,n]}function ot(t,e,s=U){return t[W(t,e,s)]}function ct(t={}){let{initialCapacity:e=4096,auto:s=!0}=t,n=F(e),r=5003,o=new Uint8Array(256),i=new Int32Array(r),c=new Int32Array(r),x=!1;return{reset(){n.reset(),x=!1},finish(){n.writeByte(X.trailer)},bytes(){return n.bytes()},bytesView(){return n.bytesView()},get buffer(){return n.buffer},get stream(){return n},writeHeader:a,writeFrame(l,f,g,h={}){let{transparent:b=!1,transparentIndex:w=0,delay:_=0,palette:u=null,repeat:k=0,colorDepth:B=8,dispose:p=-1}=h,A=!1;if(s?x||(A=!0,a(),x=!0):A=Boolean(h.first),f=Math.max(0,Math.floor(f)),g=Math.max(0,Math.floor(g)),A){if(!u)throw new Error("First frame must include a { palette } option");pt(n,f,g,u,B),it(n,u),k>=0&&dt(n,k)}let z=Math.round(_/10);wt(n,p,z,b,w);let d=Boolean(u)&&!A;ht(n,f,g,d?u:null),d&&it(n,u),yt(n,l,f,g,B,o,i,c)}};function a(){ft(n,"GIF89a")}}function wt(t,e,s,n,r){t.writeByte(33),t.writeByte(249),t.writeByte(4),r<0&&(r=0,n=!1);var o,i;n?(o=1,i=2):(o=0,i=0),e>=0&&(i=e&7),i<<=2;let c=0;t.writeByte(0|i|c|o),S(t,s),t.writeByte(r||0),t.writeByte(0)}function pt(t,e,s,n,r=8){let o=1,i=0,c=Z(n.length)-1,x=o<<7|r-1<<4|i<<3|c,a=0,l=0;S(t,e),S(t,s),t.writeBytes([x,a,l])}function dt(t,e){t.writeByte(33),t.writeByte(255),t.writeByte(11),ft(t,"NETSCAPE2.0"),t.writeByte(3),t.writeByte(1),S(t,e),t.writeByte(0)}function it(t,e){let s=1<<Z(e.length);for(let n=0;n<s;n++){let r=[0,0,0];n<e.length&&(r=e[n]),t.writeByte(r[0]),t.writeByte(r[1]),t.writeByte(r[2])}}function ht(t,e,s,n){if(t.writeByte(44),S(t,0),S(t,0),S(t,e),S(t,s),n){let r=0,o=0,i=Z(n.length)-1;t.writeByte(128|r|o|0|i)}else t.writeByte(0)}function yt(t,e,s,n,r=8,o,i,c){$(s,n,e,r,t,o,i,c)}function S(t,e){t.writeByte(e&255),t.writeByte(e>>8&255)}function ft(t,e){for(var s=0;s<e.length;s++)t.writeByte(e.charCodeAt(s))}function Z(t){return Math.max(Math.ceil(Math.log2(t)),1)}
+    return { GIFEncoder: ct, quantize: H, applyPalette: nt };
+  })();
+  /* A deterministic spin in a dedicated renderer. The primary camera, its motion, view modes and
+     active editing tools aren't commandeered, and WebM still records through its previous path. */
+  let gifSpinHost = null;
+  let gifSpinViewer = null;
+  function resetGifSpinViewer(width = 4, height = 4) {
+    if (!gifSpinHost) {
+      gifSpinHost = document.createElement('div');
+      gifSpinHost.className = 'gpv-export-surface';
+      gifSpinHost.setAttribute('aria-hidden', 'true');
+      root.append(gifSpinHost);
+    }
+    gifSpinHost.style.width = width + 'px';
+    gifSpinHost.style.height = height + 'px';
+    if (!gifSpinViewer) gifSpinViewer = $3Dmol.createViewer(gifSpinHost, viewerOptions());
+    else {
+      gifSpinViewer.removeAllLabels();
+      gifSpinViewer.removeAllShapes();
+      gifSpinViewer.removeAllModels();
+      if (typeof gifSpinViewer.removeAllSurfaces === 'function') gifSpinViewer.removeAllSurfaces();
+      gifSpinViewer.resize();
+    }
+    return gifSpinViewer;
+  }
+
+  async function downloadSpinGif() {
+    const button = root.querySelector('#gpv-spin-gif');
+    if (button.disabled) return;
+    const shown = displayedEntries().filter(entry => entry.model);
+    if (!shown.length) { announce('Show a model before exporting a spin GIF', 'error'); return; }
+    if (exportRendering()) { announce('Wait for the other export to finish, then download the spin GIF', 'error'); return; }
+    button.disabled = true;
+    const done = setBusy('Rendering spin GIF…');
+    const originalLabel = button.textContent;
+    try {
+      const width = 480;
+      const stage = root.querySelector('#gpv-stage');
+      const height = Math.min(460, Math.max(260, Math.round(width * stage.clientHeight / Math.max(1, stage.clientWidth))));
+      const dimensions = { width, height, textScale: 1 };
+      const frameCount = 36;
+      const seconds = Number(root.querySelector('#gpv-video-length').value) || 5;
+      const duration = seconds * 1000;
+      const palette = figurePalette();
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const wantsLegend = root.querySelector('#gpv-spin-gif-legend').checked;
+      const legend = wantsLegend ? legendMetrics(ctx, 1, 'figure', false, width - 24) : null;
+      /* Footer layout does not change as the structure turns. A very long legend can be exported
+         separately rather than producing a giant multiframe file. */
+      if (legend && legend.height > 240) throw new Error('the colour legend is too tall for a GIF; untick it and use Download legend key separately');
+      const footerHeight = legend ? Math.ceil(legend.height + 24) : 0;
+      canvas.height = height + footerHeight;
+      ctx.fillStyle = palette.paper;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (legend) drawPlddtLegend(ctx, 12, height + 10 - legend.top, 1, palette, 'figure', false, false, width - 24);
+      const target = resetGifSpinViewer(width, height);
+      const current = viewer.getView().slice();
+      target.setBackgroundColor(palette.paper, 1);
+      if (typeof target.setProjection === 'function') target.setProjection(root.querySelector('#gpv-projection').value);
+      applyViewStyle(target);
+      const pending = shown.map(entry => {
+        const model = target.addModel(entry.text, entry.format);
+        adoptEntryAtoms(model.selectedAtoms({}), entry);
+        return applyModelStyle(model, entry, target);
+      });
+      const ids = new Set(shown.map(entry => entry.id));
+      /* Match the starting orientation, but fit once in the GIF's smaller aspect ratio around
+         the structure itself so every frame spins about the same centre. */
+      target.zoomTo();
+      drawOverlays(target, ids, dimensions);
+      await Promise.all(pending);
+      target.zoomTo();
+      const frame = target.getView().slice();
+      for (let i = 4; i < 8; i += 1) frame[i] = current[i];
+      target.setView(frame);
+      const { GIFEncoder, quantize, applyPalette } = viewerGifEncoder;
+      const gif = GIFEncoder();
+      for (let i = 0; i < frameCount; i += 1) {
+        if (i) target.rotate(360 / frameCount, 'y');
+        target.render();
+        const source = target.getCanvas();
+        if (!source || !source.width || !source.height) throw new Error('the GIF renderer did not return a frame');
+        ctx.fillStyle = palette.paper;
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(source, 0, 0, width, height);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const colors = quantize(pixels, 256);
+        /* GIF delays are centiseconds, distributed so the complete loop matches Spin length. */
+        const delay = 10 * (Math.round((i + 1) * duration / frameCount / 10) - Math.round(i * duration / frameCount / 10));
+        gif.writeFrame(applyPalette(pixels, colors), width, canvas.height, { palette: colors, delay, repeat: 0 });
+        if (i % 4 === 0) {
+          button.textContent = 'Rendering ' + (i + 1) + ' / ' + frameCount + '…';
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
+      gif.finish();
+      downloadBlob(gif.bytes(), 'image/gif', 'protein-spin.gif');
+      announce('Spin GIF downloaded · ' + frameCount + ' frames · ' + width + ' × ' + canvas.height + ' px' + (legend ? ' · colour legend included' : ''));
+    } catch (error) {
+      announce('Could not export spin GIF: ' + error.message, 'error');
+    } finally {
+      if (gifSpinViewer) resetGifSpinViewer();
+      done();
+      button.textContent = originalLabel;
+      button.disabled = false;
+    }
+  }
+
+  root.querySelector('#gpv-spin-gif').addEventListener('click', () => { void downloadSpinGif(); });
+  /* Optional camera-driven detail. Scope it to the primary interactive view, not saved
+     scene representations, export cameras, or the independently controlled comparison panels. */
+  const autoAtomDetailControl = root.querySelector('#gpv-auto-atom-detail');
+  const autoAtomDetailStatus = root.querySelector('#gpv-auto-atom-detail-status');
+  let autoAtomDetailCache = null;
+  let autoAtomDetailActive = null;
+  let autoAtomDetailTimer = 0;
+
+  function autoAtomDetailTarget() {
+    if (!selectedResidue) return null;
+    const entry = entryById(selectedResidue.entryId);
+    if (!entry?.model || !displayedEntries().includes(entry)) return null;
+    if (autoAtomDetailCache?.selection === selectedResidue && autoAtomDetailCache.atoms === entry.atoms) {
+      return autoAtomDetailCache.target;
+    }
+    const anchor = residueAlphaCarbon(entry, selectedResidue.chain, selectedResidue.resi, selectedResidue.icode);
+    const polymerCa = anchor?.atom === 'CA' && !anchor.hetflag;
+    const keys = polymerCa ? new Set(entry.atoms.filter(atom => atom.atom === 'CA' && !atom.hetflag &&
+      (atom.x - anchor.x) ** 2 + (atom.y - anchor.y) ** 2 + (atom.z - anchor.z) ** 2 <= 49).map(focusKey)) : null;
+    const hasDetail = keys && entry.atoms.some(atom => !atom.hetflag && atom.atom !== 'CA' && keys.has(focusKey(atom)));
+    const target = hasDetail ? { entry, anchor, keys } : null;
+    autoAtomDetailCache = { selection: selectedResidue, atoms: entry.atoms, target };
+    return target;
+  }
+
+  function applyAutoAtomDetail(model, entry, host) {
+    const detail = autoAtomDetailActive;
+    if (host !== viewer || detail?.entry !== entry || !autoAtomDetailControl.checked ||
+        root.querySelector('#gpv-style').value !== 'cartoon') return;
+    const hidden = entry.hiddenChains || [];
+    const threshold = entry.scores.length ? hideBelow() : 0;
+    const paint = paintLookup(entry);
+    const color = paint ? { colorfunc: atom => paint(atom) || elementColorOf(atom) } : { colorscheme: 'default' };
+    model.setStyle({ predicate: atom => !atom.hetflag && detail.keys.has(focusKey(atom)) &&
+      !hidden.includes(atom.chain || '') && (!threshold || Number(atom.b) >= threshold) },
+      { stick: { radius: 0.16, ...color } }, true);
+  }
+
+  function updateAutoAtomDetail() {
+    autoAtomDetailTimer = 0;
+    const enabled = autoAtomDetailControl.checked;
+    autoAtomDetailStatus.hidden = !enabled;
+    const cartoon = root.querySelector('#gpv-style').value === 'cartoon';
+    const surface = root.querySelector('#gpv-surface').value !== 'none';
+    const target = enabled && cartoon && !surface ? autoAtomDetailTarget() : null;
+    if (enabled && (document.hidden || exportsInFlight)) {
+      autoAtomDetailTimer = setTimeout(updateAutoAtomDetail, 160);
+      return;
+    }
+    /* Hysteresis keeps the representation from blinking on/off at one zoom boundary. */
+    const scale = target ? pixelsPerAngstrom(viewer, target.anchor) : null;
+    const threshold = target === autoAtomDetailActive ? 15 : 19;
+    const next = scale && scale >= threshold ? target : null;
+    const message = next ? 'Close-up: sticks around ' + (next.anchor.resn || 'residue') + ' ' +
+      (next.anchor.chain ? next.anchor.chain + ':' : '') + residueNumber(next.anchor) :
+      !cartoon || surface ? 'Close-up detail is available in Cartoon mode without a surface.' :
+      target ? 'Zoom in to show nearby atoms.' :
+      selectedResidue ? 'Select a protein residue with atomic coordinates.' : 'Select a protein residue, then zoom in.';
+    if (autoAtomDetailStatus.textContent !== message) autoAtomDetailStatus.textContent = message;
+    if (next !== autoAtomDetailActive) { autoAtomDetailActive = next; applyStyle(); }
+    if (enabled) autoAtomDetailTimer = setTimeout(updateAutoAtomDetail, 160);
+    else autoAtomDetailCache = null;
+  }
+
+  autoAtomDetailControl.addEventListener('change', () => {
+    clearTimeout(autoAtomDetailTimer);
+    updateAutoAtomDetail();
+  });
 })();
 </script>
 

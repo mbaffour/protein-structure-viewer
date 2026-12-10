@@ -7689,7 +7689,7 @@ await step('[u54 B] The residue card colours its residue in the well\'s colour, 
   try {
     await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
     let card = await u54Card(fresh);
-    if (!card.open || card.paint !== 'Colour' || card.well !== await fresh.inputValue('#gpv-selection-color')) throw new Error('the card before: ' + JSON.stringify(card));
+    if (!card.open || card.paint !== 'Colour residue' || card.well !== await fresh.inputValue('#gpv-selection-color')) throw new Error('the card before: ' + JSON.stringify(card));
     /* Tab from Colour reaches the well, then Focus. WebKit, like Safari on a Mac, moves Tab between
        text fields only, needs Option+Tab to reach buttons, and never puts a colour input in the Tab
        order at all, whatever its tabindex: there Option+Tab goes from Colour straight to Focus. */
@@ -7709,7 +7709,7 @@ await step('[u54 B] The residue card colours its residue in the well\'s colour, 
     if (await u54Steps(fresh) !== steps + 1) throw new Error('Colour took ' + (await u54Steps(fresh) - steps) + ' undo steps');
     if ((await p4Colours(fresh, 150, 60)).inside !== '#00ff00') throw new Error('residue 150 is not drawn green');
     card = await u54Card(fresh);
-    if (card.paint !== 'Uncolour' || card.well !== '#00ff00') throw new Error('the card once coloured: ' + JSON.stringify(card));
+    if (card.paint !== 'Uncolour residue' || card.well !== '#00ff00') throw new Error('the card once coloured: ' + JSON.stringify(card));
     steps = await u54Steps(fresh);
     await u54Well(fresh, '#gpv-label-editor-paint-color', '#0000ff'); await fresh.waitForTimeout(400);
     records = await p4Records(fresh);
@@ -7739,7 +7739,7 @@ await step('[u54 B] The residue card colours its residue in the well\'s colour, 
     await p4Add(fresh, { chain: 'A', range: '140-160', color: '#ff0000' });
     await u54Goto(fresh, 'A:150'); await u54OpenCard(fresh);
     card = await u54Card(fresh);
-    if (card.paint !== 'Uncolour' || card.well !== '#ff0000') throw new Error('in a range, the card reads ' + JSON.stringify(card));
+    if (card.paint !== 'Uncolour residue' || card.well !== '#ff0000') throw new Error('in a range, the card reads ' + JSON.stringify(card));
     await fresh.click('#gpv-label-editor-paint'); await fresh.waitForTimeout(300);
     if (!/coloured as part of the row A 140–160/.test(await freshStatus(fresh)) || (await p4Records(fresh)).length !== 1) throw new Error('Uncolour inside a range: ' + await freshStatus(fresh));
     await u54Well(fresh, '#gpv-label-editor-paint-color', '#00ffff'); await fresh.waitForTimeout(300);
@@ -10784,7 +10784,7 @@ await step('the figure legend names a highlighted insertion code and never folds
     await fresh.waitForTimeout(1500);
     await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(400);
     const legend = await fresh.inputValue('#gpv-legend-text');
-    if (!legend.includes('Highlighted residues: chain A 9, 10A, 10B, 11–13.')) throw new Error('the figure legend: ' + (legend.split('Highlighted')[1] || legend).slice(0, 120));
+    if (!legend.includes('Highlighted residues: A 9, 10A, 10B, 11–13 in orange.')) throw new Error('the figure legend: ' + (legend.split('Highlighted')[1] || legend).slice(0, 120));
     /* The Annotate row reads the same as the caption; it listed every residue while the compactor
        could not be trusted with codes. */
     await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);

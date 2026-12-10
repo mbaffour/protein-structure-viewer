@@ -18,7 +18,7 @@
   }
 
   function annotationLabelStyle(position, record, scale = 1) {
-    return { ...labelStyle(position), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
+    return { ...labelStyle(position, { color: record.color }), fontSize: Math.round(13 * record.size * scale), fontColor: record.color, borderColor: record.color, backgroundOpacity: 0.85 };
   }
 
   function modelCentroid(entry) {
@@ -77,7 +77,7 @@
     const scale = dimensions && dimensions.textScale ? dimensions.textScale : dimensions && dimensions.width ? Math.max(1, dimensions.width / 600) : 1;
     annotationRecords.forEach(record => {
       if (record.type === 'screen') {
-        if (includeScreenText) target.addLabel(record.text, screenTextSpec(record, dimensions, scale));
+        if (includeScreenText) addFigureText(target, record.text, screenTextSpec(record, dimensions, scale));
         return;
       }
       if (!record.points.every(point => shownIds.has(point.entryId))) return;
@@ -90,10 +90,10 @@
         const anchor = calloutAnchor(points[0], record);
         target.addCylinder({ start: points[0], end: anchor, radius: 0.08 * record.size, color: record.color, dashed: record.dashed, fromCap: 1, toCap: 1 });
         target.addSphere({ center: points[0], radius: 0.45 * record.size, color: record.color });
-        target.addLabel(record.text || pointName(record.points[0]), annotationLabelStyle(anchor, record, scale));
+        addFigureText(target, record.text || pointName(record.points[0]), annotationLabelStyle(anchor, record, scale));
         return;
       }
-      if (record.text) target.addLabel(record.text, annotationLabelStyle(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset), record, scale));
+      if (record.text) addFigureText(target, record.text, annotationLabelStyle(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset), record, scale));
     });
   }
 
@@ -140,11 +140,50 @@
     if (control && !control.disabled) control.focus({ preventScroll: true });
   }
 
+  /* Work-list filters are deliberately UI-only: all annotations still render and export. */
+  function annotationMatches(record, type, terms) {
+    if (type && record.type !== type) return false;
+    const searchable = [annotationSummary(record), ...record.points.map(point => {
+      const entry = entryById(point.entryId);
+      return entry ? entry.name : '';
+    })].join(' ').toLowerCase();
+    return terms.every(term => searchable.includes(term));
+  }
+
+  /* Frame the first anchor without simulating an atom click: that could add a drawing point,
+     complete a measurement, or change the selected residue while preparing a figure. */
+  function zoomToAnnotationAnchor(record) {
+    const anchor = record.points[0];
+    const entry = anchor && entryById(anchor.entryId);
+    if (!entry) { announce('The annotation anchor model is not loaded', 'error'); return; }
+    try { materializeEntry(entry); }
+    catch (error) { announce('Could not open the annotation anchor: ' + error.message, 'error'); return; }
+    const atom = resolvePoint(anchor);
+    if (!atom) { announce('The anchored atom is not in the loaded model', 'error'); return; }
+    selectModel(entry, false, true);
+    const selection = { model: entry.model.getID(), resi: atom.resi, chain: atom.chain || '',
+      predicate: item => insertionCodeOf(item) === insertionCodeOf(atom) };
+    viewer.zoomTo(selection);
+    viewer.render(); syncViewsFrom(viewer);
+    updateStatus('Annotation anchor: ' + pointName(anchor));
+  }
+
   function renderAnnotationList() {
     const list = root.querySelector('#gpv-annotation-list');
     const kept = rememberListFocus(list);
+    const search = root.querySelector('#gpv-annotation-search');
+    const filter = root.querySelector('#gpv-annotation-filter');
+    const resetFilter = root.querySelector('#gpv-annotation-reset-filter');
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = terms.length > 0 || Boolean(filter.value);
+    const records = annotationRecords.filter(record => annotationMatches(record, filter.value, terms));
+    resetFilter.disabled = !search.value && !filter.value;
+    const count = filtered ? records.length + ' of ' + annotationRecords.length : String(records.length);
+    root.querySelector('#gpv-annotation-count').textContent = count +
+      (annotationRecords.length === 1 ? ' annotation' : ' annotations') +
+      (filtered && !records.length ? ' · no matches' : '');
     list.replaceChildren();
-    annotationRecords.forEach(record => {
+    records.forEach(record => {
       const row = document.createElement('div'); row.className = 'gpv-entry'; row.dataset.rowId = String(record.id);
       const swatch = document.createElement('i'); swatch.className = 'gpv-swatch'; swatch.style.background = record.color;
       const copy = document.createElement('span'); copy.className = 'gpv-edit-copy';
@@ -196,13 +235,31 @@
         nudge.append(reset);
         row.append(nudge);
       }
+      if (record.points.length) {
+        const jump = document.createElement('button'); jump.className = 'btn btn-ghost'; jump.type = 'button'; jump.textContent = 'Go to anchor';
+        jump.dataset.control = 'anchor'; jump.title = 'Center the first atom used by this annotation';
+        jump.setAttribute('aria-label', 'Go to anchor: ' + pointName(record.points[0]));
+        jump.addEventListener('click', () => zoomToAnnotationAnchor(record));
+        row.append(jump);
+      }
       const remove = document.createElement('button'); remove.className = 'btn btn-ghost'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.dataset.control = 'remove'; remove.setAttribute('aria-label', 'Remove the ' + annotationSummary(record));
       remove.addEventListener('click', () => { remember('annotation removal'); annotationRecords = annotationRecords.filter(item => item.id !== record.id); renderAnnotationList(); rebuildOverlays(); updateStatus('Annotation removed'); });
       row.append(remove); list.append(row);
     });
     restoreListFocus(list, kept);
+    if (kept && !list.children.length) search.focus({ preventScroll: true });
   }
+
+  root.querySelector('#gpv-annotation-search').addEventListener('input', renderAnnotationList);
+  root.querySelector('#gpv-annotation-filter').addEventListener('change', renderAnnotationList);
+  root.querySelector('#gpv-annotation-reset-filter').addEventListener('click', () => {
+    const search = root.querySelector('#gpv-annotation-search');
+    search.value = '';
+    root.querySelector('#gpv-annotation-filter').value = '';
+    renderAnnotationList();
+    search.focus({ preventScroll: true });
+  });
 
   function annotationPrompt() {
     const type = root.querySelector('#gpv-annotation-type').value;

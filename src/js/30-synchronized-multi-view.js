@@ -718,6 +718,11 @@
   }
 
   function renderAlignmentResults() {
+    const importedState = root.querySelector('#gpv-import-alignment-state');
+    if (importedState.dataset.applied && !alignmentResults.some(result => result.importCoverage)) {
+      delete importedState.dataset.applied;
+      importedState.textContent = 'No imported 0p fit is active. Show two models and select the 0p query as the reference.';
+    }
     const wrap = root.querySelector('#gpv-alignment-wrap');
     wrap.hidden = alignmentResults.length === 0;
     root.querySelector('#gpv-alignment-csv').disabled = alignmentResults.length === 0;
@@ -731,7 +736,7 @@
          model hidden since is dimmed: the row describes a superposition the view no longer shows. */
       const target = entryById(result.entryId); const reference = entryById(result.referenceId);
       const caution = alignmentCaution(result); const hidden = Boolean(target && !target.visible);
-      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (copySetText(result.copies) ? ' · ' + copySetText(result.copies) : '') + (caution ? ' · ' + alignmentCautionText(result) : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
+      const values = [target ? displayName(target) : result.name, reference ? displayName(reference) : result.reference, String(result.count), result.identity === null ? '—' : (result.identity * 100).toFixed(1) + '%', result.rmsd.toFixed(3), result.fitRegion ? result.fitRegion + ' · ' + result.fitCount + ' Cα' : 'all matched', result.fitRmsd.toFixed(3), result.method + (result.chainPairs ? ' · ' + result.chainPairs : '') + (copySetText(result.copies) ? ' · ' + copySetText(result.copies) : '') + (caution ? ' · ' + alignmentCautionText(result) : '') + (result.importCoverage ? ' · reference ' + result.count + '/' + result.importCoverage[0] + ' (' + (100 * result.count / result.importCoverage[0]).toFixed(1) + '%), target ' + result.count + '/' + result.importCoverage[1] + ' (' + (100 * result.count / result.importCoverage[1]).toFixed(1) + '%)' : '') + (hidden ? ' · hidden since — Align visible to update' : '')];
       values.forEach((value, index) => {
         const cell = document.createElement(index < 2 ? 'th' : 'td');
         cell.textContent = value;
@@ -747,7 +752,9 @@
   function downloadAlignmentCsv() {
     const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const rows = [['model', 'reference', 'ca_pairs', 'sequence_identity', 'rmsd_angstrom', 'fitted_on', 'fit_ca_pairs', 'fit_rmsd_angstrom', 'mapping', 'chain_pairs', 'copy_sets']];
-    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '', copySetText(result.copies)]));
+    const imported = alignmentResults.some(result => result.importCoverage);
+    if (imported) rows[0].push('reference_chain_ca', 'target_chain_ca');
+    alignmentResults.forEach(result => rows.push([result.name, result.reference, result.count, result.identity === null ? '' : result.identity, result.rmsd, result.fitRegion || 'all matched', result.fitCount, result.fitRmsd, result.method, result.chainPairs || '', copySetText(result.copies), ...(imported ? (result.importCoverage || ['', '']) : [])]));
     downloadBlob(rows.map(row => row.map(quote).join(',')).join('\n'), 'text/csv', 'protein-alignment-results.csv');
     updateStatus('Alignment CSV downloaded');
   }
@@ -1207,7 +1214,7 @@
       colorMode: root.querySelector('#gpv-color-mode').value,
       modelOrder: root.querySelector('#gpv-order').value,
       alignmentMode: root.querySelector('#gpv-alignment-mode').value,
-      alignmentApplied: alignmentResults.length > 0,
+      alignmentApplied: alignmentResults.length > 0 && !alignmentResults.some(result => result.importCoverage),
       activeModel: active ? active.name : null,
       referenceModel: reference ? reference.name : null,
       allResidueLabels: root.querySelector('#gpv-all-labels').checked,
@@ -1216,6 +1223,7 @@
       fog: root.querySelector('#gpv-fog').checked,
       labelStyle: root.querySelector('#gpv-label-style').value,
       legendPosition: root.querySelector('#gpv-legend-position').value,
+      legendRegionsOnly: Boolean(root.querySelector('#gpv-legend-regions-only')?.checked),
       chainsByPosition: root.querySelector('#gpv-chain-position').checked,
       /* Interfaces' Count histidine as charged (2.53.0): the rule the drawn salt bridges were found under. */
       histidineCharged: polarHistidineCharged(),

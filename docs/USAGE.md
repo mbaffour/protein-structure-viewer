@@ -367,7 +367,13 @@ Appearance choices — style, colour scheme, projection, outline, label style, b
 groups, depth cueing, surface, the Okabe–Ito palette and *Low confidence* — export settings (the
 legend on exports included), and animation speeds are remembered in the browser between sessions.
 
+**Save the current close-up.** After zooming or rotating, use **Save view PNG** beside the 3D view controls. It captures the primary 3D canvas at its current pixel resolution, including visible molecular labels and annotations, without the editor or other interface chrome. For print sizing or editable text, use the Publish exports.
+
 ## Annotate tab
+
+**Show atoms on close-up.** In Appearance, opt in while using Cartoon. Select a protein residue and zoom in to see nearby atoms and bonds as sticks without changing the surrounding ribbon. Zoom out to remove that extra detail. Only the primary view is adaptive; **Save view PNG** captures what it shows. This is a display mode, not a contact or interaction calculation. Use Focus when you want measurements, labels, or a site to keep across views and exports.
+
+**Box-free labels.** In Annotate → Label style, choose **Plain text** for no background and no outline. **Outlined text** adds a fine contrasting edge without a box; **Boxed** adds a background. The style applies to labels, callouts and distance values, including editable SVG text. To colour just one amino acid, select it on the structure or sequence strip, then use **Selected residue colour** and **Apply residue colour** in Annotate. Use **Apply text label** to name that same residue. The controls stay available when the popover is closed; **Remove colour override** restores the underlying scheme or group colour.
 
 **Inspecting.** Click any atom to see its model, residue, chain, atom name, and pLDDT. Clicks pick
 the nearest atom within a few pixels, so a click on a cartoon ribbon lands on the closest Cα.
@@ -724,6 +730,12 @@ anchored to atoms, so they follow rotation and alignment, and they are drawn int
 comparison PNGs, comparison panels, and the shared report. Remove any one from the list, or clear
 them all. <kbd>Esc</kbd> stops drawing.
 
+**Find annotations** narrows the figure-annotation list by text, model name, atom, or residue
+such as `A:57`. Combine it with **Annotation type**, or use **Reset filters** to see all rows.
+Filters only change the list: they do not hide drawings on the structure or in exports. **Go to
+anchor** centers the first anchored residue and shows its model if needed without adding a point to
+a drawing or measurement. A screen title has no atom anchor.
+
 Every annotation with text has arrow buttons in its row: they move the label in screen space — left,
 right, up, down — and the offset is stored in model coordinates, so the label stays where you put it
 when the model rotates. Callouts also take a leader length in Å. **Reset** puts a label back.
@@ -804,7 +816,15 @@ mode, and each panel's camera are stored in saved views and scene manifests, and
 opens with the same panels.
 
 
-### Contact and distance map
+#### Import a pairwise 0p result (preview)
+
+**Align visible** already fits all shown models individually to the chosen reference in sequence-aware or chain/residue-ID mode. A 0p import currently requires exactly one reference and one target; it does not compute a multiple-structure alignment.
+
+Load the same two models used to produce a pairwise 0p API result, show both, and select the 0p query as Alignment reference. In Compare, choose **Import 0p alignment JSON**. This reads the pairwise API response, not a database-search JSON or an aligned FASTA file. The viewer checks the two chains against the response's residue labels, sequence, and source coordinates before fitting. It applies its own Kabsch fit over all supplied Cα pairs; it does not reuse the 0p transform or attempt to reproduce 0p scores. The result table shows both chain coverages and the CSV includes both denominators. Restore coordinates resets the fit. Keep the JSON to reimport after reopening a scene or session.
+
+The import runs in the browser. Creating a result on the hosted 0p service is a separate step that may send coordinates to its server; use only public structures there, or keep that step local for private work. [0p reference implementation](https://github.com/ronboger/zerop).
+
+## Contact and distance map
 
 At the foot of the Compare tab (called *Interface contact map* before 2.50.0). Choose two chains of
 the current model, a **cutoff** (default 4.5 Å) and whether **any heavy atom** or **Cα only** counts,
@@ -1089,6 +1109,10 @@ differs from the query are skipped. Conservation reflects the alignment AlphaFol
 family alignment, so read the coverage first: a column supported by eleven sequences says little.
 
 ## Publish tab
+
+**Animated GIF.** Select **Download spin GIF** to export one looping turn of the primary view, including visible residue colours, labels and annotations. **GIF colour legend** draws the current figure key in a fixed footer and honours **Named regions only**. This is a compact browser-local export; **Record spin video** remains available for WebM.
+
+When a figure only needs your domain and selection colours, turn on **Named regions only** next to the export legend switch. This limits the exported colour key without changing the on-screen key. Turn it off to keep the full key.
 
 **Images.** **Output** chooses between **Print size** — a physical width (85 mm single column,
 114 mm, 178 mm double column, or a custom width), an aspect ratio, a resolution of 300 or 600 dpi,
