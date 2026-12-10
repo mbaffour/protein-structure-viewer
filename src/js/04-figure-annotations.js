@@ -863,11 +863,11 @@
   }
 
   /* ---- Dragging a label ----
-     Every piece of text in the view can be picked up with the mouse: residue labels and the text
+     Every piece of text in the view can be picked up with a mouse or finger: residue labels and the text
      of callouts, measurements and corner titles. The drag is stored where that kind of text keeps
      its position — a model-space offset for anything attached to the structure, screen pixels for
-     a corner title — so the figure survives a camera move. Touch is left alone: on a touchscreen a
-     drag rotates the model. */
+     a corner title — so the figure survives a camera move. On a touchscreen a drag away from
+     a label still rotates the model. */
   const labelMeasure = document.createElement('canvas').getContext('2d');
   /* Where a piece of text attached to the structure is drawn, in model space: a label at its residue
      plus its offset, a measurement's text at its midpoint or vertex plus its offset, a callout at the
@@ -1269,14 +1269,14 @@
   }
 
   let labelDrag = null;
-  function startLabelDrag(item, event) {
-    labelDrag = { item, x: event.pageX, y: event.pageY, moved: false };
+  function startLabelDrag(item, event, threshold = 0) {
+    labelDrag = { item, x: event.pageX, y: event.pageY, moved: false, threshold };
     root.querySelector('#gpv-stage').style.cursor = 'grabbing';
   }
   function moveLabelDrag(event) {
     const drag = labelDrag; if (!drag) return;
     const dx = event.pageX - drag.x; const dy = event.pageY - drag.y;
-    if (!dx && !dy) return;
+    if ((!dx && !dy) || (!drag.moved && Math.hypot(dx, dy) < drag.threshold)) return;
     /* The undo step is taken on the first real move, not on the press: a press that only opens the
        editor has changed nothing and must leave no empty step behind. */
     if (!drag.moved) remember(drag.item.kind === 'measurement' ? 'measurement text move' : drag.item.kind === 'label' ? 'label position' : 'annotation text move');
@@ -1297,7 +1297,7 @@
     if (drag.moved) {
       setActiveText(drag.item.kind, drag.item.record);
       const noun = canvasTextNoun(drag.item.kind);
-      updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (drag.item.kind === 'measurement' ? ' text' : '') + ' moved · arrow keys nudge it, Delete removes it, Reset in its row puts it back');
+      updateStatus(noun.charAt(0).toUpperCase() + noun.slice(1) + (drag.item.kind === 'measurement' ? ' text' : '') + (drag.threshold ? ' moved · tap the row arrows to nudge it, or use Undo' : ' moved · arrow keys nudge it, Delete removes it, Reset in its row puts it back'));
       return;
     }
     if (!event) return;
@@ -1313,7 +1313,10 @@
   let pointerStart = null;
   function watchStageClicks() {
     const stage = root.querySelector('#gpv-stage');
+    let labelTouch = null;
+    let swallowTouch = false;
     stage.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && swallowTouch) return;
       /* The label editor and the box selection's popover live inside the stage; a press on their
          own fields or buttons is not a press on the structure. Anywhere else on the stage closes
          them — the editor uncommitted, the popover keeping its highlight — before anything else. */
@@ -1336,25 +1339,56 @@
       }
       pointerStart = { x: event.pageX, y: event.pageY, time: Date.now() };
     }, true);
+    /* 3Dmol tracks touch events independently of pointer events. Own only a gesture that
+       starts on a label, before the model sees it, leaving all other camera gestures alone. */
+    const consumeTouch = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const findTouch = (touches, id) => Array.from(touches).find(touch => touch.identifier === id);
+    stage.addEventListener('touchstart', event => {
+      if (swallowTouch) {
+        if (labelTouch !== null && event.touches.length > 1) { endLabelDrag(); labelTouch = null; }
+        consumeTouch(event); return;
+      }
+      if (event.touches.length !== 1 || boxSelectMode || boxDrag || annotationActive || measurementActive || measureFrom || isInLabelEditor(event.target) || isInBoxPopover(event.target)) return;
+      const touch = event.changedTouches[0];
+      const hit = touch && labelHitAt(touch.pageX, touch.pageY);
+      if (!hit) return;
+      pointerStart = null;
+      labelTouch = touch.identifier; swallowTouch = true;
+      startLabelDrag(hit, touch, 5);
+      consumeTouch(event);
+    }, { capture: true, passive: false });
+    stage.addEventListener('touchmove', event => {
+      if (!swallowTouch) return;
+      const touch = labelTouch !== null && findTouch(event.changedTouches, labelTouch);
+      if (touch) moveLabelDrag(touch);
+      consumeTouch(event);
+    }, { capture: true, passive: false });
+    for (const type of ['touchend', 'touchcancel']) stage.addEventListener(type, event => {
+      if (!swallowTouch) return;
+      const touch = labelTouch !== null && findTouch(event.changedTouches, labelTouch);
+      if (type === 'touchcancel' || touch) {
+        if (touch && type === 'touchend') moveLabelDrag(touch);
+        if (labelDrag) endLabelDrag(type === 'touchend' ? touch : undefined);
+        labelTouch = null;
+      }
+      if (!event.touches.length) swallowTouch = false;
+      consumeTouch(event);
+    }, { capture: true, passive: false });
     stage.addEventListener('pointermove', event => {
-      if (!labelDrag) return;
+      if (!labelDrag || event.pointerType === 'touch') return;
       event.preventDefault(); event.stopPropagation();
       moveLabelDrag(event);
     }, true);
     stage.addEventListener('pointerup', event => {
-      if (!labelDrag) return;
+      if (!labelDrag || event.pointerType === 'touch') return;
       event.preventDefault(); event.stopPropagation();
       endLabelDrag(event);
     }, true);
-    stage.addEventListener('pointercancel', () => { if (labelDrag) endLabelDrag(); }, true);
+    stage.addEventListener('pointercancel', event => { if (labelDrag && event.pointerType !== 'touch') endLabelDrag(); }, true);
     stage.addEventListener('pointerup', event => {
       const start = pointerStart; pointerStart = null;
+      if (event.pointerType === 'touch' && swallowTouch) return;
       if (!start || event.button !== 0 || Math.hypot(event.pageX - start.x, event.pageY - start.y) > 4 || Date.now() - start.time > 700) return;
-      /* A finger cannot drag a label (that turns the model), but a tap on one still edits it. */
-      if (event.pointerType === 'touch' && !annotationActive && !measurementActive) {
-        const text = labelHitAt(event.pageX, event.pageY);
-        if (text) { openLabelEditorForItem(text); return; }
-      }
       const hit = pickAtomAt(event.pageX, event.pageY);
       /* A click that no drawing or measurement took is a request to label the residue. */
       if (hit && !handleAtomClick(hit.entry, hit.atom)) openLabelEditorForResidue(hit.entry, hit.atom);
