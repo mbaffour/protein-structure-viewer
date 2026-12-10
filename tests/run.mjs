@@ -10784,7 +10784,7 @@ await step('the figure legend names a highlighted insertion code and never folds
     await fresh.waitForTimeout(1500);
     await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-figure-legend'); await fresh.waitForTimeout(400);
     const legend = await fresh.inputValue('#gpv-legend-text');
-    if (!legend.includes('Highlighted residues: chain A 9, 10A, 10B, 11–13.')) throw new Error('the figure legend: ' + (legend.split('Highlighted')[1] || legend).slice(0, 120));
+    if (!legend.includes('Highlighted residues: A 9, 10A, 10B, 11–13 in orange.')) throw new Error('the figure legend: ' + (legend.split('Highlighted')[1] || legend).slice(0, 120));
     /* The Annotate row reads the same as the caption; it listed every residue while the compactor
        could not be trusted with codes. */
     await fresh.click('[data-gpv-tab="annotate"]'); await fresh.waitForTimeout(200);
