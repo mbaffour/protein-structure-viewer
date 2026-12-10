@@ -576,6 +576,7 @@
     });
     root.querySelectorAll('[data-gpv-panel]').forEach(panel => { panel.hidden = panel.dataset.gpvPanel !== name; });
     if (name === 'confidence') renderConfidence();
+    if (name === 'annotate') renderAnnotationList();
   }
 
   function backgroundSpec() {

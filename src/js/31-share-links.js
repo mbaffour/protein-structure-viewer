@@ -180,7 +180,7 @@
     if (['perspective', 'orthographic'].includes(settings.projection)) root.querySelector('#gpv-projection').value = settings.projection;
     if (['none', 'thin', 'bold'].includes(settings.outline)) root.querySelector('#gpv-outline').value = settings.outline;
     if (typeof settings.fog === 'boolean') root.querySelector('#gpv-fog').checked = settings.fog;
-    if (['boxed', 'plain'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
+    if (['boxed', 'plain', 'outline'].includes(settings.labelStyle)) root.querySelector('#gpv-label-style').value = settings.labelStyle;
     setFigureLabels(settings.figureLabels);
     /* A scene, session or share link is untrusted input: keep only short chain ids and #rrggbb colours. */
     resetAllChainColors();
@@ -188,6 +188,7 @@
       if (chain.length <= 16 && /^#[0-9a-f]{6}$/i.test(String(color))) setChainColor(chain, String(color).toLowerCase());
     });
     if (['bottom-left', 'bottom-right', 'top-left', 'top-right', 'left', 'right'].includes(settings.legendPosition)) root.querySelector('#gpv-legend-position').value = settings.legendPosition;
+    root.querySelector('#gpv-legend-regions-only').checked = settings.legendRegionsOnly === true;
     if (typeof settings.chainsByPosition === 'boolean') root.querySelector('#gpv-chain-position').checked = settings.chainsByPosition;
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
@@ -1069,9 +1070,12 @@
      key's title. Their eighth element names the set ('coloured', 'highlighted'), which is what Figure
      labels renames them by, whatever the colour scheme. */
   function legendItems(kind = 'figure') {
-    const scheme = defaultLegendItems(kind); const polar = polarLegendItems(kind); const plain = measurementLegendItems(kind);
-    const lines = [...polar, ...plain];
-    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint')], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight')]].filter(([, , entries]) => entries.length);
+    const regionsOnly = kind !== 'screen' && root.querySelector('#gpv-legend-regions-only')?.checked;
+    const annotatedMode = root.querySelector('#gpv-color-mode').value === 'annotated';
+    const scheme = !regionsOnly || annotatedMode ? defaultLegendItems(kind) : null;
+    const plain = regionsOnly ? [] : measurementLegendItems(kind);
+    const lines = regionsOnly ? [] : [...polarLegendItems(kind), ...plain];
+    const sets = [['coloured', 'Coloured', selectionLegendItems(kind, 'paint', regionsOnly)], ['highlighted', 'Highlighted', selectionLegendItems(kind, 'highlight', regionsOnly)]].filter(([, , entries]) => entries.length);
     if (!scheme && !lines.length && !sets.length) return null;
     let legend = !lines.length ? scheme : scheme ? { ...scheme, items: [...scheme.items, ...lines], ...(scheme.all ? { all: [...scheme.all, ...lines] } : {}) } : { title: plain.length ? 'Lines' : 'Interactions', items: lines };
     sets.forEach(([set, word, entries]) => {
@@ -1110,11 +1114,11 @@
      its residues ("A 20–45", after the model's name when the key covers more than one model); rows of
      one colour and one name are one entry. The swatch is the colour as drawn — a faded model's or
      chain's tint. */
-  function selectionLegendItems(kind = 'figure', action = 'paint') {
+  function selectionLegendItems(kind = 'figure', action = 'paint', namedOnly = false) {
     const ids = legendEntryIds(kind); const shown = new Set(ids); const seen = new Map();
     const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
     selectionRecords.forEach(record => {
-      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length) return;
+      if (record.action !== action || !shown.has(record.entryId) || !record.residues.length || (namedOnly && !record.name?.trim())) return;
       const entry = entryById(record.entryId); if (!entry || !entry.model) return;
       if (record.chain && (entry.hiddenChains || []).includes(record.chain)) return;
       const faded = entry.faded || (record.chain && (entry.fadedChains || []).includes(record.chain));
@@ -1178,7 +1182,7 @@
        one chainColor() override every consumer reads. */
     const row = (key, fallback, swatch, line = null) => {
       const tr = document.createElement('tr'); const th = document.createElement('th'); th.scope = 'row';
-      const isChainSwatch = mode === 'chain' && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback) && !/ \(faded\)$/.test(fallback);
+      const isChainSwatch = mode === 'chain' && key.startsWith('chain|') && swatch && !line && key !== mode + '|title' && !/^\+\d+ more$/.test(fallback) && !/ \(faded\)$/.test(fallback);
       if (isChainSwatch) {
         const chainId = fallback === '—' ? '' : fallback;
         const picker = document.createElement('input');
@@ -1250,6 +1254,51 @@
   /* What a colour legend should list for the current colour scheme, or null when
      the scheme has nothing worth naming. kind is 'figure', 'comparison' (each panel
      already names its model, so no model legend), or 'screen'. */
+  /* Tell the reader about the named domains actually painted by this key's models. Include only
+     visible polymer atoms still drawing the domain colour (not a later paint or hide override). */
+  function annotatedDomainLegendGroups(kind) {
+    const ids = [...new Set(legendEntryIds(kind))];
+    const groups = new Map();
+    const background = backgroundSpec(); const paper = background.alpha === 0 ? '#ffffff' : background.color;
+    for (const id of ids) {
+      const entry = entryById(id);
+      if (!entry?.model) continue;
+      const domain = domainLookup(entry);
+      if (!domain.size) continue;
+      const paint = paintLookup(entry);
+      const hidden = selectionLookup(entry, 'hide');
+      const threshold = entry.scores.length ? hideBelow() : 0;
+      for (const atom of entry.atoms) {
+        const chain = atom.chain || '';
+        const record = domain.get(residueTag(atom));
+        if (!record || atom.hetflag || (entry.hiddenChains || []).includes(chain) ||
+            (threshold && Number(atom.b) < threshold) || hidden?.(atom) || paint?.(atom)) continue;
+        const faded = entry.faded || (entry.fadedChains || []).includes(chain);
+        const color = String(faded ? mixHex(record.color, paper, 0.72) : record.color).toLowerCase();
+        const name = record.name + (faded ? ' (faded)' : '');
+        const groupId = JSON.stringify([name, color]);
+        if (!groups.has(groupId)) groups.set(groupId, { name, color, ranges: new Map(), several: ids.length > 1 });
+        const group = groups.get(groupId);
+        const rangeId = JSON.stringify([id, chain]);
+        if (!group.ranges.has(rangeId)) group.ranges.set(rangeId, { chain, entry, residues: new Map() });
+        const range = group.ranges.get(rangeId);
+        range.residues.set(residueCodeTag(atom), [atom.resi, insertionCodeOf(atom)]);
+      }
+    }
+    const values = [...groups.values()];
+    const counts = new Map();
+    values.forEach(({ name }) => counts.set(name, (counts.get(name) || 0) + 1));
+    return values.map(group => counts.get(group.name) > 1 ? { ...group, name: group.name + ' (' + group.color + ')' } : group);
+  }
+
+  function annotatedDomainLegendWhere(group) {
+    return [...group.ranges.values()].map(({ chain, entry, residues }) => {
+      const points = [...residues.values()];
+      return (group.several ? displayName(entry) + ' ' : '') + (chain ? chain + ':' : '') +
+        compactRange(points.map(point => point[0]), points.map(point => point[1]));
+    }).join('; ');
+  }
+
   function defaultLegendItems(kind = 'figure') {
     const mode = root.querySelector('#gpv-color-mode').value;
     /* A key lists what is drawn (FC4-20, FC4-24): residue type names only the classes the shown
@@ -1281,11 +1330,13 @@
       return { title: residueData.name, items: [...items, ['#d1d5db', 'no value', 'No value']] };
     }
     if (mode === 'annotated') {
-      const active = sequenceEntry();
-      const applicable = active ? domainRecords.filter(record => domainApplies(record, active)) : domainRecords;
-      const seen = new Map(); applicable.forEach(record => { if (!seen.has(record.name)) seen.set(record.name, record); });
-      if (!seen.size) return { title: 'Domains', items: [['#9ca3af', 'none', 'No annotated domains yet — Annotate → Domains']] };
-      return { title: 'Domains', items: [...seen.values()].slice(0, 12).map(record => [record.color, clipText(record.name, 18), record.name + ' · ' + clipText(domainRecordRanges(record), 30)]) };
+      const groups = annotatedDomainLegendGroups(kind);
+      if (!groups.length) return kind === 'screen'
+        ? { title: 'Domains', items: [['#9ca3af', 'none shown', 'No named domains are visible — Annotate → Domains']] }
+        : null;
+      return { title: 'Domains', ...legendNamesOrCount(groups, group => [
+        group.color, clipText(group.name, 40), group.name + ' · ' + annotatedDomainLegendWhere(group), undefined, undefined, group.name
+      ]) };
     }
     if (mode === 'domain') {
       const active = sequenceEntry(); const found = active && active.domains;
@@ -1613,3 +1664,26 @@
     return canvas.toDataURL('image/png');
   }
 
+
+  /* This limits the visual key on exports, not the explanatory caption or on-screen legend. */
+  {
+    const legendSwitch = root.querySelector('#gpv-export-legend');
+    const control = document.createElement('label');
+    control.className = 'form-check form-switch';
+    control.title = 'Keep only named domains, coloured selections and highlights in exported colour keys. The full key still appears in the viewer.';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'gpv-legend-regions-only';
+    input.className = 'form-check-input';
+    const text = document.createElement('span');
+    text.className = 'form-check-label';
+    text.textContent = 'Named regions only';
+    control.append(input, text);
+    legendSwitch.closest('label').after(control);
+    input.addEventListener('change', () => {
+      renderFigureLabels();
+      renderLegendKey();
+      renderPublicationChecks();
+      updateStatus(input.checked ? 'Exported colour keys show named regions only' : 'Exported colour keys show the full legend');
+    });
+  }

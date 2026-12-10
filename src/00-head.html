@@ -859,6 +859,7 @@ html>body{padding:0}</style>
     <button class="btn" type="button" id="gpv-next" disabled data-tooltip="Next model (right arrow)">Next<i data-icon="chevron-right" aria-hidden="true"></i></button>
     <button class="btn" type="button" id="gpv-fit" data-tooltip="Recentre and zoom to everything on screen (F)"><i data-icon="scan" aria-hidden="true"></i>Fit</button>
     <span class="gpv-orient" role="group" aria-label="Rotate the view in 90 degree steps"><button class="btn" type="button" id="gpv-rotate-x" data-tooltip="Rotate 90° about the horizontal axis (X; Shift reverses)">↻ X</button><button class="btn" type="button" id="gpv-rotate-y" data-tooltip="Rotate 90° about the vertical axis (Y; Shift reverses)">↻ Y</button><button class="btn" type="button" id="gpv-rotate-z" data-tooltip="Rotate 90° in the screen plane (Z; Shift reverses)">↻ Z</button><button class="btn btn-ghost" type="button" id="gpv-orient-reset" data-tooltip="Back to the orientation of the file itself (Shift + R)">Reset</button></span>
+    <button class="btn" type="button" id="gpv-save-view-png" data-tooltip="Save exactly the primary 3D canvas at its current zoom and orientation, with visible labels and drawings; no publication resizing">Save view PNG</button>
     <button class="btn" type="button" id="gpv-fullscreen" data-tooltip="Expand the 3D view to fill the screen (Shift + F)"><i data-icon="maximize" aria-hidden="true"></i>Full screen</button>
     <button class="btn btn-primary" type="button" id="gpv-report" disabled data-tooltip="Download a self-contained interactive HTML report"><i data-icon="share-2" aria-hidden="true"></i>Share report</button>
   </div>
@@ -935,6 +936,8 @@ html>body{padding:0}</style>
     <div class="viz-controls gpv-presets"><span class="text-small text-muted">Presets</span><button class="btn" type="button" id="gpv-preset-thesis" data-tooltip="White background, orthographic cartoon, legend on exports, 1800 × 1200 at 2×">Thesis figure</button><button class="btn" type="button" id="gpv-preset-slide" data-tooltip="Dark background, perspective cartoon, colour by chain">Dark slide</button><button class="btn" type="button" id="gpv-preset-review" data-tooltip="pLDDT colouring with the legend, every residue shown, ligands as sticks">Confidence review</button></div>
     <div class="viz-controls">
       <label class="form-label">Representation<select class="form-select" id="gpv-style"><option value="cartoon">Cartoon</option><option value="stick">Sticks</option><option value="sphere">Spheres</option><option value="line">Lines</option></select></label>
+      <label class="form-check form-switch" title="While drawing a cartoon, zoom in on a selected residue to show nearby atoms and bonds; zoom out to restore the overview"><input class="form-check-input" type="checkbox" id="gpv-auto-atom-detail"><span class="form-check-label">Show atoms on close-up</span></label>
+      <span class="text-muted text-small" id="gpv-auto-atom-detail-status" role="status" hidden></span>
       <label class="form-label">Colour scheme<select class="form-select" id="gpv-color-mode"><option value="structure">Per structure</option><option value="chain">Per chain</option><option value="entity">Per entity</option><option value="plddt">pLDDT confidence</option><option value="deviation">Cα deviation after alignment</option><option value="fromresidue" title="Colour every residue of the selected residue’s model by the distance of its closest heavy atom to that residue: ≤4, 4–6, 6–10, 10–20 and over 20 Å, the residue itself in the accent colour. Click a residue first; changing the selection recolours">Distance from selected residue</option><option value="agreement">Model agreement (Cα RMSF)</option><option value="domain">PAE domains</option><option value="annotated">Annotated domains</option><option value="data">Per-residue data</option><option value="charge">Residue charge</option><option value="hydrophobicity">Hydrophobicity (Kyte–Doolittle)</option><option value="restype">Residue type</option><option value="amino">Amino acid</option><option value="ss">Secondary structure</option><option value="spectrum">Sequence spectrum</option><option value="element">Element</option></select></label>
       <label class="form-label">Low confidence<select class="form-select" id="gpv-hide-below" data-tooltip="Hide residues whose pLDDT is below the threshold — in the viewer, every panel and every export"><option value="0">Show every residue</option><option value="50">Hide pLDDT below 50</option><option value="70">Hide pLDDT below 70</option></select></label>
       <label class="form-label">Ligands and ions<select class="form-select" id="gpv-hetero" data-tooltip="How hetero groups — ligands, cofactors, ions, glycans — are drawn; water is never shown"><option value="stick">Sticks and spheres</option><option value="sphere">Spheres</option><option value="hide">Hidden</option></select></label>
@@ -955,11 +958,17 @@ html>body{padding:0}</style>
     <div class="viz-controls gpv-focus-controls"><label class="form-label gpv-focus-ligand">Ligands<select class="form-select" id="gpv-focus-ligand" disabled aria-label="Ligand or ion of the current model to focus on"></select></label><button class="btn" type="button" id="gpv-focus-run" disabled data-tooltip="Zoom to the ligand and the residues within 5 Å, draw their side chains as sticks, label the residues it interacts with and draw its interactions — one undo step. A residue&#39;s card has Focus too">Focus</button><button class="btn btn-ghost" type="button" id="gpv-focus-clear" disabled data-tooltip="Take away the sticks, labels and interaction lines Focus added, in one undo step; the camera stays">Clear focus</button><label class="form-check gpv-check text-small" data-tooltip="While a Focus is on, draw the focused model&#39;s cartoon see-through, so the site&#39;s sticks and lines show through the helix or loop in front of them — on screen and in every export. Clear focus makes it solid again"><input class="form-check-input" type="checkbox" id="gpv-focus-seethrough" checked><span class="form-check-label">See-through cartoon</span></label><label class="form-check gpv-check text-small" data-tooltip="Write the distance on each line Focus draws. Off, the lines are drawn without their values so the residue names stay readable; the switch changes the current Focus (one undo step) and the next. Polar contacts and Show interactions keep their values"><input class="form-check-input" type="checkbox" id="gpv-focus-distances"><span class="form-check-label">Show distances</span></label><span class="text-muted text-small" id="gpv-focus-note"></span></div>
     <div class="viz-controls">
       <label class="form-label">Residue label<input class="form-control" id="gpv-label-text" type="text" placeholder="Custom label"></label>
-      <button class="btn" type="button" id="gpv-add-label" disabled>Add or update</button>
+      <button class="btn" type="button" id="gpv-add-label" disabled>Apply text label</button>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-all-labels" type="checkbox"><span class="form-check-label">Label every residue</span></label>
-      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Boxed labels read on any background; plain text suits clean figures where the box would hide the model"><option value="boxed">Boxed</option><option value="plain">Plain text</option></select></label>
+      <label class="form-label">Label style<select class="form-select" id="gpv-label-style" data-tooltip="Plain text has no box or outline; outlined text adds a thin edge without a box. Applies to labels, callouts and values, including exports."><option value="boxed">Boxed</option><option value="outline">Outlined text</option><option value="plain">Plain text</option></select></label>
       <button class="btn btn-ghost" type="button" id="gpv-labels-separate" disabled data-tooltip="Push apart any labels and measurement text whose boxes overlap at the current framing — one label per model at the same site lands in a pile — stacking them down the screen with a leader line back to each residue or measurement. Text you have dragged yourself is left where you put it">Separate labels</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-labels">Clear labels</button>
+    </div>
+    <div class="viz-controls" id="gpv-selected-residue-colour" role="group" aria-label="Selected residue colour">
+      <label class="form-label">Selected residue colour<input class="form-control form-control-color" id="gpv-picked-residue-colour" type="color" value="#f97316" disabled></label>
+      <button class="btn" type="button" id="gpv-picked-residue-apply" disabled>Apply residue colour</button>
+      <button class="btn btn-ghost" type="button" id="gpv-picked-residue-clear" disabled>Remove colour override</button>
+      <span class="text-muted text-small" id="gpv-picked-residue-note">Select one amino acid on the structure or sequence strip first.</span>
     </div>
     <div class="viz-controls">
       <button class="btn" type="button" id="gpv-position-compare" disabled data-tooltip="Show the side chain at the selected position in every shown model, label each model&#39;s residue there, and say whether they differ — positions are matched by the alignment pairing when the models are superposed, otherwise by chain and residue number">Compare this position</button>
@@ -1008,6 +1017,7 @@ html>body{padding:0}</style>
       <label class="form-label">Colour<input class="form-control form-control-color" id="gpv-domain-colour" type="color" value="#2563eb"></label>
       <label class="form-label">Applies to<select class="form-select" id="gpv-domain-scope"><option value="source" selected>Every model from the same source</option><option value="model">This model only</option><option value="all">Every loaded model</option></select></label>
       <button class="btn" type="button" id="gpv-add-domain" disabled>Add domain</button>
+      <button class="btn" type="button" id="gpv-add-and-label-domain" data-tooltip="Use this range to add a domain, switch to its colour scheme, and place its name once on the active model">Name, colour &amp; label</button>
       <button class="btn" type="button" id="gpv-domain-adopt" disabled data-tooltip="Turn the PAE domains found in the Confidence tab into named, editable domains">Adopt PAE domains</button>
       <button class="btn" type="button" id="gpv-domain-paint" disabled data-tooltip="Switch the colour scheme to annotated domains">Colour by annotated domains</button>
       <button class="btn btn-ghost" type="button" id="gpv-clear-domains">Clear domains</button>
@@ -1057,7 +1067,13 @@ html>body{padding:0}</style>
       <label class="form-label gpv-current-label">Screen text<input class="form-control" id="gpv-screen-text" type="text" placeholder="Panel title, e.g. A · Round tip"></label>
       <label class="form-label">Corner<select class="form-select" id="gpv-screen-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></label>
       <button class="btn" type="button" id="gpv-add-screen-text" disabled>Add screen text</button>
-      <button class="btn btn-ghost" type="button" id="gpv-clear-annotations">Clear annotations</button>
+      <button class="btn btn-ghost" type="button" id="gpv-clear-annotations" title="Clear every annotation, including rows hidden by the filters. Undo can restore them.">Clear annotations</button>
+    </div>
+    <div class="viz-controls">
+      <label class="form-label gpv-current-label">Find annotations<input class="form-control" id="gpv-annotation-search" type="search" placeholder="Text, model or residue (e.g. A:57)"></label>
+      <label class="form-label">Annotation type<select class="form-select" id="gpv-annotation-filter"><option value="">All types</option><option value="arrow">Arrow</option><option value="line">Line</option><option value="marker">Residue marker</option><option value="callout">Text callout</option><option value="screen">Screen text</option></select></label>
+      <button class="btn btn-ghost" type="button" id="gpv-annotation-reset-filter" disabled>Reset filters</button>
+      <span class="text-muted text-small" id="gpv-annotation-count" role="status">0 annotations</span>
     </div>
     <div class="gpv-list" id="gpv-annotation-list" aria-label="Figure annotations"></div>
   </section>
@@ -1070,6 +1086,8 @@ html>body{padding:0}</style>
       <label class="form-label">Region<input class="form-control" id="gpv-fit-region" type="text" placeholder="A, A:20-140 or 20-140" maxlength="120" disabled></label>
       <label class="form-check form-switch"><input class="form-check-input" id="gpv-chain-position" type="checkbox"><span class="form-check-label" data-tooltip="For assemblies of identical subunits: after a first fit, pair chains of the same sequence by where they sit rather than by name or order, then fit again. Without it, a model that places the same subunit differently is compared against the wrong copy">Match identical chains by position</span></label>
       <button class="btn" type="button" id="gpv-align" disabled>Align visible</button>
+      <button class="btn" type="button" id="gpv-import-alignment" aria-describedby="gpv-import-alignment-state">Import 0p alignment JSON</button>
+      <input id="gpv-import-alignment-file" type="file" accept=".json,application/json" hidden>
       <button class="btn" type="button" id="gpv-restore" disabled>Restore coordinates</button>
       <span class="text-muted text-small" id="gpv-fit-state">The superposition uses every residue that matches between the models.</span>
       <button class="btn" type="button" id="gpv-alignment-csv" disabled>Download RMSD CSV</button>
@@ -1077,6 +1095,7 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-rmsf-png" disabled data-tooltip="The same RMSF plot as a PNG at the output width and resolution">RMSF profile PNG</button>
       <button class="btn" type="button" id="gpv-rmsf-csv" disabled data-tooltip="Per-residue Cα spread (RMSF) across the aligned models — the ensemble agreement the colour scheme shows">Download RMSF CSV</button>
     </div>
+    <p class="text-muted text-small" id="gpv-import-alignment-state" role="status">Import a pairwise 0p result with exactly two models shown. Select the 0p query as the reference. The fit uses all imported pairs.</p>
     <div class="viz-controls">
       <span class="text-small text-muted">Pairwise RMSD</span>
       <button class="btn" type="button" id="gpv-rmsd-matrix-run" disabled data-tooltip="Superpose every shown model onto every other, with the residue mapping, fit region and chain matching set above, and tabulate the Cα RMSDs — nothing on screen moves">Compute matrix</button>
@@ -1213,8 +1232,10 @@ html>body{padding:0}</style>
       <button class="btn" type="button" id="gpv-composite" disabled data-tooltip="One lettered figure at the chosen print size: the 3D view first, then the confidence panels you tick — the PAE heatmap, the pLDDT profile and the contact map when they are available">Download composite figure</button>
       <button class="btn" type="button" id="gpv-composite-key" disabled data-tooltip="The composite's key on its own: a block per panel's key — the 3D view's colours, the PAE and RMSD scales, the profiles' lines and bands — headed by the panel letters, in the Figure format and as SVG, with the legend text — one ZIP">Download composite key</button>
       <button class="btn" type="button" id="gpv-compare-svg" disabled data-tooltip="The stitched comparison figure with vector captions and annotations">Download comparison SVG</button>
-      <label class="form-label">Video length<select class="form-select" id="gpv-video-length"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></label>
+      <label class="form-label">Spin length<select class="form-select" id="gpv-video-length"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></label>
       <button class="btn" type="button" id="gpv-video" disabled data-tooltip="Record the viewport spinning once, as a WebM file">Record spin video</button>
+      <button class="btn" type="button" id="gpv-spin-gif" data-tooltip="Download one looping turn of the primary view as a GIF, including its labels and drawings">Download spin GIF</button>
+      <label class="form-check form-switch"><input class="form-check-input" id="gpv-spin-gif-legend" type="checkbox" checked><span class="form-check-label">GIF colour legend</span></label>
     </div>
     <div id="gpv-labels-wrap" hidden>
       <h3 class="gpv-subheading">Figure labels</h3>

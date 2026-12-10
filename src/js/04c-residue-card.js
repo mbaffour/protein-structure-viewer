@@ -138,7 +138,7 @@
        colour; while the residue is coloured it shows that colour, and changing it recolours the row in
        place, one undo step per change, as a row's own well does. */
     const paint = document.createElement('button');
-    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour';
+    paint.type = 'button'; paint.className = 'btn btn-ghost'; paint.id = 'gpv-label-editor-paint'; paint.textContent = 'Colour residue';
     paint.title = 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
     paint.addEventListener('click', colourResidueFromCard);
     const paintColor = document.createElement('input');
@@ -284,7 +284,7 @@
     const wanted = covering ? covering.color : root.querySelector('#gpv-selection-color').value;
     if (well.value !== wanted && !well.dataset.remembered && !chosen) well.value = wanted;
     const button = host.querySelector('#gpv-label-editor-paint');
-    button.textContent = covering ? 'Uncolour' : 'Colour';
+    button.textContent = covering ? 'Uncolour residue' : 'Colour residue';
     button.title = covering ? 'Take this residue’s own colour away (the colour scheme shows again)' : 'Draw this residue in the colour beside, over the colour scheme (a Colour residues selection)';
   }
 

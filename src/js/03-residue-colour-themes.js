@@ -223,6 +223,7 @@
     polarStyleSticks(model, entry);
     /* The focused site's side chains (04d), after the sticks above and before Highlight and Hide rows,
        so a highlight recolours them and a Hide row clears them, as it does any other sticks. */
+    applyAutoAtomDetail(model, entry, host);
     focusStyleSticks(model, entry);
     /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
        main view, the export viewer, comparison and per-model panels, built and composite figures, the
@@ -337,6 +338,7 @@
        Cycle needs a shown model. Each used to stay enabled and answer with a misleading status. */
     root.querySelector('#gpv-align').disabled = structures.filter(entry => entry.visible).length < 2 || fitRegionBlocked();
     root.querySelector('#gpv-restore').disabled = !structures.some(entry => entry.superposed);
+    refreshPickedResidueColour();
     root.querySelector('#gpv-cycle').disabled = !structures.some(entry => entry.visible) && !cycleTimer;
     const comparing = root.querySelector('#gpv-side-by-side').checked && comparePanels.length > 0 && structures.length > 0;
     renderAddPanelButton();
@@ -899,6 +901,7 @@
     const saved = labelRecords.find(label => label.key === key);
     root.querySelector('#gpv-label-text').value = saved ? saved.text : (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
     root.querySelector('#gpv-add-label').disabled = false;
+    refreshPickedResidueColour();
     updatePositionCompare();
     /* Colour by distance from the selected residue (03a) follows the selection. */
     distanceColourSelectionChanged();
@@ -923,7 +926,8 @@
 
   function labelStyle(position, options = {}) {
     const color = /^#[0-9a-f]{6}$/i.test(options.color || '') ? options.color : null;
-    const plain = root.querySelector('#gpv-label-style').value === 'plain';
+    const mode = root.querySelector('#gpv-label-style').value;
+    const plain = mode !== 'boxed';
     const background = backgroundSpec();
     const onDark = background.alpha > 0 && hexLuminance(background.color) < 0.45;
     /* A boxed label is a patch of the figure's paper with text on it. Once a background colour is
@@ -931,10 +935,12 @@
        transparent background does it fall back to the interface's own card colour. */
     const paper = background.alpha > 0 ? background.color : themeColor('--card', '#ffffff');
     const ink = background.alpha > 0 ? (onDark ? '#f8fafc' : '#111827') : themeColor('--card-foreground', '#111827');
+    const fontColor = color || (plain ? (onDark ? '#f8fafc' : '#111827') : ink);
     return {
       position,
       backgroundColor: paper,
-      fontColor: color || (plain ? (onDark ? '#f8fafc' : '#111827') : ink),
+      fontColor,
+      ...(mode === 'outline' ? { haloColor: glyphHaloInk(fontColor) } : {}),
       borderColor: color || (background.alpha > 0 ? (onDark ? '#475569' : '#cbd5e1') : themeColor('--border', '#cbd5e1')),
       borderThickness: plain ? 0 : 1,
       fontSize: Math.round((options.size || 12) * (options.scale || 1)),
@@ -942,6 +948,41 @@
       inFront: true,
       showBackground: !plain
     };
+  }
+
+  function glyphHaloInk(color) {
+    const hex = /^#[0-9a-f]{6}$/i.test(color) ? color : '#111827';
+    const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2] > 0.20 ? '#111827' : '#ffffff';
+  }
+
+  /* 3Dmol accepts a transparent canvas as a label background image. Draw just the
+     glyph stroke on it and let 3Dmol draw the text fill at the same font and baseline. */
+  function glyphHaloStyle(text, style) {
+    if (!style.haloColor || !text) return style;
+    const size = parseInt(style.fontSize, 10) || 18;
+    const pad = Math.max(4, Math.ceil(size * 0.09));
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) return style;
+    const font = (style.bold ? 'bold ' : '') + size + 'px ' + (style.font || 'sans-serif');
+    context.font = font;
+    const width = context.measureText(text).width + 2 * pad;
+    const height = 1.25 * size + 2 * pad;
+    canvas.width = Math.ceil(width);
+    canvas.height = Math.ceil(height);
+    context.font = font;
+    context.strokeStyle = style.haloColor;
+    context.lineWidth = Math.max(1.5, size * 0.14);
+    context.lineJoin = 'round';
+    context.strokeText(text, pad, size + pad);
+    return { ...style, padding: pad, showBackground: false, borderThickness: 0,
+      backgroundImage: canvas, backgroundWidth: width, backgroundHeight: height };
+  }
+
+  function addFigureText(target, text, style) {
+    return target.addLabel(text, glyphHaloStyle(text, style));
   }
 
   const labelSizes = [[10, 'Small'], [12, 'Normal'], [15, 'Large'], [19, 'Huge']];
@@ -1053,7 +1094,7 @@
         if (radius) target.addCylinder({ ...leader, radius, fromCap: 1, toCap: 1 }); else target.addLine({ ...leader, linewidth: Math.max(1, Math.round(scale)) });
       }
       const style = labelStyle(position, { color: label.color, size: label.size, scale });
-      target.addLabel(label.text, label === active ? activeLabelStyle(style) : style);
+      addFigureText(target, label.text, label === active ? activeLabelStyle(style) : style);
     });
     /* The selected residue's marker is the screen's alone, like the ring above. */
     const marker = target === viewer ? residueMarkerSpec(shownIds) : null;
@@ -1068,7 +1109,7 @@
            whose atom is also called CA, is not. */
         residueRows(entry).flatMap(row => row.residues).forEach(atom => {
           const text = (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
-          target.addLabel(text, labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { scale }));
+          addFigureText(target, text, labelStyle({ x: atom.x, y: atom.y, z: atom.z }, { scale }));
         });
       }
     }
@@ -1206,6 +1247,7 @@
   const selectionActionOptions = [['highlight', 'Highlight (sticks)'], ['paint', 'Colour residues'], ['hide', 'Hide']];
 
   function renderSelectionList() {
+    refreshPickedResidueColour();
     const list = root.querySelector('#gpv-selection-list');
     list.replaceChildren();
     selectionRecords.forEach(record => {
@@ -1418,7 +1460,7 @@
       const position = (placement && placement.get(record)) || shiftBy(anchor, record.offset);
       if (leaderLength(anchor, position) > leaderMinimum && !stroke(anchor, position, Math.max(1, scale), false)) target.addLine({ start: anchor, end: position, color, linewidth: Math.max(1, Math.round(scale)) });
       const style = labelStyle(position, { color: measurementColor(record), scale });
-      target.addLabel(words, record === active ? activeLabelStyle(style) : style);
+      addFigureText(target, words, record === active ? activeLabelStyle(style) : style);
     });
   }
 

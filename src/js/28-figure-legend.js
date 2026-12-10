@@ -68,7 +68,7 @@
       ss: 'coloured by secondary structure (helix magenta, strand yellow, loop grey)',
       domain: 'coloured by PAE-derived domains' + (shown[0] && shown[0].domains && shown[0].domains.domains.length ? ' (' + shown[0].domains.domains.length + ' domains; ten-residue segments merged while the mean PAE between groups stayed below ' + shown[0].domains.cutoff + ' Å; grey residues unassigned)' : ' (none computed)'),
       data: residueData ? 'coloured by ' + residueData.name + ' (' + ({ viridis: 'viridis', diverging: 'blue–white–red diverging', heat: 'white–red' })[residueData.scale] + ' scale from ' + formatDataValue(dataRange().min) + ' to ' + formatDataValue(dataRange().max) + '; residues without a value grey)' : 'coloured by per-residue data (none loaded)',
-      annotated: 'coloured by annotated domains (' + (domainRecords.length ? [...new Map(domainRecords.map(record => [record.name, record])).values()].map(record => record.name + ' ' + domainRecordRanges(record) + ' ' + record.color).join('; ') : 'none defined') + '; other residues grey)'
+      annotated: 'coloured by annotated domains (' + (annotatedDomainLegendGroups('screen').map(group => group.name + ' ' + annotatedDomainLegendWhere(group) + ' ' + group.color).join('; ') || 'none visible') + '; unassigned residues grey)'
     }[mode] || 'coloured per model';
     const legend = legendItems('figure');
     if (figureLabelsCustomised(legend)) colourText += '; legend: ' + legend.title + ' — ' + legend.items.map(item => item[1]).join(', ');
@@ -113,8 +113,8 @@
       const sentence = positionSentence(spot); if (sentence) sentences.push(sentence);
       const effect = positionEffectLegend(spot); if (effect) sentences.push(effect);
     });
-    const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId));
-    if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => (record.chain ? 'chain ' + record.chain + ' ' : '') + compactRange(record.residues, record.icodes)).join('; ') + '.');
+    const highlights = selectionRecords.filter(record => record.action === 'highlight' && shownIds.has(record.entryId) && record.residues.length && !(record.chain && ((entryById(record.entryId) || {}).hiddenChains || []).includes(record.chain)));
+    if (highlights.length) sentences.push('Highlighted residues: ' + highlights.map(record => selectionDefaultName(record, shownIds.size > 1) + (record.name ? ' (' + record.name + ')' : '') + ' in ' + colourName(record.color)).join('; ') + '.');
     /* Colour residues (2.53.0): "Residues A 20–45 are coloured orange." — each row as the key names it
        (its residues, after its model when more than one is shown), its name in parentheses, its colour
        in words. A row on a hidden chain is not drawn, so it is not described. */

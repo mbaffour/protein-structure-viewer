@@ -45,7 +45,7 @@
      style. `color` is the record's own colour, or nothing for the default. */
   function svgLabelLook(color) {
     const style = labelStyle(null, { color });
-    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false };
+    return { paper: style.backgroundColor, ink: style.fontColor, border: style.borderColor, boxed: style.showBackground !== false, halo: style.haloColor };
   }
 
   function svgLabel(position, text, fontSize, look, anchor = 'middle') {
@@ -53,8 +53,10 @@
     const width = svgMeasure.measureText(text).width + fontSize * 0.9; const height = fontSize * 1.6;
     const x = anchor === 'start' ? position.x : anchor === 'end' ? position.x - width : position.x - width / 2;
     const y = position.y - height / 2;
+    const halo = look.halo ? ' stroke="' + look.halo + '" stroke-width="' +
+      f(Math.max(1.5, fontSize * 0.14)) + '" stroke-linejoin="round" paint-order="stroke fill"' : '';
     return '<g>' + (look.boxed ? '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(width) + '" height="' + f(height) + '" rx="' + f(fontSize * 0.3) + '" fill="' + look.paper + '" fill-opacity="0.88" stroke="' + look.border + '" stroke-width="1"/>' : '')
-      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '">' + svgEscape(text) + '</text></g>';
+      + '<text x="' + f(x + width / 2) + '" y="' + f(position.y) + '" text-anchor="middle" dominant-baseline="central" font-family="' + svgFont + '" font-size="' + f(fontSize) + '" font-weight="500" fill="' + look.ink + '"' + halo + '>' + svgEscape(text) + '</text></g>';
   }
 
   /* The same rows legendMetrics hands the canvas drawer, so a PNG and an SVG of one figure wrap

@@ -35,22 +35,72 @@
 
   const scopeNames = { model: 'this model', source: 'same source', all: 'all models' };
 
-  function addDomainRecord() {
-    const entry = activeEntry(); if (!entry) return;
-    const name = root.querySelector('#gpv-domain-name').value.trim();
-    const residues = parseResidueRange(root.querySelector('#gpv-domain-range').value);
-    if (!name) { updateStatus('Give the domain a name'); root.querySelector('#gpv-domain-name').focus(); return; }
-    const unread = unreadableRangePart(root.querySelector('#gpv-domain-range').value);
-    if (unread !== null) { updateStatus('Could not read "' + unread + '" — enter a residue range such as 1-75 or 1-75,120-140'); root.querySelector('#gpv-domain-range').focus(); return; }
-    if (!residues.length) { updateStatus('Enter a residue range such as 1-75 or 1-75,120-140'); root.querySelector('#gpv-domain-range').focus(); return; }
-    remember('domain');
-    domainRecords.push({ id: nextAnnotationId++, entryId: entry.id, name, color: root.querySelector('#gpv-domain-colour').value, chain: root.querySelector('#gpv-domain-chain').value.trim(), residues, scope: root.querySelector('#gpv-domain-scope').value });
+  function addDomainRecord(paintAndLabel = false) {
+    /* The original button passes a click event; only the explicit shortcut does all three actions. */
+    paintAndLabel = paintAndLabel === true;
+    const entry = activeEntry();
+    if (!entry) { if (paintAndLabel) announce('Show a model first', 'error'); return; }
+    const nameField = root.querySelector('#gpv-domain-name');
+    const rangeField = root.querySelector('#gpv-domain-range');
+    const chainField = root.querySelector('#gpv-domain-chain');
+    const name = nameField.value.trim();
+    if (!name) { updateStatus('Give the domain a name'); nameField.focus(); return; }
+    const unread = unreadableRangePart(rangeField.value);
+    if (unread !== null) { updateStatus('Could not read "' + unread + '" — enter a residue range such as 1-75 or 1-75,120-140'); rangeField.focus(); return; }
+    const residues = parseResidueRange(rangeField.value);
+    if (!residues.length) { updateStatus('Enter a residue range such as 1-75 or 1-75,120-140'); rangeField.focus(); return; }
+    const color = root.querySelector('#gpv-domain-colour').value;
+    const chain = chainField.value.trim();
+    const scope = root.querySelector('#gpv-domain-scope').value;
+    let label = null; let covered = 0; let skipped = 0;
+    if (paintAndLabel) {
+      const cas = entry.atoms.filter(atom => atom.atom === 'CA' && !atom.hetflag);
+      if (chain && !cas.some(atom => (atom.chain || '') === chain)) {
+        announce('No protein Cα atoms on chain ' + chain + ' in ' + displayName(entry), 'error');
+        chainField.focus(); return;
+      }
+      const wanted = new Set(residues);
+      const earlier = domainLookup(entry);
+      const selected = cas.filter(atom => (!chain || (atom.chain || '') === chain) && wanted.has(atom.resi));
+      const unclaimed = selected.filter(atom => !earlier.has(residueTag(atom)));
+      covered = new Set(unclaimed.map(residueTag)).size;
+      skipped = new Set(selected.map(residueTag)).size - covered;
+      if (!unclaimed.length) {
+        announce(selected.length ? 'Earlier domains already colour this range. Edit or remove them first.' : 'No observed Cα atoms in that residue range', 'error');
+        rangeField.focus(); return;
+      }
+      const keys = new Set(labelRecords.map(record => record.key));
+      const free = unclaimed.filter(atom => !keys.has(residueKey(entry.id, atom.chain || '', atom.resi, insertionCodeOf(atom))));
+      if (!free.length) {
+        announce('Every Cα in this range already has a text label. Use Add domain to keep those labels.', 'error');
+        return;
+      }
+      const centre = centroid(unclaimed.map(atom => [atom.x, atom.y, atom.z]));
+      const dist = atom => (atom.x - centre[0]) ** 2 + (atom.y - centre[1]) ** 2 + (atom.z - centre[2]) ** 2;
+      const anchor = free.reduce((best, atom) => dist(atom) < dist(best) ? atom : best);
+      const icode = insertionCodeOf(anchor);
+      label = { entryId: entry.id, chain: anchor.chain || '', resi: anchor.resi, icode,
+        resn: anchor.resn || 'RES', atom: 'CA', x: anchor.x, y: anchor.y, z: anchor.z,
+        key: residueKey(entry.id, anchor.chain || '', anchor.resi, icode), text: name, color, size: 15, kind: 'domain' };
+    }
+    remember(paintAndLabel ? 'domain colour and label' : 'domain', { colorMode: paintAndLabel });
+    domainRecords.push({ id: nextAnnotationId++, entryId: entry.id, name, color, chain, residues, scope });
     domainVersion += 1;
-    root.querySelector('#gpv-domain-name').value = ''; root.querySelector('#gpv-domain-range').value = '';
+    if (label) {
+      labelRecords.push(label);
+      root.querySelector('#gpv-color-mode').value = 'annotated';
+      renderLabelList();
+      savePreferences();
+    }
+    nameField.value = ''; rangeField.value = '';
     root.querySelector('#gpv-domain-colour').value = domainColorFor(domainRecords.length + 1);
     renderDomainList(); applyStyle();
-    updateStatus('Domain "' + name + '" added · applies to ' + scopeNames[root.querySelector('#gpv-domain-scope').value]);
+    updateStatus('Domain "' + name + '" added · applies to ' + scopeNames[scope] +
+      (label ? ' · ' + covered + ' observed residue' + (covered === 1 ? '' : 's') + ' coloured and one label placed' +
+        (skipped ? ' · ' + skipped + ' already coloured by earlier domains' : '') : ''));
   }
+
+  root.querySelector('#gpv-add-and-label-domain').addEventListener('click', () => addDomainRecord(true));
 
   function adoptPaeDomains() {
     const entry = activeEntry();

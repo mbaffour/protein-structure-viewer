@@ -26,8 +26,10 @@
   }
 
   /* Call before mutating labels, selections, measurements or annotations. */
-  function remember(what) {
-    undoStack.push({ what, state: snapshotRecords() });
+  function remember(what, { colorMode = false } = {}) {
+    const state = snapshotRecords();
+    if (colorMode) state.restoreColorMode = true;
+    undoStack.push({ what, state });
     rememberedSteps += 1;
     if (undoStack.length > historyLimit) undoStack.shift();
     redoStack = [];
@@ -66,6 +68,11 @@
       const mode = root.querySelector('#gpv-color-mode');
       if (mode.value !== state.colorMode) mode.value = state.colorMode;
     }
+    /* Add-and-label domain explicitly changes the display as part of the edit. */
+    if (state.restoreColorMode) {
+      root.querySelector('#gpv-color-mode').value = state.colorMode;
+      savePreferences();
+    }
     /* The neighbourhood table belongs to the compared positions it was measured around, and to the
        superposition and the models it was measured on: put back after one of them was removed (which
        clears the alignment), it listed a "Cα Δ vs" column for a model no longer loaded and the legend
@@ -90,6 +97,7 @@
   function undoCounterSnapshot(item) {
     const state = snapshotRecords();
     if (item.state && item.state.display) state.display = sceneDisplayState();
+    if (item.state && item.state.restoreColorMode) state.restoreColorMode = true;
     /* A step that changed Count histidine as charged (29 polarRederive) carries the box both ways. */
     if (item.state && typeof item.state.histidineCharged === 'boolean') state.histidineCharged = polarHistidineCharged();
     return state;
