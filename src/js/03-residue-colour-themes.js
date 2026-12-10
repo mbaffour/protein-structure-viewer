@@ -187,13 +187,23 @@
   const surfaceAtomLimit = 40000;
   let surfaceWarned = false;
   function applyModelStyle(model, entry, host = null) {
-    model.setStyle({}, styleFor(entry));
+    const base = styleFor(entry);
+    /* While a Focus is on (04d), the focused model's cartoon is see-through, so the site's sticks and
+       lines are not hidden by the helix in front of them. One opacity for the whole model: 3Dmol draws
+       a cartoon's transparency per chain, so a mixed one would be ambiguous. */
+    if (base.cartoon && focusSeeThrough(entry)) base.cartoon.opacity = focusCartoonOpacity;
+    model.setStyle({}, base);
     const threshold = hideBelow();
     if (threshold && entry.scores.length) model.setStyle({ predicate: atom => Number(atom.b) < threshold }, {});
     /* Hetero groups are invisible in cartoon mode unless styled on their own.
        Water is never drawn. */
     const hetero = root.querySelector('#gpv-hetero').value;
-    const heteroStyle = hetero === 'hide' ? {} : hetero === 'sphere' ? { sphere: { scale: 0.35, colorscheme: 'default' } } : { stick: { radius: 0.25, colorscheme: 'default' }, sphere: { scale: 0.28, colorscheme: 'default' } };
+    /* A ligand or ion coloured by a Colour residues row (the card's Colour, a row on its chain) is drawn
+       in that colour; every other hetero atom keeps its element colour. Without this the hetero style
+       below, set after the painted base style, put the element colours back and a coloured haem
+       looked exactly as before. */
+    const heteroColour = heteroColourOptions(entry);
+    const heteroStyle = hetero === 'hide' ? {} : hetero === 'sphere' ? { sphere: { scale: 0.35, ...heteroColour } } : { stick: { radius: 0.25, ...heteroColour }, sphere: { scale: 0.28, ...heteroColour } };
     model.setStyle({ hetflag: true }, heteroStyle);
     model.setStyle({ resn: waterNames }, {});
     if (entry.hiddenChains && entry.hiddenChains.length) model.setStyle({ chain: entry.hiddenChains }, {});
@@ -211,6 +221,9 @@
     }
     /* The residues a drawn hydrogen bond or salt bridge joins, as sticks too (29). */
     polarStyleSticks(model, entry);
+    /* The focused site's side chains (04d), after the sticks above and before Highlight and Hide rows,
+       so a highlight recolours them and a Hide row clears them, as it does any other sticks. */
+    focusStyleSticks(model, entry);
     /* Highlight sticks and Hide ranges (2.53.0), here so that every viewer a model is styled in — the
        main view, the export viewer, comparison and per-model panels, built and composite figures, the
        views ZIP — draws them, not the main view alone. */
@@ -230,6 +243,11 @@
     } catch (error) {
       return Promise.resolve();
     }
+  }
+  /* Element colours, with a Colour residues row's colour on the hetero atoms it takes in. */
+  function heteroColourOptions(entry) {
+    const paint = paintLookup(entry);
+    return paint ? { colorfunc: atom => paint(atom) || elementColorOf(atom) } : { colorscheme: 'default' };
   }
   const waterNames = ['HOH', 'WAT', 'DOD', 'H2O', 'TIP', 'SOL'];
   const isWater = atom => waterNames.includes(String(atom.resn || '').toUpperCase());
@@ -272,6 +290,7 @@
     }
     if (hiddenHint) hiddenHint.hidden = !allHidden;
     root.querySelector('#gpv-count').textContent = visible.length + ' displayed / ' + structures.length + ' loaded' + modelOrderNote();
+    followSelectionModel();
     const scores = visible.flatMap(entry => entry.scores);
     const score = mean(scores);
     root.querySelector('#gpv-confidence').textContent = score === null ? 'Mean pLDDT —' : 'Mean pLDDT ' + score.toFixed(1);
@@ -407,6 +426,8 @@
     renderScreenLegend();
     renderSequenceSoon();
     renderComposition();
+    /* The Ligands picker follows the current model (04d). */
+    renderFocusControls();
     rebuildOverlays(false);
     renderComparePanels();
     /* A measurement row says when what it measures is not drawn (04). */
@@ -433,6 +454,7 @@
       });
       if (structures.some(entry => String(entry.id) === String(previous))) select.value = String(previous);
     });
+    followSelectionModel();
     renderPanelControls();
     const sourceFilter = root.querySelector('#gpv-source-filter');
     const previousSource = sourceFilter.value || 'all';
@@ -440,6 +462,30 @@
     [...new Set(structures.map(entry => entry.collection).filter(Boolean))].forEach(collection => sourceFilter.append(new Option(collection, collection)));
     sourceFilter.value = [...sourceFilter.options].some(option => option.value === previousSource) ? previousSource : 'all';
     if (!root.querySelector('[data-gpv-panel="confidence"]').hidden) renderConfidence();
+  }
+
+  /* Annotate → Selections adds its rows to the model the user is looking at. The select follows the
+     current model whenever that changes (the Current model select, ← →, Previous/Next, a row of the
+     list, a scene) and the model of a residue picked in the viewer or the strip when that is another
+     model; a model chosen in the select by hand is kept until one of those two changes again. Before
+     2.54.0 it kept whatever it first held, so a range added while viewing the second model coloured the
+     first one, hidden, and the status said it had been coloured. Called from syncModelControls and
+     updateStatus, which every way of changing the current model reaches, and from selectResidue. What
+     it last followed is kept on the function: updateStatus can run before this part's declarations. */
+  function followSelectionModel(pickedId = null) {
+    const selectionModelSeen = followSelectionModel.seen || (followSelectionModel.seen = { active: null, picked: null });
+    let target = null;
+    if (activeId !== selectionModelSeen.active) { selectionModelSeen.active = activeId; target = activeId; }
+    if (pickedId !== null && pickedId !== selectionModelSeen.picked) { selectionModelSeen.picked = pickedId; target = pickedId; }
+    const select = root.querySelector('#gpv-selection-model');
+    if (target !== null && select && [...select.options].some(option => option.value === String(target))) select.value = String(target);
+  }
+
+  /* Whether a model is drawn anywhere on the page: the main view or a panel of the multi-view. */
+  function entryOnScreen(entry) {
+    if (!entry) return false;
+    if (displayedEntries().includes(entry)) return true;
+    return root.querySelector('#gpv-side-by-side').checked && comparePanels.some(panel => panel.entryId === entry.id);
   }
 
   function filteredStructures() {
@@ -619,6 +665,7 @@
     structures.forEach(item => { item.deviations = null; item.alignedPairs = null; });
     ensembleSpread = null;
     spotlightResidues = []; positionEffect = null; renderPositionEffect(); renderPositionState();
+    if (focusSite && focusSite.entryId === entry.id) focusSite = null;
     if (siteResults && siteResults.entryId === entry.id) siteResults = null;
     if (nearbyResult && nearbyResult.entry === entry) { nearbyResult = null; root.querySelector('#gpv-near-copy').disabled = true; }
     /* Its interface table: the rows named chain pairs of a model that was gone, Highlight did nothing
@@ -827,7 +874,8 @@
 
   /* The Annotate readout and the status: the model as the lists name it, the residue as the card does. */
   function residueText(entry, atom) {
-    const confidence = entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + Number(atom.b).toFixed(1) : '';
+    /* A ligand reads the mean over its atoms, as its card does; a residue the picked atom's own value. */
+    const confidence = atom.hetflag ? (residueConfidenceText(entry, atom) ? ' · ' + residueConfidenceText(entry, atom) : '') : entry.scores.length && Number.isFinite(Number(atom.b)) ? ' · pLDDT ' + Number(atom.b).toFixed(1) : '';
     return displayName(entry) + ' · ' + residueName(atom, 'prose') + ' · atom ' + (atom.atom || '—') + confidence;
   }
 
@@ -845,6 +893,8 @@
       b: atom.b
     };
     root.querySelector('#gpv-residue').textContent = residueText(entry, atom);
+    /* A residue picked on another model makes that model the one Selections adds to. */
+    followSelectionModel(entry.id);
     const key = residueKey(entry.id, atom.chain, atom.resi, insertionCodeOf(atom));
     const saved = labelRecords.find(label => label.key === key);
     root.querySelector('#gpv-label-text').value = saved ? saved.text : (atom.resn || 'RES') + residueNumber(atom) + (atom.chain ? ' · ' + atom.chain : '');
@@ -1231,7 +1281,10 @@
     renderSelectionList(); applyStyle();
     /* "Coloured 12 residues of chain A orange" — what was made, in the Action's words. */
     const count = plural(residues.length, 'residue') + (chain ? ' of chain ' + chain : '');
-    updateStatus(record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted');
+    /* A row on a model that is not drawn changes nothing on screen; the status says where it went. */
+    const entry = entryById(entryId);
+    const where = entry && !entryOnScreen(entry) ? ' on ' + displayName(entry) + ', which is not shown' : '';
+    updateStatus((record.action === 'paint' ? 'Coloured ' + count + ' ' + colourName(color) : record.action === 'hide' ? 'Selection added · ' + count + ' hidden' : 'Selection added · ' + count + ' highlighted') + where);
   }
 
   function atomReference(entry, atom) {
@@ -1348,7 +1401,16 @@
         target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
         return true;
       };
-      const line = (start, end) => { if (!stroke(start, end, 2 * scale, record.dashed !== false)) target.addLine({ start, end, color, dashed: record.dashed !== false, linewidth }); };
+      /* A Focus line (04d) is focusLineWidth across, a cylinder on screen and in panels as in exports. */
+      const width = (record.focus ? focusLineWidth : 2) * scale;
+      const thick = (start, end, dashed) => {
+        if (!record.focus) return false;
+        const perAngstrom = pixelsPerAngstrom(target, midpoint(start, end)); if (!perAngstrom) return false;
+        const radius = width / 2 / perAngstrom;
+        target.addCylinder({ start, end, radius, color, fromCap: 1, toCap: 1, dashed, dashLength: radius * 6, gapLength: radius * 4 });
+        return true;
+      };
+      const line = (start, end) => { const dashed = record.dashed !== false; if (!stroke(start, end, width, dashed) && !thick(start, end, dashed)) target.addLine({ start, end, color, dashed, linewidth }); };
       line(points[0], points[1]);
       if (record.type === 'angle') line(points[1], points[2]);
       const anchor = measurementAnchor(points, record);

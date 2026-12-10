@@ -11,7 +11,11 @@
     '#gpv-fog', '#gpv-surface', '#gpv-safe-palette', '#gpv-hide-below', '#gpv-export-legend',
     /* Interfaces' Count histidine as charged (2.53.0), so the rule stays as chosen; and the Action of a
        selection — Highlight, Colour residues or Hide — that every highlight tool follows (2.53.0). */
-    '#gpv-interface-histidine', '#gpv-selection-action'
+    '#gpv-interface-histidine', '#gpv-selection-action',
+    /* Annotate → Ligands → Show distances (2.54.0): whether Focus writes its lines' values. */
+    '#gpv-focus-distances',
+    /* … and See-through cartoon (2.54.0), whether a focused model's cartoon is drawn see-through. */
+    '#gpv-focus-seethrough'
   ];
 
   function savePreferences() {

@@ -2,6 +2,107 @@
 
 All notable changes to this project are recorded here.
 
+## 2.54.0
+
+### Added
+
+- **Focus on a ligand or a residue.** **Focus** — on the residue card, on each row of Confidence →
+  *Ligand sites*, and as Annotate → **Ligands** (a picker of the model's ligands and ions with *Focus*
+  and *Clear focus*, unavailable with a note when there are none) — turns the view onto one site in one
+  undo step: the side chains of the residues with a heavy atom within 5 Å are drawn as sticks in
+  element colours; the residues at either end of its hydrogen bonds, salt bridges and metal
+  coordination (or the six nearest) get short labels — `His163`, `ATP` — as ordinary labels; the
+  interactions are drawn through the same path as *Polar contacts*, without their values unless
+  **Show distances** (beside Focus, remembered, off to begin with) is on — the switch turns the values of
+  the current Focus on or off in one undo step; and the camera zooms onto the group and those partners,
+  keeping the orientation (a short glide, a jump under reduced motion; an ion's small site is framed
+  whole). The labels, and the values when shown, are placed at that framing clear of one another, of
+  the group's own atoms and of the edge of the view. While the Focus is on, its model's cartoon is
+  drawn see-through (**See-through cartoon**, beside Focus, on to begin with, remembered and written in
+  scenes) and its lines twice as wide as other measurement lines, as cylinders on screen too, so the
+  sticks and lines behind a helix or loop are seen — on screen, in PNG, SVG and PDF, panels, built
+  figures and the report; Clear focus and Undo take both away with the focus. The card closes and the
+  status says what was drawn.
+  **Clear focus** removes exactly what Focus added and leaves the camera; a second Focus replaces the
+  first. The focus travels in scenes, share links and the kept session, the HTML report draws the site
+  sticks, and the exports draw the sticks, labels and lines as they draw any other (the sticks are
+  part of the model's style, which every view and export takes). Checked by suite steps
+  `[u54 E1]`–`[u54 E3]` and `[u54 G1]`–`[u54 G3]` (one undo step, orientation kept, labels are the
+  interaction partners, Clear focus keeps a label of yours, Undo/Redo, a second focus, a round trip
+  through a scene, a restored session and a share link, the SVG labels and lines, the report sticks;
+  the framing closer than the whole site; values off, the switch, its undo and its memory; no label box
+  over another, over the group or past the edge on the ATP, its Mg and the Mpro inhibitor; the
+  see-through cartoon on screen, in the PNG's viewer and the report, gone with Clear focus and back
+  with Undo, the switch remembered and in the scene; the SVG's Focus lines twice a Polar contacts
+  line's width, `[u54 G5]`).
+
+- **Metals in the card's Contacts list.** A contact that is a metal coordination carries a **metal**
+  tag in the metal colour, as an H-bond or salt bridge carries its own, and a ligand's or a residue's
+  list now includes the metals it binds (the ATP's two Mg, Asp147's), which the list — polymer
+  residues only — left out. `[u54 G4]`.
+
+- **Colour one residue from its card.** The card's **Colour** now has a colour well beside it (the
+  *Highlight colour* to begin with): Colour makes a one-residue *Colour residues* row in that colour —
+  a whole ligand or ion as a group, named `ATP C:1` — and the button then reads **Uncolour**, which
+  removes it; a new colour in the well recolours the residue in place, one undo step per change. A
+  residue coloured as part of a longer row says which row and leaves it; a new colour gives it a row of
+  its own. Ligands and ions are now drawn in a *Colour residues* colour too (they kept element colours
+  before). `[u54 B]`.
+
+- **Ligands by chain and name.** The Models tab's Composition line names each ligand's chains (`MG ×2
+  (chains D, E), ATP (chain C)`); Annotate → Selections' *Chain* field offers the model's chains with
+  their ligands (`C · ATP`), so an AlphaFold 3 ligand is coloured or highlighted by its own chain; and
+  *Go to* takes a ligand by name (`ATP`, `atp`, `LIG_B`; the first of several copies, the rest listed)
+  or by chain (`C:1`) and opens its card. `[u54 F]`.
+
+- **Metal coordination**, a third kind of interaction line beside hydrogen bonds and salt bridges: a
+  metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba, Li, or any other metal present as
+  an ion on its own) and an N, O or S of another residue within that metal's coordination distance
+  (Mg 2.6 Å; Mn, Fe, Co, Ni, Cu, Zn 2.7 Å; Ca, Na 3.0 Å; K 3.2 Å …, about 0.5 Å above usual metal–donor
+  bond lengths). Drawn magenta (`#a21caf`) and dashed wherever the other two are found — Interfaces' *Show
+  interactions* (a new **Metal** column; `metal_coordination` in the interface CSV; rows of type
+  `metal coordination` with a `metal_element` column in the interactions CSV) and the card's *Polar
+  contacts*, which also draws the rest of each bound metal's coordination, so an ATP's Mg is shown
+  bridging the phosphates and the Asp. A haem's iron is drawn to its histidine, not to its own four N.
+  The type is named in the legend, the legend key (standalone and on the figure) and its text starter
+  ("Metal coordination (magenta, dashed line)"), the figure legend sentence, the methods text (with every
+  cutoff), Figure labels, the HTML report, scenes, sessions and share links; an older scene loads
+  unchanged. Checked against the depositors' own `_struct_conn` metal sites of 2HHB (four haem Fe–His),
+  1CA2 (Zn by three His and a water) and 1ATP (two Mn by Asn, Asp, ATP and waters) — every row found,
+  the same atoms, the file's distance to 0.0004 Å, and nothing else on those metals
+  (`validate-experimental.mjs`, 27 checks); against PLIP on the same structures and the AlphaFold 3
+  Aurora A model (VALIDATION.md); and by seven suite steps (`[c54`).
+
+### Fixed
+
+- **Annotate → Selections followed the first model loaded.** With 2hhb loaded and an AlphaFold model
+  then viewed, a range typed into Selections went onto 2hhb. The *Selection model* now follows the
+  current model (and a residue picked on another model); a model chosen in it by hand is kept until
+  the current model changes, and a row added to a model not on screen says "… on 2hhb.cif, which is
+  not shown". `[u54 A]`.
+
+- **A click near a ligand opened the side chain beside it.** A ligand or ion atom drawn within 8 px of
+  the pointer is now taken over a protein atom that is not at least 4 px nearer, so a haem or an ATP
+  among side chains is reached; the hover readout agrees with what the click opens, and hidden ligands
+  are never preferred. `[u54 C]`.
+
+- **The card on a ligand read like a residue's.** It said "loop", offered "CHA–CHA" as its distance and
+  gave the pLDDT of whichever atom was clicked. It now has no secondary structure, reads **centre atom
+  O5'** (the heavy atom nearest the centroid, which *Measure to…* measures from) and "closest atoms",
+  and gives the **mean pLDDT** of its heavy atoms, the same in the card, the readout and the marker.
+  `[u54 D]`.
+
+- **A ligand's hydrogen bonds no longer pair two acceptors.** 2.53.0 took every N and O of a ligand as
+  both donor and acceptor, so it called the four haem groups of 2HHB hydrogen-bonded to the iron's
+  histidine through their pyrrole N (twelve bonds; those N are bonded to the iron and carry no H) and,
+  in the AlphaFold 3 Aurora A model, an ATP phosphate O hydrogen-bonded to Asp147 and Asn134 side-chain
+  O (three bonds between acceptors, which the model's Mg ions bridge). A ligand's N and O now take their
+  part from their bonded atoms and bond lengths: an N or O bound to its own metal and an N bonded to
+  three atoms take none; nitrile N, ether, ester, carbonyl, phosphate and sulphonyl O only accept; a
+  carboxylate's O accept and are anions (a haem propionate and a Lys now make a salt bridge); a hydroxyl
+  and any other N both donate and accept. The amino-acid, nucleotide and phospho tables are unchanged,
+  and the eight hydrogen bonds of the AlphaFold 3 Mpro–nirmatrelvir model are all still found.
+
 ## 2.53.0
 
 ### Added

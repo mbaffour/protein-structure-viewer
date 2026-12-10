@@ -192,6 +192,8 @@
     /* The histidine rule the scene's salt bridges were drawn under (2.53.0); an older scene leaves the
        box as it is. A table counted under the other rule is counted again. */
     if (typeof settings.histidineCharged === 'boolean') { root.querySelector('#gpv-interface-histidine').checked = settings.histidineCharged; polarHistidineRecount(); }
+    /* See-through cartoon as the scene's Focus was saved with it (2.54.0); an older scene leaves it. */
+    if (typeof settings.focusSeeThrough === 'boolean') root.querySelector('#gpv-focus-seethrough').checked = settings.focusSeeThrough;
     if (['all', 'region', 'selection'].includes(settings.fitScope)) root.querySelector('#gpv-fit-scope').value = settings.fitScope;
     if (typeof settings.fitRegion === 'string') root.querySelector('#gpv-fit-region').value = settings.fitRegion.slice(0, 120);
     if (Number.isFinite(Number(settings.positionCutoff))) root.querySelector('#gpv-position-cutoff').value = String(Math.min(12, Math.max(3, Number(settings.positionCutoff))));
@@ -239,7 +241,7 @@
     /* A restore replaces every record, so it is one undo step: ⌘Z puts back the labels, measurements,
        selections and views it replaced. Before 2.52.0 it emptied the history instead, and the work it
        wrote over was gone. A page with nothing to lose (a share link opening) takes no step. */
-    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length) {
+    if (labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0)) {
       remember('scene restore');
       /* The step also holds the display the scene is about to replace — colour scheme, representation,
          background, projection, title, model colours, camera — so ⌘Z gives back the page as it looked,
@@ -288,7 +290,7 @@
       const icode = sceneInsertionCode(label);
       const atom = entry.atoms.find(item => sameResidue(item, label.chain, label.resi, icode) && (item.atom === label.atom || item.atom === 'CA'));
       if (!atom) return null;
-      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
+      return { entryId: entry.id, chain: label.chain || '', resi: label.resi, icode, atom: label.atom || 'CA', resn: atom.resn, x: atom.x, y: atom.y, z: atom.z, key: residueKey(entry.id, label.chain, label.resi, icode), ...(label.kind === 'domain' || label.kind === 'position' ? { kind: label.kind } : {}), ...(label.offset && Number.isFinite(Number(label.offset.x)) ? { offset: { x: Number(label.offset.x), y: Number(label.offset.y), z: Number(label.offset.z) } } : {}), ...(label.autoPlaced === true ? { autoPlaced: true } : {}), ...(label.focus === true ? { focus: true } : {}), text: label.text, color: /^#[0-9a-f]{6}$/i.test(label.color || '') ? label.color : undefined, size: labelSizes.some(([value]) => value === Number(label.size)) ? Number(label.size) : undefined };
     }).filter(Boolean);
     /* A compared position carries its insertion code as `icode`, the way the scene wrote it: without
        it 100A would be restored onto 100, a different residue in an antibody-numbered model. */
@@ -326,7 +328,7 @@
          them again and the exports could no longer re-place them at print size. */
       /* `adopted`: a distance measured by hand that Show interactions took over — Hide interactions gives
          it back as that distance, after a reopened scene as before. */
-      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && (record.interaction === 'hbond' || record.interaction === 'salt') ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
+      const made = { id: nextAnnotationId++, type: record.type === 'angle' ? 'angle' : 'distance', points, ...(text ? { text } : {}), ...(record.showValue === false ? { showValue: false } : {}), ...(labelOffsetLength({ offset }) ? { offset } : {}), ...(labelOffsetLength({ offset }) && record.autoPlaced === true ? { autoPlaced: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(record.color || '') ? { color: record.color } : {}), ...(record.dashed === false ? { dashed: false } : {}), ...(record.type !== 'angle' && points.length === 2 && ['hbond', 'salt', 'metal'].includes(record.interaction) ? { interaction: record.interaction, ...(record.adopted === true ? { adopted: true } : {}) } : {}) };
       /* A record whose atoms do not make the type it claims loads as the plain measurement it is, here
          where the scene is read (29 polarRecordHolds; 29 polarSettleRecords asks again of a model whose
          atoms are read later). Its type's colour goes with the type; a colour of its own stays. */
@@ -334,8 +336,14 @@
         if (!measurementColourChanged(made)) delete made.color;
         polarRelease(made);
       }
+      /* What Focus added, so Clear focus takes it away after a reopen (2.54.0). */
+      if (record.focus === true) made.focus = true;
+      if (record.focusAdopted === true && made.interaction) made.focusAdopted = true;
       return made;
     }).filter(Boolean);
+    /* The focused residue, on the model of that name, or none. */
+    const focusModel = scene.focus && byName.get(scene.focus.model);
+    focusSite = focusModel && Number.isFinite(Number(scene.focus.resi)) ? { entryId: focusModel.id, chain: String(scene.focus.chain || '').slice(0, 8), resi: Number(scene.focus.resi), ...(sceneInsertionCode(scene.focus) ? { icode: sceneInsertionCode(scene.focus) } : {}) } : null;
     annotationRecords = (scene.annotations || []).map(record => {
       const type = record.type === 'screen' || annotationTools[record.type] ? record.type : null;
       if (!type) return null;
@@ -1141,7 +1149,7 @@
     /* A coloured or highlighted set's entries and heading are renamed whatever the scheme (2.53.0). */
     if (item[7]) return item[7] + '|' + (line === 'heading' ? 'title' : short);
     if (!line) return mode + '|' + short;
-    const type = short === polarTypeName('hbond') ? 'hbond' : short === polarTypeName('salt') ? 'salt' : null;
+    const type = ['hbond', 'salt', 'metal'].find(name => short === polarTypeName(name)) || null;
     const own = String(color || '').toLowerCase();
     if (type && own === polarTypeColor(type) && line === 'dashed') return mode + '|' + short;
     return mode + '|' + short + '|' + own + (line === 'dashed' ? '' : '|' + line);

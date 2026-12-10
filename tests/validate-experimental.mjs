@@ -30,6 +30,15 @@
       hydrogen bonds are reported, not asserted: found, folded into a salt bridge (a charged N–O pair of
       a salt-bridged residue pair), longer than 3.5 Å, or missed, with the viewer's extra ones listed.
 
+   5. Metal coordination (2.54.0) against the `metalc` rows of the deposited files' own `_struct_conn`
+      (the depositors' curated metal sites): 2HHB's four haem Fe – His NE2, 1CA2's Zn²⁺ – His94/96/119
+      and water, 1ATP's two Mn²⁺ – Asn171, Asp184, the ATP phosphates and waters. Every row must be a
+      metal line of the viewer, the same two atoms, at the file's distance to 0.01 Å; and the viewer
+      must draw no other metal line on those metals (searched with water included, as the rows include
+      waters — on screen water is never drawn, so the default search must give exactly the rows that
+      are not to water). And haem's pyrrole N, bonded to the iron, make no hydrogen bond (until 2.54.0
+      each was called one to the iron's histidine).
+
    Offline: the viewer is served with the libraries in vendor/ exactly as run.mjs serves it (run
    `npm test`, or `node vendor.mjs`, once). Prints a table and exits non-zero on any failure or console
    error. The fixtures are the wwPDB and PDBePISA files as downloaded (fixtures/experimental/README.md)
@@ -73,7 +82,7 @@ page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error' && !/favicon|404/.test(message.text())) errors.push(message.text()); });
 await page.goto(`http://127.0.0.1:${server.address().port}/index.html?debug=1`); await page.waitForTimeout(1500);
 
-const structureFiles = ['2hhb.cif', '1brs.cif', '5cha.cif'];
+const structureFiles = ['2hhb.cif', '1brs.cif', '5cha.cif', '1ca2.cif', '1atp.cif'];
 await page.setInputFiles('#gpv-files', structureFiles.map(name => join(fixtures, name)));
 for (let i = 0; i < 240; i += 1) {
   await page.waitForTimeout(500);
@@ -182,6 +191,69 @@ if (entryIds['1BRS']) {
   }
 }
 
+/* ---------- 5. metal coordination against _struct_conn metalc (2.54.0) ---------- */
+/* The rows of one mmCIF category loop, as objects keyed by the tag after the category's dot. Values
+   are whitespace-separated, single- or double-quoted where they hold spaces; a value on its own
+   ;-delimited lines is read whole. */
+const cifLoop = (text, category) => {
+  const lines = text.split('\n'); const out = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (lines[index].trim() !== 'loop_' || !(lines[index + 1] || '').startsWith(category + '.')) continue;
+    const tags = []; let at = index + 1;
+    while ((lines[at] || '').startsWith(category + '.')) { tags.push(lines[at].trim().slice(category.length + 1)); at += 1; }
+    const values = [];
+    for (; at < lines.length && !/^(#|loop_|_)/.test(lines[at]); at += 1) {
+      if (lines[at].startsWith(';')) { const block = [lines[at].slice(1)]; at += 1; while (at < lines.length && !lines[at].startsWith(';')) { block.push(lines[at]); at += 1; } values.push(block.join(' ').trim()); continue; }
+      values.push(...[...lines[at].matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2] ?? match[3]));
+    }
+    for (let start = 0; start + tags.length <= values.length; start += tags.length) out.push(Object.fromEntries(tags.map((tag, k) => [tag, values[start + k]])));
+    return out;
+  }
+  return out;
+};
+const metalElements = new Set(['MG', 'MN', 'FE', 'CO', 'NI', 'CU', 'ZN', 'CA', 'NA', 'K', 'CD', 'HG', 'SR', 'BA', 'LI']);
+const metalDetails = [];
+for (const pdb of ['2HHB', '1CA2', '1ATP']) {
+  const id = entryIds[pdb]; if (!id) continue;
+  const text = await readFile(join(fixtures, pdb.toLowerCase() + '.cif'), 'utf8');
+  /* Each metalc row as metal and partner: chain|resi|atom, the partner's residue name, the distance. */
+  const rows = cifLoop(text, '_struct_conn').filter(row => row.conn_type_id === 'metalc').map(row => {
+    const side = n => ({ key: row['ptnr' + n + '_auth_asym_id'] + '|' + row['ptnr' + n + '_auth_seq_id'] + '|' + row['ptnr' + n + '_label_atom_id'], resn: row['ptnr' + n + '_auth_comp_id'], atom: row['ptnr' + n + '_label_atom_id'] });
+    const [metal, partner] = metalElements.has(side(1).atom) ? [side(1), side(2)] : [side(2), side(1)];
+    return { metal: metal.key, partner: partner.key, water: partner.resn === 'HOH', distance: Number(row.pdbx_dist_value) };
+  });
+  const seen = await page.evaluate(id => {
+    const d = window.__viewerDebug; const entry = d.entries().find(item => item.id === id);
+    const chains = [...new Set(entry.atoms.map(atom => atom.chain || ''))];
+    const collect = water => { const lines = []; chains.forEach((a, i) => chains.slice(i).forEach(b => lines.push(...d.polarInteractions(id, a, b, false, { water }).metal))); return lines; };
+    /* Hydrogen bonds with a haem pyrrole N at either end, over every chain pair. */
+    const resn = (chain, resi) => (entry.atoms.find(atom => atom.chain === chain && atom.resi === resi) || {}).resn;
+    const pyrrole = (chain, resi, atom) => resn(chain, resi) === 'HEM' && ['NA', 'NB', 'NC', 'ND'].includes(atom);
+    const hbonds = []; chains.forEach((a, i) => chains.slice(i).forEach(b => hbonds.push(...d.polarInteractions(id, a, b, false).hbonds)));
+    return { withWater: collect(true), plain: collect(false), pyrrole: hbonds.filter(row => pyrrole(row[0], row[1], row[2]) || pyrrole(row[3], row[4], row[5])).length };
+  }, id);
+  /* A viewer line as metal and partner, whichever end its row put first. */
+  const asPair = line => { const a = line[0] + '|' + line[1] + '|' + line[2]; const b = line[3] + '|' + line[4] + '|' + line[5]; return metalElements.has(line[2]) && !metalElements.has(line[5]) ? { metal: a, partner: b, distance: line[6] } : { metal: b, partner: a, distance: line[6] }; };
+  const compare = (lines, wanted, label) => {
+    const viewer = new Map(lines.map(asPair).map(pair => [pair.metal + ' ~ ' + pair.partner, pair.distance]));
+    const metals = new Set(wanted.map(row => row.metal));
+    let worst = 0; const missing = []; const wrong = [];
+    wanted.forEach(row => {
+      const key = row.metal + ' ~ ' + row.partner; const got = viewer.get(key);
+      if (got === undefined) { missing.push(key + ' ' + row.distance); return; }
+      worst = Math.max(worst, Math.abs(got - row.distance));
+      if (Math.abs(got - row.distance) > 0.01) wrong.push(key + ': viewer ' + got.toFixed(3) + ', file ' + row.distance);
+    });
+    const extra = [...viewer.entries()].filter(([key]) => metals.has(key.split(' ~ ')[0]) && !wanted.some(row => row.metal + ' ~ ' + row.partner === key)).map(([key, distance]) => key + ' ' + distance.toFixed(3));
+    const ok = !missing.length && !wrong.length && !extra.length;
+    [...missing.map(item => 'missing ' + item), ...wrong, ...extra.map(item => 'not in metalc ' + item)].forEach(item => metalDetails.push(pdb + ' ' + label + ': ' + item));
+    record(pdb, 'metalc rows ' + label + ' found as metal coordination, same atoms, largest distance difference (Å)', worst, 0, worst, ok, wanted.length + ' rows · ' + (ok ? 'none missing, none extra on those metals' : missing.length + ' missing, ' + wrong.length + ' beyond 0.01 Å, ' + extra.length + ' extra'));
+  };
+  compare(seen.withWater, rows, '(water searched)');
+  compare(seen.plain, rows.filter(row => !row.water), '(default: water left out)');
+  if (pdb === '2HHB') record(pdb, 'hydrogen bonds made by a haem pyrrole N (NA–ND, bonded to the iron)', seen.pyrrole, 0, seen.pyrrole, seen.pyrrole === 0, 'until 2.54.0 twelve of them, to the proximal His NE2');
+}
+
 /* ---------- 4. published assembly composition ---------- */
 /* The polymer composition of each asymmetric unit as its paper gives it (fixtures/experimental/README.md):
    2HHB α₂β₂ (Fermi et al. 1984), 1BRS three barnase–barstar complexes (Buckle et al. 1994), 5CHA two
@@ -209,6 +281,7 @@ const format = value => Number.isInteger(value) ? String(value) : Number.isFinit
 console.log('\n| structure | quantity | viewer | reference | abs. difference | | note |\n|---|---|---:|---:|---:|:--:|---|');
 rows.forEach(row => console.log('| ' + row.structure + ' | ' + row.what + ' | ' + format(row.viewer) + ' | ' + format(row.reference) + ' | ' + (Number.isFinite(row.delta) ? row.delta.toExponential(1) : '—') + ' | ' + (row.ok ? '✓' : '✗') + ' | ' + row.note + ' |'));
 if (pisaDetails.length) { console.log('\nbonds that failed:'); pisaDetails.forEach(line => console.log('  ' + line)); }
+if (metalDetails.length) { console.log('\nmetal coordination against metalc:'); metalDetails.forEach(line => console.log('  ' + line)); }
 if (polarDetails.length) { console.log('\nhydrogen bonds and salt bridges against PISA, by criterion:'); polarDetails.forEach(line => console.log('  ' + line)); }
 console.log('\nconsole errors: ' + errors.length + (errors.length ? ' :: ' + errors[0].slice(0, 160) : ''));
 console.log(failed ? 'FAILED ' + failed + ' check' + (failed === 1 ? '' : 's') : 'all ' + rows.length + ' checks pass');

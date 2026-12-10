@@ -440,6 +440,68 @@ is taller than the view (a phone, five or six panels), it scrolls; at a desktop 
 is kept short enough that the card's buttons stay in view. It closes when its residue is no
 longer drawn — its model or chain hidden, or cut by *Low confidence*.
 
+**A ligand's card.** On a ligand or ion the card reads `ATP1 · chain C`, then `mean pLDDT 91.9 · 21
+residues within 4.5 Å`: no secondary structure (a ligand has none), and the pLDDT is the mean over its
+heavy atoms — the same number in the card, the readout under the view and the marker. An ion of one
+atom reads plain `pLDDT`. The card's *Measure* choice reads **centre atom O5'** — the ligand's heavy
+atom nearest its centroid, which *Measure to…* measures from — or **closest atoms**; an ion measures
+from its own atom. A click near a ligand opens the ligand: when a ligand or ion atom is drawn within
+8 px of the pointer, it is taken over a protein atom that is not at least 4 px nearer, so a click on a
+small molecule buried among side chains reaches it, and the hover readout names what the click would
+open. Hidden ligands (*Ligands and ions: Hide*) are never preferred.
+
+**Colour one residue.** The card's **Colour** draws its residue — a ligand or an ion as a whole group —
+in the colour of the well beside it, which starts at Annotate's *Highlight colour*: a one-residue
+*Colour residues* row (see *Selections*), named `ATP C:1` for a ligand, listed in the colour key and
+kept in scenes. While the residue is coloured the well shows its colour and the button reads
+**Uncolour**; a new colour in the well recolours it in place, one undo step per change, and Uncolour
+removes the row. A residue coloured only as part of a longer row (`A 140–160`) is not taken out of it:
+Uncolour says which row colours it, and a new colour in the well gives it a row of its own over the
+range. The well and the button are reached with <kbd>Tab</kbd>.
+
+**Focus.** **Focus** on the card, on a row of Confidence → *Ligand sites*, or Annotate → **Ligands**
+(choose one, press *Focus*) turns the view onto one site, in one undo step:
+
+- the site's side chains — the residues with a heavy atom within 5 Å of the ligand or residue — are
+  drawn as sticks in element colours (an amino acid's N, C and O left out, a ligand, ion or nucleotide
+  whole; a coloured residue keeps its colour; hidden chains stay hidden);
+- its hydrogen bonds, salt bridges and metal coordination (with the rest of each bound metal's) are
+  drawn as interaction lines, as *Polar contacts* draws them — but without their values, so the names
+  stay readable, unless **Show distances** is on;
+- the residues at either end of those lines — or the six nearest, when there are none — get short
+  labels (`His163`, `ATP`; a chain letter added where two would read the same), ordinary labels you can
+  move, edit and delete;
+- the camera zooms onto the group and those partners, not the whole site, keeping the orientation (a
+  short glide, or a jump when the system asks for reduced motion); a site less than 12 Å across, an
+  ion's, is framed whole;
+- at that framing the labels (and the values, when shown) are placed clear of one another, of the
+  group's own atoms and of the edge of the view, each at the nearest free spot, with a leader back to
+  its residue when it had to move far. *Separate labels* afterwards leaves them where they are;
+- while the Focus is on, the model's cartoon is drawn see-through and the Focus lines twice as wide as
+  other measurement lines, so the sticks and lines behind the helix or loop in front of the site are
+  seen — on screen and in every export, panel, built figure and the report. Clear focus (or Undo)
+  makes the cartoon solid again.
+
+**See-through cartoon**, beside Focus, is on to begin with and remembered, and a scene records it; off,
+a Focus leaves the cartoon solid. **Show distances**, beside it, writes the value on each line Focus draws. It is off
+to begin with and remembered; turning it changes the current Focus's lines in one undo step (the values
+placed clear of the labels) and every Focus after. Lines drawn by *Polar contacts* or *Show interactions*
+keep their values whatever it says.
+
+The card closes, and the status says what was drawn and that *Undo* or **Clear focus** takes it back.
+Clear focus removes exactly what Focus added — a label of yours at a site residue stays, and a distance
+you had measured between the same atoms goes back to a plain distance — and leaves the camera where it
+is. A second Focus replaces the first. The focus travels in scenes, share links and the kept session,
+the HTML report draws the site sticks, and the exports — PNG, SVG, PDF, figures, panels — draw the
+sticks, the labels and the lines as they draw any other (the sticks are part of the model's style). *Ligands* is unavailable, with a note, for a model with no ligands or
+ions; a residue's card still has Focus.
+
+**Ligands by chain and name.** AlphaFold 3 puts each ligand in a chain of its own; the Models tab's
+Composition line names them (`Ligands and ions: MG ×2 (chains D, E), ATP (chain C)`), the Selections
+*Chain* field offers them (`C · ATP`), so chain `C`, residues `1` colours or highlights the ATP, and
+*Go to* takes `C:1` or the name itself — `ATP`, `atp`, `LIG_B` — and opens the ligand's card. A name
+with several copies (`MG`) goes to the first and the status lists the rest.
+
 **The residue marker.** While a residue is selected and its model is shown, a small marker on the
 view names it — `GLU57 · B · pLDDT 94.8` — in a smaller type with an accent-coloured border, so it is
 not mistaken for a label. It is screen-only: exports, comparison panels, figures, videos and the
@@ -840,8 +902,10 @@ only"). They show in three places:
    be pressed only while the pair has lines drawn. A row's three actions sit on a line of their own
    under its numbers, so the table fits the side panel. **Download interactions CSV** writes one row per
    interaction of every analysed pair: `model, chain_a, resi_a, resn_a, atom_a, chain_b, resi_b, resn_b,
-   atom_b, type, distance_angstrom, donor, by_element, plddt_a, plddt_b, pae_ab` — `donor` is `a`, `b`
-   or `either` (for a salt bridge, the cation); for a prediction, `plddt_a`/`plddt_b` are each residue's
+   atom_b, type, distance_angstrom, donor, by_element, plddt_a, plddt_b, pae_ab, metal_element` — `type`
+   is `hydrogen bond`, `salt bridge` or `metal coordination`; `donor` is `a`, `b` or `either` (for a salt
+   bridge, the cation; for a metal coordination, the N, O or S that binds the metal); `metal_element`
+   names the metal of a metal coordination and is blank for the other types; for a prediction, `plddt_a`/`plddt_b` are each residue's
    pLDDT (its Cα, a nucleotide's C1′, a ligand atom's own) and `pae_ab` the PAE between the two residues,
    the larger of the two directions; the three are blank for a model without them (an experimental
    structure). A drawn line's row shows the same on hover. **Count histidine as charged** recounts the
@@ -857,13 +921,16 @@ only"). They show in three places:
 2. **The residue card's Contacts list** tags each contact that makes one: *H-bond* or *salt bridge*,
    whose tooltip names the two atoms and their distance (the closest-atom column still gives the
    closest heavy-atom pair). **Copy** gains an `interaction` column after `bond` that names each one's
-   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å".
+   atoms (this residue's first) and distance: "salt bridge NH2–OD1 2.50 Å; H-bond NE–OD2 2.90 Å". A
+   metal coordination is tagged *metal*, in the metal colour, and the metals a residue or a ligand
+   binds are listed with it (the ATP's two Mg, Asp147's), though the list otherwise holds polymer
+   residues only.
    **Polar contacts** on the card draws this residue's hydrogen bonds and salt bridges as Show
    interactions does; the Contacts list stops at Annotate → Within, so when some of the lines join a
    residue beyond it the status says how many ("… · 3 beyond Within 2.6 Å"), and it names the lines to a
    ligand or ion apart, since the list never shows those.
 3. **Measurements.** Each one is an ordinary measurement: its row starts with its type ("H-bond",
-   "Salt bridge") and the text field says so; colour, dashed, text, Show value and Remove work as for
+   "Salt bridge", "Metal") and the text field says so; colour, dashed, text, Show value and Remove work as for
    any measurement, and **Default** puts back the type's colour. Its editor has no *Atoms* choice — the
    two atoms are what makes it a hydrogen bond or salt bridge (*Name the atoms* still works) — and a
    scene record that claims a type its atoms do not make (under either histidine rule) is read as a
@@ -891,9 +958,33 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   O2′ (both), O3′/O5′/O4′ (acceptors — but a free end's hydroxyl, an O3′ with no next phosphate bonded
   to it or the O5′ of a residue with no phosphate, is both), phosphate OP1/OP2/OP3 (acceptors). Water O:
   both. Phosphorylated amino acids (TPO, SEP, PTR) by atom name: backbone as any amino acid, the ester O
-  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P acceptors. Any other residue (ligand, modified
-  residue): every N and O is both donor and acceptor, and the row is marked "by element". The
-  N-terminal N is a donor; it is also a cation for salt bridges.
+  (OG1, OG, OH) an acceptor, the phosphate O1P/O2P/O3P acceptors. Any other residue built into the
+  chain (a modified residue): every N and O is both donor and acceptor, and the row is marked "by
+  element". A ligand takes its roles from what its atoms are bonded to (below). The N-terminal N is a
+  donor; it is also a cation for salt bridges.
+- **A ligand's N and O (2.54.0).** Read from the atoms bonded to each and how long those bonds are,
+  without hydrogens. An N or O bonded to a metal of its own ligand (a haem's four N, bonded to its
+  iron) takes no part, nor does an N bonded to three atoms. A nitrile N, an O bonded to two atoms (an
+  ether, ester or ring O, a phosphate's bridging O), an O bonded only to a P or S (phosphate, sulphate)
+  and a double-bonded O (C=O at most 1.30 Å: carbonyl, carboxylate) only accept; a phosphate O and both
+  O of a carboxylate also count as anions for salt bridges. A hydroxyl O (C–O longer than 1.30 Å) and
+  any other N both donate and accept, since without hydrogens an NH cannot be told from an N. So two
+  acceptors — an ATP phosphate O and an Asp carboxylate O — are never a hydrogen bond. Before 2.54.0
+  every ligand N and O counted as both, which called haem's pyrrole N hydrogen-bonded to the iron's
+  histidine.
+- **Metal coordination (2.54.0).** A metal atom (Mg, Mn, Fe, Co, Ni, Cu, Zn, Ca, Na, K, Cd, Hg, Sr, Ba,
+  Li, or any other metal present as an ion on its own) and an N, O or S of another residue, closer than
+  the metal's coordination distance: Mg 2.6 Å; Mn, Fe, Co, Ni, Cu and Zn 2.7 Å; Li 2.5 Å; Cd 2.9 Å; Ca,
+  Na and Hg 3.0 Å; Sr 3.1 Å; K 3.2 Å; Ba 3.3 Å; any other metal 3.0 Å — the usual metal–ligand distances
+  plus about half an ångström — and no closer than 1.5 Å. Drawn in magenta (`#a21caf`),
+  dashed, named "Metal coordination" (rows "Metal · …"), counted in the Interfaces table's **Metal**
+  column and the interface CSV's `metal_coordination`. Every atom pair counts (a metal holding both O of
+  one Asp is two lines). A metal inside a larger ligand counts too, but not its bonds within that
+  ligand: a haem's iron is drawn to its histidine, not to its own four N. Show interactions draws a
+  metal line between two chains when the metal is on one of them (an AlphaFold 3 Mg in a chain of its
+  own is drawn with the chain it binds); the card's **Polar contacts** on a ligand or residue that binds
+  a metal draws the rest of that metal's coordination as well, so the figure shows the metal bridging
+  ATP and the Asp. Water is never drawn, so a metal's water ligands are not shown.
 - **Salt bridge.** A cationic N (Lys NZ; Arg NE, NH1, NH2; the chain's N-terminal N; His ND1/NE2 only
   with **Count histidine as charged** on — default off) 2.2–4.0 Å from an anionic O (Asp OD1/OD2; Glu
   OE1/OE2; the chain's C-terminal O/OXT; nucleotide OP1/OP2/OP3; the phosphate O of phosphoserine,
@@ -903,7 +994,7 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
   criterion). So a pThr–Arg pair is a salt bridge.
 - **Closer than 2.2 Å.** Two atoms closer than 2.2 Å are neither a hydrogen bond nor a salt
   bridge (the shortest real ones are about 2.4 Å); such a pair is a clash or a missing ion between them
-  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, where a Mg was not placed — and is
+  — the AlphaFold 3 AURKA model's ATP O2B is 1.95 Å from Asp147 OD2, two O pressed together around one of its Mg — and is
   not listed, drawn or written to the CSV.
 - A **capped** chain end is not a charged terminus: an N-terminal N bonded to another residue (an
   acetyl or formyl cap's C) is an ordinary backbone donor, and a C-terminal residue whose C is bonded to
@@ -920,8 +1011,10 @@ Definitions (heavy atoms only — most structures and every prediction carry no 
 
 Limits: with no hydrogens the angles are heavy-atom proxies, so a hydrogen bond here is a geometric
 candidate, not an energy; no water-mediated bridges are counted in this version; histidine is neutral
-unless you say otherwise; ligands and modified residues are taken by element, with no chemistry
-assumed beyond a free phosphate O's charge (phosphoserine, -threonine and -tyrosine have a table); the termini are the first and last residues the file models, so a crystal structure with a
+unless you say otherwise; modified residues built into the chain are taken by element, and a ligand's
+roles come from its bond lengths, so a protonated amine or a deprotonated phenol is not recognised as
+charged (phosphoserine, -threonine and -tyrosine have a table); a metal's coordination is a distance
+test, with no check of its geometry; the termini are the first and last residues the file models, so a crystal structure with a
 disordered end calls its first modelled residue the N-terminus (a modelled acetyl or amide cap is
 recognised and makes the end uncharged). Validated against an independent
 Biopython implementation and against PDBePISA on barnase–barstar (VALIDATION.md).
