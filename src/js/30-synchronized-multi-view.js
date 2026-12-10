@@ -1265,6 +1265,8 @@
         ...boxOf(record), ...focusSceneTag(record) })),
       residueData: residueData && (residueData.scope === 'all' || keep(residueData.entryId)) ? { name: residueData.name, scale: residueData.scale, scope: residueData.scope, model: nameOf(residueData.entryId), rows: [...residueData.values.entries()].map(([key, value]) => [key.split('|')[0], Number(key.split('|')[1]), value]).concat([...residueData.byResi.entries()].map(([resi, value]) => ['', resi, value])) } : null,
       domains: domainRecords.filter(record => record.scope === 'all' || kept(record)).map(record => ({ name: record.name, color: record.color, chain: record.chain, residues: record.residues, scope: record.scope, model: nameOf(record.entryId) })),
+      /* Shapes drawn with the Draw toolbar (2.55.0), which an older viewer ignores (04e sceneDrawings). */
+      drawings: sceneDrawings(keep),
       annotations: annotationRecords.filter(keptPoints).map(record => ({ type: record.type, text: record.text, color: record.color, size: record.size, dashed: record.dashed, corner: record.corner, offset: record.offset, distance: record.distance, dx: record.dx, dy: record.dy, points: record.points.map(point), ...boxOf(record) })),
       /* Compared positions belong to no single model — they are a chain and a residue number applied
          to whatever is shown — so they survive a share link that drops some models. */

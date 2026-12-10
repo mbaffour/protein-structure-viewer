@@ -139,6 +139,7 @@ Anything the viewer cannot interpret is skipped and reported in the red notice b
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> | In the label editor: add or update the label / close it without changes |
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Move the active label 8 px (<kbd>Shift</kbd>: 1 px) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Remove the active label (or the active measurement or annotation text) |
+| <kbd>Esc</kbd> / <kbd>Delete</kbd> / arrows (Draw) | With the Draw toolbar: <kbd>Esc</kbd> goes back to Select, then lets go of the selected shape; <kbd>Delete</kbd> removes the selected shape; the arrows nudge it 1 px (<kbd>Shift</kbd>: 10 px); <kbd>Enter</kbd> edits selected text — while the focus is on the view, the toolbar or the list of shapes, so a tab, slider or the sequence keeps its own keys |
 | <kbd>Shift</kbd> + drag | Draw a box over the model: the residues inside are highlighted, and the popover labels them all (<kbd>Enter</kbd>) or keeps the highlight (<kbd>Esc</kbd>) |
 | <kbd>C</kbd> | Start or pause automatic cycling |
 | <kbd>F</kbd> | Fit every panel to what it displays |
@@ -710,6 +711,45 @@ writes the same table — `type`, then `model`, `chain`, `resi`, `resn` and `ato
 (the third empty for a distance), `value`, `unit` and `text` — one row per measurement. A residue with
 an insertion code keeps it in `resi` (`10A`), as the row and the figure legend name it
 (`ALA10A · A CA ↔ ALA10B · A CA`).
+
+**Draw on the figure.** The **Draw** button over the view (or Annotate → *Draw on the figure*) opens
+a small toolbar along the top of the view, as in a slide editor: **Select**, **Arrow**, **Line**,
+**Text**, **Box**, **Ellipse** and **Bracket**, then a colour, the line width (thin, medium, thick),
+**Dashed**, the arrowheads (at the end, or at both ends) and **Fixed on the figure**. Pick a tool and
+drag anywhere on the view — not only from atom to atom: the molecule does not turn while a tool is on.
+With **Text**, click where the text goes and type; <kbd>Enter</kbd> places it, <kbd>Shift</kbd> +
+<kbd>Enter</kbd> starts a new line, <kbd>Esc</kbd> cancels. After each shape the toolbar goes back to
+Select with the new shape selected.
+
+A shape is *pinned to the molecule*: it turns and zooms with the structure. Each point is kept at the
+depth of the atom under it (over empty space, the depth of the middle of the scene), and an arrow or
+line end let go within about 10 px of an atom snaps onto that atom — a ring shows it while you drag —
+and stays on it, through a superposition too. A box, ellipse or bracket keeps the shape it was drawn
+with on the screen and grows and shrinks with the zoom; it never skews when the molecule turns.
+Switch on **Fixed on the figure** (before drawing, or for the selected shape) and it stays where it is
+on the figure instead — for a callout in a corner that should not move when the molecule turns; in an
+export it keeps the same place within the figure, and its size follows the figure's height.
+
+Click a shape to select it (no tool needed): drag it to move it, drag its square handles to move an
+end or a corner (an arrow end let go on an atom snaps to it), change its colour, width, dash,
+arrowheads or *Fixed* in the toolbar, nudge it with the arrow keys (1 px, <kbd>Shift</kbd>: 10 px),
+remove it with <kbd>Delete</kbd> or the bin button, and double-click text (or press <kbd>Enter</kbd> with it selected) to edit it. A bracket's ticks
+stand on the left of the direction it was drawn: drawn downwards it reads "[", upwards "]". <kbd>Esc</kbd>
+goes back to Select, then lets go of the shape. Every change is one undo step. Text is in the figure
+font at the figure's text size, in its own colour, boxed, outlined or plain as the *Label style* says.
+
+In the synchronized multi-view every panel draws the shapes, each in its own camera — a shape with an
+end on an atom only in the panels that show that atom's model — and they are edited on the first panel.
+
+Every shape is listed under Annotate → Figure annotations, with **Select** and **Remove**, so one
+that is off screen can be found; **Clear annotations** clears them with the rest. Shapes are drawn
+in every export exactly as on screen — PNG, TIFF, JPEG and WebP at print size (lines and arrowheads
+scaled with the text, as measurement lines are), SVG as vector paths with their arrowheads, PDF with
+their strokes as vector paths (their text is in the image, as every PDF text is), per-model and
+comparison panels and built figures (a pinned shape in each panel's own camera; a shape with an end on
+an atom only in panels that show that atom's model), composite panel A, the site figure and the HTML
+report — and saved in scenes, share links and the session. They are annotations, not data groups, so
+they never appear in the legend or the colour key.
 
 **Figure annotations.** Pick a tool, press **Start drawing**, and click atoms in the main viewer:
 an **arrow** or **line** joins two clicked atoms, a **residue marker** drops a translucent sphere on

@@ -13,7 +13,7 @@
      are kept by reference rather than copied on every step. */
   function snapshotRecords() {
     return {
-      ...structuredClone({ labels: labelRecords, selections: selectionRecords, measurements: measurementRecords, annotations: annotationRecords, domains: domainRecords, positions: spotlightResidues, views: savedViews, faded: structures.map(entry => ({ id: entry.id, faded: entry.faded })), figureLabels }),
+      ...structuredClone({ labels: labelRecords, selections: selectionRecords, measurements: measurementRecords, annotations: annotationRecords, drawings: drawnShapes, domains: domainRecords, positions: spotlightResidues, views: savedViews, faded: structures.map(entry => ({ id: entry.id, faded: entry.faded })), figureLabels }),
       residueData, colorMode: root.querySelector('#gpv-color-mode').value, positionEffect,
       /* The focused residue (04d): its sticks go and come back with the labels and lines Focus made. */
       focus: focusSite ? { ...focusSite } : null
@@ -50,6 +50,7 @@
     selectionRecords = state.selections.filter(alive);
     measurementRecords = state.measurements.filter(record => record.points.every(alive));
     annotationRecords = state.annotations.filter(record => record.points.every(alive));
+    drawnShapes = (state.drawings || []).slice(); drawingsReplaced();
     /* A "same source" record taken before its model was removed comes back on the model it was moved to (03). */
     domainRecords = (state.domains || []).map(rehomedRecord).filter(record => record.scope === 'all' || alive(record)); domainVersion += 1;
     spotlightResidues = state.positions || [];

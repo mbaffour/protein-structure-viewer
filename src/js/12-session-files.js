@@ -96,7 +96,7 @@
   }
   /* The page's own work, as Clear all counts it. */
   function sessionPageWork() {
-    return labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0);
+    return labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + drawnShapes.length + domainRecords.length + savedViews.length + spotlightResidues.length + (focusSite ? 1 : 0);
   }
   /* Everything Clear all removes, without its question (the session asked its own): the models, their
      records and panels, and the analyses made on them. The undo history goes too — its steps name
@@ -113,6 +113,7 @@
     structures = []; activeId = null; selectedResidue = null;
     clearHistory();
     labelRecords = []; selectionRecords = []; measurementRecords = []; measurementDraft = []; annotationRecords = []; annotationDraft = [];
+    drawnShapes = []; drawingsReplaced();
     spotlightResidues = []; positionEffect = null; renderPositionEffect(); renderPositionState();
     focusSite = null;
     domainRecords = []; domainVersion += 1;

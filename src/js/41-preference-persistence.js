@@ -224,7 +224,7 @@
   root.querySelector('#gpv-clear').addEventListener('click', () => {
     /* Clear all cannot be undone, so it asks whenever there is anything to lose beyond a single
        model: work on it, saved views, or more models. */
-    const work = labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + domainRecords.length + savedViews.length;
+    const work = labelRecords.length + selectionRecords.length + measurementRecords.length + annotationRecords.length + drawnShapes.length + domainRecords.length + savedViews.length;
     if ((structures.length > 1 || work) && !confirm('Remove ' + (structures.length === 1 ? 'the model' : 'all ' + structures.length + ' models') + ' and everything made on ' + (structures.length === 1 ? 'it' : 'them') + ' — labels, selections, measurements, annotations, domains and saved views? This cannot be undone.')) return;
     /* Emptying the page is the session's own path (12 sessionEmptyPage), which a session file takes
        before it writes its own work over the page: the models, their records and panels, the
@@ -312,7 +312,7 @@
   root.querySelector('#gpv-annotation-size').addEventListener('input', () => { root.querySelector('#gpv-annotation-size-value').textContent = String(Number(root.querySelector('#gpv-annotation-size').value)) + '×'; });
   root.querySelector('#gpv-add-screen-text').addEventListener('click', addScreenText);
   root.querySelector('#gpv-screen-text').addEventListener('keydown', event => { if (event.key === 'Enter') addScreenText(); });
-  root.querySelector('#gpv-clear-annotations').addEventListener('click', () => { if (annotationRecords.length) remember('clearing annotations'); annotationRecords = []; annotationDraft = []; renderAnnotationList(); rebuildOverlays(); updateStatus('Annotations cleared'); });
+  root.querySelector('#gpv-clear-annotations').addEventListener('click', () => { if (annotationRecords.length || drawnShapes.length) remember('clearing annotations'); annotationRecords = []; annotationDraft = []; drawnShapes = []; drawingsReplaced(); renderAnnotationList(); rebuildOverlays(); updateStatus('Annotations cleared'); });
   root.querySelector('#gpv-measure-type').addEventListener('change', () => { measurementDraft = []; if (measurementActive) root.querySelector('#gpv-measure-state').textContent = 'Select ' + (root.querySelector('#gpv-measure-type').value === 'angle' ? 3 : 2) + ' atoms in the viewer.'; });
   root.querySelector('#gpv-measurements-copy').addEventListener('click', copyMeasurements);
   root.querySelector('#gpv-measurements-csv').addEventListener('click', downloadMeasurementsCsv);

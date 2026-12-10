@@ -154,6 +154,8 @@
       }
       if (record.text) parts.push(svgLabel(project(shiftBy(points.length > 1 ? midpoint(points[0], points[1]) : points[0], record.offset)), record.text, fontSize, svgLabelLook(record.color, record.box)));
     });
+    /* The shapes drawn on the figure, as vector paths over everything else, as on screen (04e). */
+    parts.push(drawingSvgFor(target, shownIds, dimensions));
     return parts.join('\n');
   }
 

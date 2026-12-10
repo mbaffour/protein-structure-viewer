@@ -27,6 +27,23 @@ All notable changes to this project are recorded here.
 - **Label style beside Focus.** Annotate → Ligands shows *Label style* beside *Show distances* — the
   same setting as Annotate's, so Focus's labels and values can be made outlined where Focus is pressed.
 
+- **Draw on the figure.** A **Draw** button over the view (and Annotate → *Draw on the figure*) opens a
+  compact toolbar along the top of the view: **Select**, **Arrow**, **Line**, **Text**, **Box**,
+  **Ellipse** and **Bracket**, a colour, a line width (thin, medium, thick), **Dashed**, arrowheads at
+  the end or at both ends, and **Fixed on the figure**. Shapes are drawn by dragging anywhere on the
+  view, not only from atom to atom; text is placed with a click and typed in place (several lines
+  allowed). A shape is pinned to the molecule — it turns and zooms with it, each point at the depth of
+  the atom under it — and an arrow or line end let go within 10 px of an atom snaps onto it and stays on
+  it; *Fixed on the figure* keeps it in place on the figure instead. Boxes, ellipses and brackets keep
+  their screen shape and never skew. A click selects a shape: drag to move it, handles to reshape it,
+  the toolbar edits its colour, width, dash, heads and Fixed in place, arrow keys nudge it, Delete
+  removes it, a double-click edits text; each change is one undo step, and every shape is listed in
+  Annotate → Figure annotations with Select and Remove. Text follows the figure font, the text size and
+  the label style. Shapes are in every export exactly as on screen — PNG, TIFF, JPEG and WebP at print
+  size, SVG as vector paths, PDF with vector strokes, per-model and comparison panels, built figures,
+  composite panel A, the site figure and the HTML report — and in scenes, share links and the session.
+  They are not data groups, so they are not in the key.
+
 ### Changed
 
 - **New pages draw labels as Outlined text.** A page with no label style chosen now opens on
@@ -37,6 +54,8 @@ All notable changes to this project are recorded here.
   suite keeps its own pages on Boxed, the style its earlier steps were written against.
 - The residue marker and the contacts-row hover label stay on their card whatever the label style: they
   are the card talking, not labels.
+
+- **Clear annotations** also clears the shapes drawn with the Draw toolbar.
 
 ### Fixed
 

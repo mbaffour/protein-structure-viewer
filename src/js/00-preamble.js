@@ -77,6 +77,8 @@
   let measurementDraft = [];
   let measurementActive = false;
   let annotationRecords = [];
+  /* Arrows, lines, boxes, ellipses, brackets and text drawn with the Draw toolbar (04e). */
+  let drawnShapes = [];
   let interfaceResults = null;
   let annotationDraft = [];
   let annotationActive = false;

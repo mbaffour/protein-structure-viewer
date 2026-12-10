@@ -41,8 +41,9 @@
   /* One page, the figure at its physical size. The composed figure goes in as a single image —
      deflated when the browser can (lossless), JPEG otherwise — and the page box is written in
      points from the print width, so the PDF opens at exactly the millimetres asked for. Text is
-     part of the image: the SVG export is the one with editable type. */
-  async function pdfFromImage(uri, plan) {
+     part of the image: the SVG export is the one with editable type. `vectors` are the strokes of the
+     shapes drawn on the figure (04e), in plan pixels, written as vector paths over the image. */
+  async function pdfFromImage(uri, plan, vectors = null) {
     const image = await loadImage(uri);
     const width = image.naturalWidth; const height = image.naturalHeight;
     const dpi = plan.dpi || 96;
@@ -79,7 +80,9 @@
     object(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
     object(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + points(pageWidth) + ' ' + points(pageHeight) + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
     object(4, '<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter ' + filter + ' /Length ' + stream.length + ' >>', stream);
-    const content = encoder.encode('q\n' + points(pageWidth) + ' 0 0 ' + points(pageHeight) + ' 0 0 cm\n/Im0 Do\nQ\n');
+    /* Plan pixels with y downwards onto the page: one plan pixel is pageWidth / width points. */
+    const paths = vectors && vectors.length ? 'q\n' + (pageWidth / width).toFixed(6) + ' 0 0 ' + (-pageWidth / width).toFixed(6) + ' 0 ' + points(pageHeight) + ' cm\n' + drawingPdfOperators(vectors) + '\nQ\n' : '';
+    const content = encoder.encode('q\n' + points(pageWidth) + ' 0 0 ' + points(pageHeight) + ' 0 0 cm\n/Im0 Do\nQ\n' + paths);
     object(5, '<< /Length ' + content.length + ' >>', content);
     const xref = length;
     let table = 'xref\n0 6\n0000000000 65535 f \n';
@@ -124,8 +127,11 @@
     const done = setBusy('Rendering ' + format.label + '…');
     button.dataset.busy = '1'; button.disabled = true; button.textContent = 'Rendering…';
     await afterPaint();
+    /* A PDF takes the drawn shapes' strokes as vector paths rather than pixels (04e). */
+    drawingVectorHold = key === 'pdf' ? [] : null;
     try {
       const { plan, uri } = await renderFittedFigure(planned);
+      const vectors = drawingVectorHold; drawingVectorHold = null;
       const size = plan.width + ' × ' + plan.height + (plan.dpi ? ' at ' + plan.dpi + ' dpi (' + plan.mm + ' mm wide)' : '') + exportCapNote(plan) + scaleBarMissNote();
       if (key === 'png') {
         const blob = await pngWithDpi(uri, plan.dpi);
@@ -136,7 +142,7 @@
         downloadBlob(blob, 'image/tiff', exportFileName('protein-publication', plan, 'tiff'));
         announce('Figure TIFF downloaded · ' + formatBytes(blob.size) + ' · ' + size);
       } else if (key === 'pdf') {
-        const pdf = await pdfFromImage(uri, plan);
+        const pdf = await pdfFromImage(uri, plan, vectors);
         downloadBlob(pdf.blob, 'application/pdf', exportFileName('protein-publication', plan, 'pdf'));
         announce('Figure PDF downloaded · page ' + (Math.round(pdf.pageWidth / 72 * 25.4)) + ' × ' + Math.round(pdf.pageHeight / 72 * 25.4) + ' mm · ' + size + ' · ' + (pdf.lossless ? 'lossless image' : 'JPEG image, this browser cannot deflate') + ' · text is part of the image, use SVG for editable type');
       } else {
@@ -154,6 +160,7 @@
     } catch (error) {
       announce('Could not render the figure ' + format.label + ': ' + error.message, 'error');
     } finally {
+      drawingVectorHold = null;
       releaseExportViewer(); done();
       delete button.dataset.busy; button.disabled = structures.length === 0;
       finish(); renderImageButton();
@@ -191,6 +198,7 @@
     frame();
     target.render();
     await afterPaint();
-    return target.pngURI();
+    const drawn = overlays ? drawingExportPrimitives(target, shownIds, dimensions) : [];
+    return drawn.length ? paintDrawingsOn(target.pngURI(), dimensions, drawn) : target.pngURI();
   }
 

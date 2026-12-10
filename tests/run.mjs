@@ -8796,6 +8796,526 @@ await step('[l55 I] screenshots: Focus on the AURKA ATP site and on the Mpro lig
 });
 await page.bringToFront();
 /* l55-block end */
+/* batch-d55 start */
+group('d55: draw on the figure — arrows, lines, text, boxes, ellipses, brackets (2.55.0)');
+/* ---- 2.55.0: the Draw toolbar over the stage. Each tool draws by a real mouse drag (A); a pinned arrow
+   end let go on the Mg stays on it through a rotation while a fixed box stays put (B); a shape is
+   selected, moved, reshaped, recoloured, nudged and deleted, one undo step each (C); text is placed,
+   typed and edited (D); the SVG, the PNG, a built figure and the report carry the shapes (E–G); scenes,
+   share links and older scenes (H); the keyboard (I). PSV_ONLY='\[d55' runs them all; each opens pages
+   of its own. ---- */
+const d55Shapes = fresh => fresh.evaluate(() => window.__viewerDebug.drawnShapes());
+const d55Geometry = (fresh, id) => fresh.evaluate(id => window.__viewerDebug.drawScreenGeometry(id), id);
+/* The canvas's box in the page's viewport, for the mouse. */
+const d55Canvas = async fresh => { await fresh.locator('#gpv-stage').scrollIntoViewIfNeeded(); return fresh.locator('#gpv-stage canvas').first().boundingBox(); };
+/* An atom's place on the screen, in viewport coordinates, and in the canvas's own pixels. */
+const d55Atom = (fresh, find) => fresh.evaluate(find => {
+  const d = window.__viewerDebug; const entry = d.entries()[0];
+  const atom = entry.atoms.find(item => item.resn === find.resn && (!find.chain || item.chain === find.chain) && (!find.atom || item.atom === find.atom));
+  const page = d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z }); const frame = d.drawFrameRect();
+  return { x: page.x - scrollX, y: page.y - scrollY, local: { x: page.x - frame.pageLeft, y: page.y - frame.pageTop }, chain: atom.chain, atom: atom.atom, resi: atom.resi };
+}, find);
+const d55Drag = async (fresh, from, to) => {
+  await fresh.mouse.move(from.x, from.y); await fresh.mouse.down();
+  for (let i = 1; i <= 6; i += 1) await fresh.mouse.move(from.x + (to.x - from.x) * i / 6, from.y + (to.y - from.y) * i / 6);
+  await fresh.mouse.up(); await fresh.waitForTimeout(250);
+};
+const d55Open = async fresh => { if ((await fresh.getAttribute('#gpv-draw', 'aria-pressed')) !== 'true') await fresh.click('#gpv-draw'); await fresh.waitForTimeout(150); };
+const d55Tool = async (fresh, tool) => { await d55Open(fresh); await fresh.click('[data-draw-tool="' + tool + '"]'); await fresh.waitForTimeout(100); };
+const d55Draw = async (fresh, tool, from, to) => { await d55Tool(fresh, tool); await d55Drag(fresh, from, to); return (await d55Shapes(fresh)).slice(-1)[0]; };
+const d55Well = (fresh, value) => fresh.evaluate(value => { const well = document.querySelector('#gpv-draw-color'); well.value = value; well.dispatchEvent(new Event('input', { bubbles: true })); well.dispatchEvent(new Event('change', { bubbles: true })); }, value);
+const d55Near = (a, b, tolerance = 1.5) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+/* The AURKA ATP site, in Focus, and the three shapes of the screenshot: an arrow onto the Mg, a box
+   round the ATP and a text "Mg²⁺ bridge". */
+const d55AurkaFigure = async fresh => {
+  await fresh.click('[data-gpv-tab="annotate"]');
+  await fresh.selectOption('#gpv-focus-ligand', 'C|1|'); await fresh.click('#gpv-focus-run'); await fresh.waitForTimeout(900);
+  const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+  const atp = await fresh.evaluate(() => {
+    const d = window.__viewerDebug; const atoms = d.entries()[0].atoms.filter(item => item.resn === 'ATP');
+    const points = atoms.map(atom => d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z }));
+    const xs = points.map(p => p.x - scrollX); const ys = points.map(p => p.y - scrollY);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  await d55Tool(fresh, 'select'); await fresh.selectOption('#gpv-draw-width', 'thick'); await d55Well(fresh, '#dc2626');
+  const arrow = await d55Draw(fresh, 'arrow', { x: mg.x + 110, y: mg.y - 90 }, { x: mg.x, y: mg.y });
+  await fresh.keyboard.press('Escape');
+  await d55Tool(fresh, 'select'); await d55Well(fresh, '#2563eb'); await fresh.selectOption('#gpv-draw-width', 'medium');
+  const box = await d55Draw(fresh, 'box', { x: atp.left - 14, y: atp.top - 14 }, { x: atp.right + 14, y: atp.bottom + 14 });
+  await fresh.keyboard.press('Escape');
+  await d55Tool(fresh, 'select'); await d55Well(fresh, '#111827');
+  await d55Tool(fresh, 'text'); await fresh.mouse.click(mg.x + 125, mg.y - 114); await fresh.waitForTimeout(200);
+  await fresh.keyboard.type('Mg²⁺ bridge'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(250);
+  await fresh.keyboard.press('Escape');
+  return { mg, atp, arrow, box, text: (await d55Shapes(fresh)).slice(-1)[0] };
+};
+
+await step('[d55 A] Each tool draws by a mouse drag anywhere on the stage — arrow, line, box, ellipse and bracket — one undo step each, back to Select with the new shape selected; a plain click with a drag tool draws nothing', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
+    const made = [];
+    for (const [tool, from, to] of [['arrow', at(0.1, 0.18), at(0.3, 0.3)], ['line', at(0.1, 0.4), at(0.3, 0.45)], ['box', at(0.6, 0.18), at(0.8, 0.35)], ['ellipse', at(0.6, 0.4), at(0.85, 0.55)], ['bracket', at(0.9, 0.2), at(0.9, 0.6)]]) {
+      const before = await u54Steps(fresh);
+      const shape = await d55Draw(fresh, tool, from, to);
+      const steps = await u54Steps(fresh) - before;
+      if (!shape || shape.kind !== tool || steps !== 1) throw new Error(tool + ': ' + JSON.stringify({ shape, steps }));
+      if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'select' || await fresh.evaluate(() => window.__viewerDebug.drawSelected()) !== shape.id) throw new Error(tool + ' did not go back to Select with the shape selected');
+      const geometry = await d55Geometry(fresh, shape.id);
+      const local = point => ({ x: point.x - box.x, y: point.y - box.y });
+      /* An end let go on an atom is on the atom instead (B checks that). */
+      if (tool === 'arrow' || tool === 'line') { [from, to].forEach((point, index) => { if (!shape.points[index].atom && !d55Near(geometry.points[index], local(point), 2)) throw new Error(tool + ' end ' + index + ' at ' + JSON.stringify(geometry.points[index]) + ' for ' + JSON.stringify(local(point))); }); }
+      else if (tool === 'bracket') { if (!d55Near(geometry.points[0], local(from), 2) || !d55Near(geometry.points[1], local(to), 2)) throw new Error('bracket ends ' + JSON.stringify(geometry.points)); }
+      else if (Math.abs(geometry.w - Math.abs(to.x - from.x)) > 2 || Math.abs(geometry.h - Math.abs(to.y - from.y)) > 2) throw new Error(tool + ' size ' + geometry.w + ' × ' + geometry.h);
+      made.push(tool + ' ' + (shape.fixed ? 'fixed' : 'pinned'));
+    }
+    const shapes = await d55Shapes(fresh);
+    if (shapes.some(shape => shape.fixed) || shapes.some(shape => shape.points.some(point => !Number.isFinite(point.x)))) throw new Error('pinned shapes not in model space: ' + JSON.stringify(shapes[0]));
+    /* The overlay draws them: one group per shape. */
+    const groups = await fresh.locator('#gpv-draw-layer [data-draw-id]').count();
+    if (groups !== 5) throw new Error('the overlay draws ' + groups + ' shapes');
+    /* A press that does not move draws nothing and takes no step. */
+    const before = await u54Steps(fresh);
+    await d55Tool(fresh, 'line'); await fresh.mouse.click(at(0.5, 0.8).x, at(0.5, 0.8).y); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length !== 5 || await u54Steps(fresh) !== before) throw new Error('a click with Line drew something');
+    /* Undo walks them back one at a time. */
+    await fresh.keyboard.press('Escape');
+    await fresh.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length !== 4) throw new Error('Undo left ' + (await d55Shapes(fresh)).length);
+    console.log('       ' + made.join(', ') + ' · a click drew nothing · Undo took the bracket away');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 B] A pinned arrow end let go on the Mg snaps to it and follows it through a rotation; a fixed box stays where it is on the figure; neither enters the key', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    const keyBefore = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    /* Let go a couple of pixels off the Mg: the end goes onto it. */
+    const arrow = await d55Draw(fresh, 'arrow', { x: mg.x - 120, y: mg.y - 80 }, { x: mg.x + 2, y: mg.y + 1 });
+    const end = arrow.points[1];
+    if (!end.atom || end.atom.atom !== 'MG' || end.atom.chain !== 'D') throw new Error('the end did not snap to the Mg: ' + JSON.stringify(end));
+    await fresh.keyboard.press('Escape');
+    await d55Tool(fresh, 'select'); await fresh.check('#gpv-draw-fixed');
+    const fixed = await d55Draw(fresh, 'box', { x: box.x + 30, y: box.y + box.height - 90 }, { x: box.x + 130, y: box.y + box.height - 30 });
+    if (!fixed.fixed || !Number.isFinite(fixed.points[0].fx)) throw new Error('the box is not fixed: ' + JSON.stringify(fixed));
+    await fresh.keyboard.press('Escape'); await fresh.keyboard.press('Escape');
+    const beforeArrow = await d55Geometry(fresh, arrow.id); const beforeBox = await d55Geometry(fresh, fixed.id);
+    await fresh.locator('#gpv-stage').focus(); await fresh.keyboard.press('y'); await fresh.waitForTimeout(900);
+    const mgAfter = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    const afterArrow = await d55Geometry(fresh, arrow.id); const afterBox = await d55Geometry(fresh, fixed.id);
+    if (d55Near(mgAfter.local, mg.local, 5)) throw new Error('setup: the rotation did not move the Mg');
+    if (!d55Near(afterArrow.points[1], mgAfter.local, 1.5)) throw new Error('the arrow end is at ' + JSON.stringify(afterArrow.points[1]) + ', the Mg at ' + JSON.stringify(mgAfter.local));
+    if (d55Near(afterArrow.points[0], beforeArrow.points[0], 3)) throw new Error('the free end did not turn with the molecule');
+    if (!d55Near(afterBox.points[0], beforeBox.points[0], 0.01) || Math.abs(afterBox.w - beforeBox.w) > 0.01) throw new Error('the fixed box moved: ' + JSON.stringify([beforeBox.points[0], afterBox.points[0]]));
+    /* The overlay's own drawing of the arrow ends where the Mg is drawn. */
+    const tip = await fresh.evaluate(id => { const polygon = document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] polygon'); const [x, y] = polygon.getAttribute('points').split(' ')[0].split(',').map(Number); return { x, y }; }, arrow.id);
+    if (!d55Near(tip, mgAfter.local, 1.5)) throw new Error('the drawn arrowhead is at ' + JSON.stringify(tip));
+    const key = await fresh.evaluate(() => window.__viewerDebug.legendKeyText());
+    if (key !== keyBefore) throw new Error('drawing changed the key: ' + JSON.stringify([keyBefore, key]));
+    console.log('       Mg end ' + JSON.stringify(mg.local) + ' → ' + JSON.stringify(mgAfter.local) + ', arrow tip followed · fixed box stayed at ' + JSON.stringify(afterBox.points[0]));
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 C] Select, move, reshape by a handle, recolour, dash, nudge and delete a shape — one undo step each, Undo and Redo walk them; a click on the structure lets go of it', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    const shape = await d55Draw(fresh, 'box', { x: box.x + 60, y: box.y + 90 }, { x: box.x + 220, y: box.y + 190 });
+    await fresh.keyboard.press('Escape');
+    if (await fresh.evaluate(() => window.__viewerDebug.drawSelected()) !== null) throw new Error('Esc did not let go of the shape');
+    const g0 = await d55Geometry(fresh, shape.id);
+    /* A click on its edge selects it; a drag on its edge moves it. */
+    const edge = { x: box.x + g0.points[0].x - g0.w / 2, y: box.y + g0.points[0].y };
+    await fresh.mouse.click(edge.x, edge.y); await fresh.waitForTimeout(150);
+    if (await fresh.evaluate(() => window.__viewerDebug.drawSelected()) !== shape.id) throw new Error('a click on the edge did not select the box');
+    let steps = await u54Steps(fresh);
+    await d55Drag(fresh, edge, { x: edge.x + 40, y: edge.y + 25 });
+    const g1 = await d55Geometry(fresh, shape.id);
+    if (!d55Near(g1.points[0], { x: g0.points[0].x + 40, y: g0.points[0].y + 25 }, 1.5) || await u54Steps(fresh) - steps !== 1) throw new Error('move: ' + JSON.stringify(g1.points[0]));
+    /* The bottom-right handle (2) reshapes it, the top-left corner staying put. */
+    steps = await u54Steps(fresh);
+    const corner = { x: box.x + g1.points[0].x + g1.w / 2, y: box.y + g1.points[0].y + g1.h / 2 };
+    await d55Drag(fresh, corner, { x: corner.x + 30, y: corner.y + 20 });
+    const g2 = await d55Geometry(fresh, shape.id);
+    if (Math.abs(g2.w - (g1.w + 30)) > 1.5 || Math.abs(g2.h - (g1.h + 20)) > 1.5 || Math.abs((g2.points[0].x - g2.w / 2) - (g1.points[0].x - g1.w / 2)) > 1.5 || await u54Steps(fresh) - steps !== 1) throw new Error('reshape: ' + JSON.stringify({ g1, g2 }));
+    /* Recolour (one step for the well), dashed, width. */
+    steps = await u54Steps(fresh);
+    await d55Well(fresh, '#16a34a'); await fresh.click('#gpv-draw-dashed'); await fresh.selectOption('#gpv-draw-width', 'thick'); await fresh.waitForTimeout(150);
+    const edited = (await d55Shapes(fresh)).find(item => item.id === shape.id);
+    if (edited.color !== '#16a34a' || !edited.dashed || edited.width !== 'thick' || await u54Steps(fresh) - steps !== 3) throw new Error('edit: ' + JSON.stringify({ edited, steps: await u54Steps(fresh) - steps }));
+    const drawn = await fresh.evaluate(id => document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] rect').outerHTML, shape.id);
+    if (!/stroke="#16a34a"/.test(drawn) || !/stroke-dasharray/.test(drawn)) throw new Error('the overlay draws ' + drawn);
+    /* Nudge: Shift+→ is 10 px, ↓ is 1 px. */
+    /* The keys go to the shape from a toolbar button (a select keeps its own arrows). */
+    await fresh.locator('#gpv-draw-dashed').focus();
+    await fresh.keyboard.press('Shift+ArrowRight'); await fresh.keyboard.press('ArrowDown'); await fresh.waitForTimeout(150);
+    const g3 = await d55Geometry(fresh, shape.id);
+    if (!d55Near(g3.points[0], { x: g2.points[0].x + 10, y: g2.points[0].y + 1 }, 0.6)) throw new Error('nudge: ' + JSON.stringify([g2.points[0], g3.points[0]]));
+    /* Backspace typed in a text field is the field's, not the selected shape's. */
+    await fresh.click('[data-gpv-tab="models"]'); await fresh.fill('#gpv-fetch-id', '1abc'); await fresh.locator('#gpv-fetch-id').press('Backspace'); await fresh.waitForTimeout(100);
+    if ((await d55Shapes(fresh)).length !== 1 || await fresh.inputValue('#gpv-fetch-id') !== '1ab') throw new Error('Backspace in a text field reached the shape');
+    /* An arrow key on a tab is the tab's: it moves along the tabs and leaves the shape where it is. */
+    const before = await d55Geometry(fresh, shape.id);
+    await fresh.locator('[data-gpv-tab="models"]').focus(); await fresh.keyboard.press('ArrowRight'); await fresh.waitForTimeout(150);
+    if (!d55Near((await d55Geometry(fresh, shape.id)).points[0], before.points[0], 0.01)) throw new Error('ArrowRight on a tab moved the shape');
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.locator('#gpv-draw-dashed').focus();
+    /* Delete, then Undo brings it back and Redo removes it again. */
+    await fresh.keyboard.press('Delete'); await fresh.waitForTimeout(150);
+    if ((await d55Shapes(fresh)).length) throw new Error('Delete left the box');
+    await fresh.click('#gpv-undo'); await fresh.waitForTimeout(150);
+    const back = await d55Shapes(fresh);
+    if (back.length !== 1 || back[0].color !== '#16a34a') throw new Error('Undo of the delete: ' + JSON.stringify(back));
+    await fresh.click('#gpv-redo'); await fresh.waitForTimeout(150);
+    if ((await d55Shapes(fresh)).length) throw new Error('Redo did not remove it again');
+    /* Walk back through the edits to the box as drawn. */
+    for (let i = 0; i < 8; i += 1) { await fresh.click('#gpv-undo'); await fresh.waitForTimeout(80); }
+    const first = (await d55Shapes(fresh))[0];
+    if (!first || first.dashed || first.color === '#16a34a') throw new Error('Undo did not walk back the edits: ' + JSON.stringify(first));
+    const g4 = await d55Geometry(fresh, first.id);
+    if (!d55Near(g4.points[0], g0.points[0], 1)) throw new Error('Undo did not put the box back: ' + JSON.stringify([g0.points[0], g4.points[0]]));
+    console.log('       moved, reshaped, recoloured, dashed, thick, nudged, deleted — Undo and Redo walked all of it');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 D] Text: a click with Text opens a box at that place, typing and Enter places it (two lines with Shift+Enter), a double-click edits it, Esc in a new box places nothing; it is in the figure font and the label style', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    const at = { x: box.x + 200, y: box.y + 120 };
+    let steps = await u54Steps(fresh);
+    await d55Tool(fresh, 'text'); await fresh.mouse.click(at.x, at.y); await fresh.waitForTimeout(200);
+    if (!(await fresh.locator('#gpv-draw-text-editor').isVisible())) throw new Error('no text box opened');
+    await fresh.keyboard.type('Mg²⁺ bridge'); await fresh.keyboard.press('Shift+Enter'); await fresh.keyboard.type('to Asp274'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
+    let shapes = await d55Shapes(fresh);
+    if (shapes.length !== 1 || shapes[0].text !== 'Mg²⁺ bridge\nto Asp274' || await u54Steps(fresh) - steps !== 1) throw new Error('placed: ' + JSON.stringify(shapes));
+    const g = await d55Geometry(fresh, shapes[0].id);
+    if (!d55Near(g.points[0], { x: at.x - box.x, y: at.y - box.y }, 1.5)) throw new Error('the text is at ' + JSON.stringify(g.points[0]));
+    const svg = await fresh.evaluate(id => document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] text').outerHTML, shapes[0].id);
+    const font = await fresh.inputValue('#gpv-figure-font');
+    if ((svg.match(/<tspan/g) || []).length !== 2 || !svg.includes('font-size="12"') || !svg.includes(font.replace(/'/g, '&#39;'))) throw new Error('drawn as ' + svg);
+    /* Double-click edits it. */
+    steps = await u54Steps(fresh);
+    await fresh.mouse.dblclick(at.x, at.y); await fresh.waitForTimeout(250);
+    const editor = fresh.locator('#gpv-draw-text-editor');
+    if (await editor.inputValue() !== 'Mg²⁺ bridge\nto Asp274') throw new Error('the editor holds ' + await editor.inputValue());
+    await editor.fill('Mg²⁺ bridge'); await editor.press('Enter'); await fresh.waitForTimeout(200);
+    shapes = await d55Shapes(fresh);
+    if (shapes[0].text !== 'Mg²⁺ bridge' || await u54Steps(fresh) - steps !== 1) throw new Error('edit: ' + JSON.stringify(shapes) + ' steps ' + (await u54Steps(fresh) - steps));
+    /* Esc in a new box places nothing and takes no step. */
+    steps = await u54Steps(fresh);
+    await d55Tool(fresh, 'text'); await fresh.mouse.click(at.x + 150, at.y + 100); await fresh.waitForTimeout(200);
+    await fresh.keyboard.type('nothing'); await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length !== 1 || await u54Steps(fresh) !== steps) throw new Error('Esc placed text');
+    /* Plain text: no box behind it. */
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.selectOption('#gpv-label-style', 'plain'); await fresh.waitForTimeout(300);
+    const plain = await fresh.evaluate(id => document.querySelector('#gpv-draw-layer [data-draw-id="' + id + '"] .drawn-text').innerHTML, shapes[0].id);
+    if (/<rect/.test(plain)) throw new Error('plain text is boxed: ' + plain);
+    console.log('       placed two lines, edited to one, Esc placed nothing, plain style unboxed · font ' + font);
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 E] The figure SVG draws the shapes as vector paths with their colours, dash and arrowheads, text as text; the PDF draws their strokes as vector paths', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    /* The heads are an arrow's setting: offered while the Arrow tool is on. */
+    await d55Tool(fresh, 'arrow'); await d55Well(fresh, '#dc2626'); await fresh.selectOption('#gpv-draw-head', 'both'); await fresh.click('#gpv-draw-dashed');
+    await d55Draw(fresh, 'arrow', { x: box.x + 60, y: box.y + 90 }, { x: box.x + 260, y: box.y + 170 });
+    await fresh.keyboard.press('Escape');
+    await d55Tool(fresh, 'select'); await fresh.click('#gpv-draw-dashed'); await d55Well(fresh, '#2563eb');
+    await d55Draw(fresh, 'ellipse', { x: box.x + 300, y: box.y + 200 }, { x: box.x + 420, y: box.y + 280 });
+    await fresh.keyboard.press('Escape');
+    await d55Tool(fresh, 'text'); await fresh.mouse.click(box.x + 400, box.y + 80); await fresh.keyboard.type('Mg²⁺ bridge'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
+    await fresh.click('[data-gpv-tab="publish"]');
+    const svg = (await freshDownload(fresh, '#gpv-svg')).toString('utf8');
+    const group = svg.includes('<g class="drawings">') ? svg.slice(svg.indexOf('<g class="drawings">')) : '';
+    const heads = (group.match(/<polygon[^>]*fill="#dc2626"/g) || []).length;
+    if (heads !== 2) throw new Error('the SVG draws ' + heads + ' red arrowheads');
+    if (!/<path[^>]*stroke="#dc2626"[^>]*stroke-dasharray/.test(group)) throw new Error('no dashed red shaft');
+    if (!/<ellipse[^>]*stroke="#2563eb"/.test(group) || /<ellipse[^>]*stroke="#2563eb"[^>]*stroke-dasharray/.test(group)) throw new Error('no solid blue ellipse');
+    if (!group.includes('>Mg²⁺ bridge<')) throw new Error('no text');
+    await writeFile(join(p4Out, 'd55-draw.svg'), svg);
+    /* The PDF: the strokes in the page's content stream, as path operators in the arrow's colour. */
+    await fresh.selectOption('#gpv-image-format', 'pdf');
+    const pdf = (await freshDownload(fresh, '#gpv-image')).toString('latin1');
+    if (!/0\.863 0\.149 0\.149 RG/.test(pdf) || !/0\.863 0\.149 0\.149 rg/.test(pdf) || !/ c S/.test(pdf)) throw new Error('the PDF has no vector strokes for the shapes');
+    /* Placed where the figure has it: the first shaft point through the cm matrix, against the SVG's,
+       both as fractions of the page / the figure; and drawn once, not once per render pass. */
+    const cm = pdf.match(/q\n([\d.]+) 0 0 (-[\d.]+) 0 ([\d.]+) cm\n/);
+    const page = pdf.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
+    const from = pdf.slice(cm.index).match(/(-?[\d.]+) (-?[\d.]+) m /);
+    const svgSize = svg.match(/<svg[^>]*width="([\d.]+)[^"]*" height="([\d.]+)/);
+    const svgFrom = group.match(/<path d="M(-?[\d.]+) (-?[\d.]+)/);
+    const pdfAt = { x: Number(from[1]) * Number(cm[1]) / Number(page[1]), y: 1 - (Number(cm[3]) + Number(from[2]) * Number(cm[2])) / Number(page[2]) };
+    const svgAt = { x: Number(svgFrom[1]) / Number(svgSize[1]), y: Number(svgFrom[2]) / Number(svgSize[2]) };
+    if (Math.abs(pdfAt.x - svgAt.x) > 0.01 || Math.abs(pdfAt.y - svgAt.y) > 0.01) throw new Error('the PDF shaft starts at ' + JSON.stringify(pdfAt) + ', the SVG\'s at ' + JSON.stringify(svgAt));
+    if ((pdf.match(/0\.863 0\.149 0\.149 rg/g) || []).length !== 2) throw new Error('the PDF draws the arrowheads ' + (pdf.match(/0\.863 0\.149 0\.149 rg/g) || []).length + ' times');
+    console.log('       SVG: 2 red arrowheads, dashed red shaft, blue ellipse, text · PDF: vector strokes and heads');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 F] The exported PNG has the shapes\' pixels where the export viewer\'s own projection puts them, at print size', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const box = await d55Canvas(fresh);
+    await d55Tool(fresh, 'select'); await d55Well(fresh, '#ff00ff'); await fresh.selectOption('#gpv-draw-width', 'thick');
+    await d55Draw(fresh, 'box', { x: box.x + 40, y: box.y + 90 }, { x: box.x + 200, y: box.y + 200 });
+    await fresh.keyboard.press('Escape');
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    const arrow = await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
+    if (!arrow.points[1].atom) throw new Error('setup: the arrow did not snap to the Mg');
+    await fresh.keyboard.press('Escape');
+    await printPlan(fresh, '85', '300'); await fresh.selectOption('#gpv-image-format', 'png');
+    /* Where the export puts them: the same render, asked of the export viewer itself. */
+    const expected = await fresh.evaluate(async () => {
+      const d = window.__viewerDebug; const plan = d.exportDimensions();
+      await d.renderPublicationImage(null, plan);
+      const shown = new Set(d.displayedEntries().map(entry => entry.id));
+      const target = d.exportViewer();
+      const primitives = d.drawingExportPrimitives(target, shown, plan);
+      /* The arrow's two ends as the export viewer itself projects them — the Mg atom and the free end's
+         model point — not through the drawing code. */
+      const canvas = target.container.querySelector('canvas'); const rect = canvas.getBoundingClientRect();
+      const project = point => { const s = target.modelToScreen(point); return { x: s.x - rect.left - scrollX, y: s.y - rect.top - scrollY }; };
+      const atom = d.entries()[0].atoms.find(item => item.resn === 'MG' && item.chain === 'D');
+      const shape = d.drawnShapes().find(item => item.kind === 'arrow');
+      const tip = project({ x: atom.x, y: atom.y, z: atom.z }); const tail = project(shape.points[0]);
+      d.releaseExportViewer();
+      return { plan: { width: plan.width, height: plan.height }, rect: primitives.find(p => p.type === 'rect'), tip, tail };
+    });
+    const png = await freshDownload(fresh, '#gpv-image');
+    const size = pngSize(png);
+    if (size.width !== expected.plan.width) throw new Error('setup: PNG ' + size.width + ' wide, plan ' + expected.plan.width);
+    const samples = await fresh.evaluate(async ([data, rect, tip, tail]) => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+      const at = (x, y) => Array.from(context.getImageData(Math.round(x), Math.round(y), 1, 1).data);
+      /* Inside the arrowhead: 5 px back from the tip towards the tail, and the shaft halfway. */
+      const length = Math.hypot(tail.x - tip.x, tail.y - tip.y); const ux = (tail.x - tip.x) / length; const uy = (tail.y - tip.y) / length;
+      return { top: at(rect.x + rect.w / 2, rect.y), left: at(rect.x, rect.y + rect.h / 2), bottom: at(rect.x + rect.w * 0.3, rect.y + rect.h), inside: at(rect.x + rect.w / 2, rect.y + rect.h / 2 + 3), width: rect.width, head: at(tip.x + ux * 5, tip.y + uy * 5), shaft: at((tip.x + tail.x) / 2, (tip.y + tail.y) / 2) };
+    }, [png.toString('base64'), expected.rect, expected.tip, expected.tail]);
+    const magenta = pixel => pixel[0] > 200 && pixel[1] < 80 && pixel[2] > 200 && pixel[3] > 200;
+    if (![samples.top, samples.left, samples.bottom].every(magenta)) throw new Error('the box edges are ' + JSON.stringify(samples));
+    if (magenta(samples.inside)) throw new Error('the box is filled');
+    if (!magenta(samples.head) || !magenta(samples.shaft)) throw new Error('the arrow at the export viewer\'s Mg and free end: ' + JSON.stringify({ head: samples.head, shaft: samples.shaft, tip: expected.tip, tail: expected.tail }));
+    if (samples.width < 4 * 2.5) throw new Error('the box line is ' + samples.width + ' px wide at 300 dpi — not scaled with the text');
+    console.log('       85 mm, 300 dpi: box edges and arrowhead magenta where the export projects them · line ' + samples.width.toFixed(1) + ' px');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 G] A built figure (PNG and SVG) and the HTML report carry a pinned arrow, the report\'s on its own Mg', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  let report = null;
+  try {
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    await d55Tool(fresh, 'select'); await d55Well(fresh, '#ff00ff');
+    await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
+    await fresh.keyboard.press('Escape'); await fresh.keyboard.press('Escape');
+    await fresh.click('[data-gpv-tab="publish"]'); await fresh.click('#gpv-save-view'); await fresh.waitForTimeout(300);
+    const svg = (await freshDownload(fresh, '#gpv-builder-svg')).toString('utf8');
+    if (!/<g class="drawings">[\s\S]*?<polygon[^>]*fill="#ff00ff"/.test(svg)) throw new Error('the built figure SVG has no arrow');
+    const png = await freshDownload(fresh, '#gpv-contact-sheet');
+    const pink = await fresh.evaluate(async data => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data; let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 220 && pixels[i + 1] < 60 && pixels[i + 2] > 220) count += 1;
+      return count;
+    }, png.toString('base64'));
+    if (pink < 30) throw new Error('the built figure PNG has ' + pink + ' magenta pixels');
+    const html = (await freshDownload(fresh, '#gpv-report')).toString('utf8');
+    await writeFile(join(work, 'd55-report.html'), html.replace(/<script src='https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/3Dmol\/[^']+'[^>]*>/, "<script src='vendor/3Dmol-min.js'>"));
+    report = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    report.on('pageerror', error => noteError('D55 REPORT PAGEERROR: ' + error.message));
+    await report.goto(base + '/d55-report.html'); await report.waitForTimeout(2500);
+    const drawn = await report.evaluate(() => { const svg = panes[0].stage.querySelector('svg.drawn'); return svg ? svg.innerHTML : ''; });
+    if (!/<polygon[^>]*fill="#ff00ff"/.test(drawn) || !/<path[^>]*stroke="#ff00ff"/.test(drawn)) throw new Error('the report draws ' + drawn.slice(0, 200));
+    /* The report's arrow ends on the report's own Mg. */
+    const agree = await report.evaluate(() => {
+      const pane = panes[0]; const atom = pane.viewer.getModel().selectedAtoms({ resn: 'MG', chain: 'D' })[0];
+      const rect = pane.stage.querySelector('canvas').getBoundingClientRect(); const s = pane.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
+      const [x, y] = pane.stage.querySelector('svg.drawn polygon').getAttribute('points').split(' ')[0].split(',').map(Number);
+      return Math.hypot(x - (s.x - rect.left - scrollX), y - (s.y - rect.top - scrollY));
+    });
+    if (agree > 1.5) throw new Error('the report\'s arrow tip is ' + agree.toFixed(1) + ' px from its Mg');
+    console.log('       built SVG and PNG (' + pink + ' magenta px) and the report carry the arrow, its tip on the report\'s Mg');
+  } finally { if (report) await report.close(); await fresh.close(); }
+});
+
+await step('[d55 H] A scene and a session keep the shapes — a snapped end on its atom, a fixed text — and an older scene\'s atom-to-atom arrow still draws; a share link carries them', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  let scene = null; let sent = null;
+  try {
+    const box = await d55Canvas(fresh);
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    await d55Draw(fresh, 'arrow', { x: mg.x - 100, y: mg.y - 70 }, { x: mg.x, y: mg.y });
+    await fresh.keyboard.press('Escape');
+    await d55Tool(fresh, 'select'); await fresh.check('#gpv-draw-fixed');
+    await d55Tool(fresh, 'text'); await fresh.mouse.click(box.x + 120, box.y + 110); await fresh.keyboard.type('A · AURKA'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
+    await fresh.keyboard.press('Escape');
+    sent = await d55Shapes(fresh);
+    await fresh.click('[data-gpv-tab="publish"]');
+    scene = JSON.parse((await freshDownload(fresh, '#gpv-save-scene')).toString('utf8'));
+    if (!Array.isArray(scene.drawings) || scene.drawings.length !== 2 || scene.drawings[0].points[1].atom.atom !== 'MG' || !scene.drawings[1].fixed || scene.drawings[1].text !== 'A · AURKA') throw new Error('scene: ' + JSON.stringify(scene.drawings));
+    /* The session: reload and Restore (after the autosave's pause). */
+    await fresh.waitForTimeout(2000);
+    await fresh.reload(); await fresh.waitForTimeout(2500);
+    await fresh.click('#gpv-session-yes'); await fresh.waitForTimeout(3000);
+    const restored = await d55Shapes(fresh);
+    if (restored.length !== 2 || !restored[0].points[1].atom || restored[1].text !== 'A · AURKA') throw new Error('session: ' + JSON.stringify(restored));
+  } finally { await fresh.close(); }
+  const second = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    await u54Scene(second, scene); await second.waitForTimeout(1500);
+    const got = await d55Shapes(second);
+    if (got.length !== 2 || got[0].kind !== 'arrow' || got[0].points[1].atom.atom !== 'MG' || got[0].points[1].atom.chain !== 'D' || got[1].fixed !== true || Math.abs(got[1].points[0].fx - sent[1].points[0].fx) > 1e-3) throw new Error('reopened: ' + JSON.stringify(got));
+    const mg = await d55Atom(second, { resn: 'MG', chain: 'D' });
+    const g = await d55Geometry(second, got[0].id);
+    if (!d55Near(g.points[1], mg.local, 1.5)) throw new Error('the reopened arrow is not on the Mg');
+  } finally { await second.close(); }
+  /* An older scene: no drawings, an atom-to-atom arrow among the annotations, on a page of its own. */
+  const third = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const older = { ...scene }; delete older.drawings;
+    const atom = scene.drawings[0].points[1].atom;
+    const ca = await third.evaluate(() => { const item = window.__viewerDebug.entries()[0].atoms.find(a => a.chain === 'A' && a.atom === 'CA' && a.resi > 150); return { chain: item.chain, resi: item.resi, atom: 'CA' }; });
+    older.annotations = [{ type: 'arrow', text: '', color: '#ff00ff', size: 1, dashed: false, corner: 'top-left', offset: { x: 0, y: 0, z: 0 }, distance: null, dx: 0, dy: 0, points: [{ model: atom.model, ...ca }, { ...atom }] }];
+    await u54Scene(third, older); await third.waitForTimeout(1500);
+    if ((await d55Shapes(third)).length) throw new Error('the older scene made drawn shapes');
+    const rows = await third.locator('#gpv-annotation-list .gpv-entry').count();
+    await third.click('[data-gpv-tab="publish"]');
+    const svg = (await freshDownload(third, '#gpv-svg')).toString('utf8');
+    if (rows !== 1 || !/<polygon[^>]*fill="#ff00ff"/.test(svg) || /class="drawings"/.test(svg)) throw new Error('the older arrow: ' + rows + ' rows, SVG ' + (/fill="#ff00ff"/.test(svg) ? 'has' : 'lacks') + ' it');
+    console.log('       scene and session kept 2 shapes (arrow on D MG, fixed text) · the older scene\'s atom-to-atom arrow draws');
+  } finally { await third.close(); }
+  /* A share link of a fetched 2hhb: a box, and an arrow on its first haem's iron. */
+  const hbText = await readFile(experimentalFile('2hhb.cif'), 'utf8');
+  const serveHb = target => target.route('https://files.rcsb.org/**', route => route.fulfill({ status: 200, contentType: 'chemical/x-mmcif', body: hbText }));
+  const sender = await freshViewer([], { reducedMotion: 'reduce' });
+  let link = null; let shared = null;
+  try {
+    await serveHb(sender);
+    await sender.click('[data-gpv-tab="models"]'); await sender.fill('#gpv-fetch-id', '2hhb'); await sender.click('#gpv-fetch'); await sender.waitForTimeout(3000);
+    const box = await d55Canvas(sender);
+    const fe = await d55Atom(sender, { resn: 'HEM', atom: 'FE' });
+    await d55Draw(sender, 'arrow', { x: fe.x - 90, y: fe.y - 60 }, { x: fe.x, y: fe.y });
+    await sender.keyboard.press('Escape');
+    await d55Draw(sender, 'box', { x: box.x + 40, y: box.y + 90 }, { x: box.x + 160, y: box.y + 170 });
+    await sender.keyboard.press('Escape');
+    shared = await d55Shapes(sender);
+    await sender.click('[data-gpv-tab="publish"]'); await sender.click('#gpv-share-link'); await sender.waitForTimeout(1000);
+    link = await sender.inputValue('#gpv-share-url');
+  } finally { await sender.close(); }
+  const recipient = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  recipient.on('pageerror', error => noteError('D55 RECIPIENT PAGEERROR: ' + error.message));
+  try {
+    await serveHb(recipient);
+    await recipient.goto(link.replace(/^[^#]*/, base + '/index.html?debug=1')); await recipient.waitForTimeout(5000);
+    const got = await d55Shapes(recipient);
+    if (got.length !== 2 || !got[0].points[1].atom || got[0].points[1].atom.atom !== 'FE' || got[1].kind !== 'box' || Math.abs(got[1].w - shared[1].w) > 1e-3) throw new Error('the link opened ' + JSON.stringify(got));
+    console.log('       share link: arrow on the haem iron and the box');
+  } finally { await recipient.close(); }
+});
+
+await step('[d55 I] Keyboard and names: the toolbar is a labelled toolbar of named buttons reached from Draw; Esc leaves the tool, then the selection; Draw shows its state; the toolbar sits along the top edge of the stage', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    await fresh.locator('#gpv-draw').focus(); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(200);
+    const state = await fresh.evaluate(() => {
+      const bar = document.querySelector('#gpv-draw-bar');
+      const unnamed = [...bar.querySelectorAll('button, input, select')].filter(control => !(control.getAttribute('aria-label') || (control.closest('label') && control.closest('label').textContent.trim()) || control.textContent.trim()));
+      return { open: !bar.hidden, role: bar.getAttribute('role'), label: bar.getAttribute('aria-label'), pressed: document.querySelector('#gpv-draw').getAttribute('aria-pressed'), focused: document.activeElement && document.activeElement.dataset.drawTool, tools: [...bar.querySelectorAll('[data-draw-tool]')].map(button => button.getAttribute('aria-label')), unnamed: unnamed.map(control => control.outerHTML.slice(0, 80)) };
+    });
+    if (!state.open || state.role !== 'toolbar' || !state.label || state.pressed !== 'true' || state.focused !== 'select' || state.unnamed.length || state.tools.join() !== 'Select,Arrow,Line,Text,Box,Ellipse,Bracket') throw new Error('toolbar: ' + JSON.stringify(state));
+    /* Tab reaches the next tool; Enter picks it; Esc leaves it. */
+    await fresh.keyboard.press('Tab'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(100);
+    if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'arrow') throw new Error('Tab + Enter did not pick Arrow');
+    await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(100);
+    if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'select') throw new Error('Esc did not leave the tool');
+    /* Along the top of the stage, and not covering more than a band of it. */
+    const bar = await fresh.locator('#gpv-draw-bar').boundingBox(); const stage = await fresh.locator('#gpv-stage').boundingBox();
+    if (bar.y < stage.y - 1 || bar.y > stage.y + 12 || bar.height > 45 || bar.x < stage.x - 1 || bar.x + bar.width > stage.x + stage.width + 1) throw new Error('the toolbar is at ' + JSON.stringify(bar) + ' over ' + JSON.stringify(stage));
+    /* Close puts it away and Draw says so. */
+    await fresh.click('#gpv-draw-close'); await fresh.waitForTimeout(100);
+    if (!(await fresh.locator('#gpv-draw-bar').isHidden()) || await fresh.getAttribute('#gpv-draw', 'aria-pressed') !== 'false') throw new Error('Close left the toolbar open');
+    console.log('       toolbar ' + Math.round(bar.width) + ' × ' + Math.round(bar.height) + ' px on a ' + Math.round(stage.width) + ' × ' + Math.round(stage.height) + ' stage · all controls named');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 K] The multi-view\'s other panels draw the shapes too, read-only, in their own camera: a free box in every panel, an arrow on an atom of the first model only in its panel', async () => {
+  const fresh = await freshViewer([models[0], models[1]], { reducedMotion: 'reduce' });
+  try {
+    await fresh.click('[data-gpv-tab="compare"]'); await fresh.check('#gpv-side-by-side'); await fresh.waitForTimeout(1200);
+    if (!(await fresh.locator('#gpv-stage-compare').count())) { await fresh.click('#gpv-add-panel'); await fresh.waitForTimeout(1200); }
+    const box = await d55Canvas(fresh);
+    const shape = await d55Draw(fresh, 'box', { x: box.x + 30, y: box.y + 80 }, { x: box.x + 110, y: box.y + 140 });
+    await fresh.keyboard.press('Escape');
+    const ca = await fresh.evaluate(() => {
+      const d = window.__viewerDebug; const id = d.displayedEntries()[0].id; const entry = d.entries().find(item => item.id === id);
+      const atom = entry.atoms.filter(item => item.atom === 'CA')[3]; const page = d.viewer.modelToScreen({ x: atom.x, y: atom.y, z: atom.z });
+      return { x: page.x - scrollX, y: page.y - scrollY };
+    });
+    const arrow = await d55Draw(fresh, 'arrow', { x: ca.x - 80, y: ca.y - 60 }, ca);
+    await fresh.keyboard.press('Escape');
+    if (!arrow.points[1].atom) throw new Error('setup: the arrow did not snap');
+    await fresh.waitForTimeout(300);
+    const panel = await fresh.evaluate(() => { const svg = document.querySelector('#gpv-stage-compare svg.gpv-draw-panel'); return svg ? { rects: svg.querySelectorAll('rect').length, heads: svg.querySelectorAll('polygon').length, events: getComputedStyle(svg).pointerEvents } : null; });
+    if (!panel || panel.rects !== 1 || panel.heads !== 0 || panel.events !== 'none') throw new Error('panel 2 draws ' + JSON.stringify(panel));
+    const main = await fresh.evaluate(id => document.querySelectorAll('#gpv-draw-layer [data-draw-id] polygon:not(.gpv-draw-hit)').length, shape.id);
+    if (main !== 1) throw new Error('the first panel draws ' + main + ' arrowheads');
+    /* Leaving the multi-view takes the panel's drawing away with it. */
+    await fresh.uncheck('#gpv-side-by-side'); await fresh.waitForTimeout(600);
+    if (await fresh.locator('svg.gpv-draw-panel').count()) throw new Error('a panel drawing outlived the multi-view');
+    console.log('       panel 2: the free box, not the arrow on model 1\'s atom');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 L] Clear annotations clears drawn shapes alone in one undo step; while measuring, a click over a shape goes to the atom under it', async () => {
+  const fresh = await freshViewer([u54AurkaCif], { reducedMotion: 'reduce' });
+  try {
+    const mg = await d55Atom(fresh, { resn: 'MG', chain: 'D' });
+    /* A box round the Mg: its edge is clear of the atom, its middle is the atom. */
+    await d55Draw(fresh, 'box', { x: mg.x - 40, y: mg.y - 40 }, { x: mg.x + 40, y: mg.y + 40 });
+    await fresh.keyboard.press('Escape');
+    if ((await d55Shapes(fresh)).length !== 1) throw new Error('setup: ' + JSON.stringify(await d55Shapes(fresh)));
+    const edge = { x: mg.x - 40, y: mg.y };
+    /* Measuring: the edge passes clicks through. */
+    await fresh.click('[data-gpv-tab="annotate"]'); await fresh.click('#gpv-measure'); await fresh.waitForTimeout(300);
+    const through = await fresh.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.closest('#gpv-draw-layer') ? 'layer' : el.tagName) : null; }, [edge.x, edge.y]);
+    await fresh.click('#gpv-measure'); await fresh.waitForTimeout(300);
+    const caught = await fresh.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.closest('#gpv-draw-layer') ? 'layer' : el.tagName) : null; }, [edge.x, edge.y]);
+    if (through === 'layer' || caught !== 'layer') throw new Error('the box edge while measuring: ' + through + ', after: ' + caught);
+    /* Clear annotations with no atom-to-atom annotation, only the box. */
+    const steps = await u54Steps(fresh);
+    await fresh.click('#gpv-clear-annotations'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length || await u54Steps(fresh) - steps !== 1) throw new Error('Clear annotations left ' + (await d55Shapes(fresh)).length + ' shapes, ' + (await u54Steps(fresh) - steps) + ' steps');
+    await fresh.click('#gpv-undo'); await fresh.waitForTimeout(200);
+    if ((await d55Shapes(fresh)).length !== 1) throw new Error('Undo did not bring the box back');
+    console.log('       measuring: the edge passed the click through · Clear annotations: one step, undone');
+  } finally { await fresh.close(); }
+});
+
+await step('[d55 J] Screenshots: the AURKA ATP site in Focus with an arrow on the Mg, a box round the ATP and "Mg²⁺ bridge", on screen and as the exported PNG', async () => {
+  const fresh = await freshViewer(u54Aurka, { reducedMotion: 'reduce' });
+  try {
+    const figure = await d55AurkaFigure(fresh);
+    if (!figure.arrow.points[1].atom || figure.arrow.points[1].atom.atom !== 'MG' || figure.box.kind !== 'box' || figure.text.text !== 'Mg²⁺ bridge') throw new Error('setup: ' + JSON.stringify(figure));
+    const out = process.env.PSV_D55_OUT || work;
+    await fresh.click('#gpv-draw-close'); await fresh.waitForTimeout(300);
+    await fresh.locator('#gpv-stage').screenshot({ path: join(out, '255-draw-aurka.png') });
+    await printPlan(fresh, '85', '300');
+    await fresh.selectOption('#gpv-image-format', 'png');
+    await writeFile(join(out, '255-draw-export.png'), await freshDownload(fresh, '#gpv-image'));
+    console.log('       wrote 255-draw-aurka.png and 255-draw-export.png to ' + out);
+  } finally { await fresh.close(); }
+});
+await page.bringToFront();
+/* d55-block end */
 
 group('confidence');
 await tab('confidence');
