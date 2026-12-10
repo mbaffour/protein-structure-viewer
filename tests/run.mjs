@@ -9232,8 +9232,9 @@ await step('[d55 I] Keyboard and names: the toolbar is a labelled toolbar of nam
       return { open: !bar.hidden, role: bar.getAttribute('role'), label: bar.getAttribute('aria-label'), pressed: document.querySelector('#gpv-draw').getAttribute('aria-pressed'), focused: document.activeElement && document.activeElement.dataset.drawTool, tools: [...bar.querySelectorAll('[data-draw-tool]')].map(button => button.getAttribute('aria-label')), unnamed: unnamed.map(control => control.outerHTML.slice(0, 80)) };
     });
     if (!state.open || state.role !== 'toolbar' || !state.label || state.pressed !== 'true' || state.focused !== 'select' || state.unnamed.length || state.tools.join() !== 'Select,Arrow,Line,Text,Box,Ellipse,Bracket') throw new Error('toolbar: ' + JSON.stringify(state));
-    /* Tab reaches the next tool; Enter picks it; Esc leaves it. */
-    await fresh.keyboard.press('Tab'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(100);
+    /* Tab reaches the next tool; Enter picks it; Esc leaves it. WebKit, like Safari on a Mac, reaches
+       buttons with Option+Tab. */
+    await fresh.keyboard.press(engineName === 'webkit' ? 'Alt+Tab' : 'Tab'); await fresh.keyboard.press('Enter'); await fresh.waitForTimeout(100);
     if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'arrow') throw new Error('Tab + Enter did not pick Arrow');
     await fresh.keyboard.press('Escape'); await fresh.waitForTimeout(100);
     if (await fresh.evaluate(() => window.__viewerDebug.drawTool()) !== 'select') throw new Error('Esc did not leave the tool');
